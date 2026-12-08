@@ -63,6 +63,7 @@ export function DashboardView() {
           <button
             type="button"
             onClick={syncNow}
+            aria-label="Refresh local demo view"
             className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-primary transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -166,7 +167,7 @@ export function DashboardView() {
               <span className="font-label text-label-md">Exposure Summary</span>
             </div>
             <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-              18 Identified
+              {vulnerabilities.length} Sample Findings
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -484,7 +485,7 @@ export function DashboardView() {
           <header className="flex items-center justify-between pb-1 border-b border-dark-outline-variant/60">
             <div className="flex items-center gap-gutter-xs">
               <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Active Sessions</h2>
+              <h2 className="font-headline text-title-sm text-dark-on-surface">Sample Sessions</h2>
             </div>
             <Link
               href="/sessions"
@@ -564,7 +565,7 @@ export function DashboardView() {
               View Job Queue
             </Link>
           </header>
-          <div className="font-label text-label-sm text-dark-on-surface">Recent Demo Activity</div>
+          <div className="font-label text-label-sm text-dark-on-surface">Local sample activity records</div>
           <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-gutter-sm font-mono text-mono-sm space-y-2 flex-1">
             {activityLog.slice(0, 6).map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-2">
