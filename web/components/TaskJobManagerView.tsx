@@ -14,7 +14,6 @@ export function TaskJobManagerView() {
     clearCompletedTasks,
     taskSettings,
     setTaskSettings,
-    pushActivity,
   } = useNexus();
 
   const [selectedTaskId, setSelectedTaskId] = useState<number>(tasks[0]?.id || 401);
@@ -36,17 +35,17 @@ export function TaskJobManagerView() {
       command: `use ${taskName.trim()}; set RHOSTS ${taskScope.trim()}; run`,
       scope: taskScope.trim() || '10.0.4.0/24',
       priority: taskPriority,
-      progress: 5,
-      status: 'Running',
-      summary: 'Initialized by Operator',
-      ipsScanned: '4 / 256',
-      portsFound: '2 TCP',
-      workers: 4,
+      progress: 0,
+      status: 'Queued',
+      summary: 'Local demo task queued. No engine job was created.',
+      ipsScanned: '0 / 0',
+      portsFound: '0 TCP',
+      workers: 0,
     });
     setSelectedTaskId(id);
     setStreamExtras((prev) => [
       ...prev,
-      `[*] [Task #${id}] Scheduled ${taskName.trim()} on ${taskScope.trim()}`,
+      `[DEMO] [Task #${id}] Added ${taskName.trim()} to the local queue for ${taskScope.trim()}; not executed`,
     ]);
     setNewTaskOpen(false);
   };
@@ -246,7 +245,7 @@ export function TaskJobManagerView() {
                                   }}
                                   className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary cursor-pointer whitespace-nowrap"
                                 >
-                                  {t.status === 'Running' ? 'Pause' : 'Start'}
+                                  {t.status === 'Running' ? 'Mark paused' : 'Resume demo'}
                                 </button>
                               )}
                               <button
@@ -394,12 +393,7 @@ export function TaskJobManagerView() {
           <button
             type="button"
             onClick={() => {
-              setTriggerSavedMsg('Automation triggers committed to msfrpcd.');
-              pushActivity({
-                tag: '[+]',
-                tone: 'success',
-                text: 'Saved post-scan automation triggers',
-              });
+              setTriggerSavedMsg('Automation preferences saved locally. They are not active until an engine is connected.');
               window.setTimeout(() => setTriggerSavedMsg(null), 3000);
             }}
             className="mt-auto w-full py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer"
