@@ -363,30 +363,30 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
       <div className="h-9 px-gutter-md bg-dark-surface border-b border-dark-outline-variant flex items-center justify-between gap-gutter-md shrink-0 overflow-x-auto">
         <div className="flex items-center gap-gutter-lg whitespace-nowrap">
           <div className="flex items-center gap-gutter-xs">
-            <span className="inline-block w-2 h-2 rounded-full bg-success" role="status" aria-label="Connected" />
+            <span className="inline-block w-2 h-2 rounded-full bg-warning" role="status" aria-label="Engine not connected" />
             <span className="font-label text-label-sm text-dark-on-surface-variant">
-              Connected: <span className="font-mono text-dark-on-surface">msfrpcd</span>
+              Engine: <span className="font-mono text-warning">Not connected</span>
             </span>
           </div>
           <div className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant">
             <Database className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              DB: <span className="text-dark-on-surface">PostgreSQL</span>
+              Data: <span className="text-dark-on-surface">Local demo fixtures</span>
             </span>
           </div>
           <Link
             href="/listeners"
             className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant hover:text-dark-primary transition-colors"
           >
-            <Radio className="w-3.5 h-3.5 text-success" aria-hidden="true" />
+            <Radio className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Active listeners: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
+              Sample listeners: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
             </span>
           </Link>
           <div className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant">
             <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Active sessions: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
+              Sample sessions: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
             </span>
           </div>
           <div className="flex items-center gap-gutter-sm">
