@@ -47,6 +47,7 @@ export function SessionManagerView() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('info');
   const [exportOpen, setExportOpen] = useState(false);
   const [logs, setLogs] = useState<SessionLogLine[]>([
+    { id: 's0', kind: 'info', prefix: '[DEMO]', text: 'Sample session transcript. These outputs are fixture data; no commands are sent to a host.' },
     { id: 's1', kind: 'prompt', prefix: 'session >', text: 'sysinfo' },
     { id: 's2', kind: 'muted', text: 'Computer        : WIN-SRV-2019' },
     { id: 's3', kind: 'muted', text: 'OS              : Windows Server 2019 (10.0 Build 17763)' },
@@ -125,24 +126,24 @@ export function SessionManagerView() {
     } else if (cmd === 'help') {
       appendLog({
         kind: 'muted',
-        text: 'Commands: sysinfo, getuid, ps, ls, ifconfig, clear, help',
+        text: 'Demo commands: sysinfo, getuid, ps, ifconfig, clear, help. Outputs use sample data; commands are not sent to a host.',
       });
     } else if (cmd === 'sysinfo') {
       appendLog({
         kind: 'muted',
-        text: `Host: ${currentSession.hostname} | OS: ${currentSession.os}`,
+        text: `[Sample data] Host: ${currentSession.hostname} | OS: ${currentSession.os}`,
       });
     } else if (cmd === 'getuid') {
       appendLog({
-        kind: 'success',
-        text: `Server username: ${currentSession.user}`,
+        kind: 'info',
+        text: `[Sample data] User: ${currentSession.user}`,
       });
     } else if (cmd === 'ps') {
-      appendLog({ kind: 'muted', text: currentSession.process });
+      appendLog({ kind: 'muted', text: `[Sample data] ${currentSession.process}` });
     } else if (cmd === 'ifconfig' || cmd === 'ipconfig') {
       appendLog({
         kind: 'muted',
-        text: `eth0: ${currentSession.ip}/24 | Route: ${currentSession.routeShort}`,
+        text: `[Sample data] eth0: ${currentSession.ip}/24 | Route: ${currentSession.routeShort}`,
       });
     } else {
       appendLog({
@@ -211,7 +212,7 @@ export function SessionManagerView() {
                 protocol: 'TCP',
                 status: 'Listening',
               });
-              appendLog({ kind: 'success', prefix: '[+]', text: `Listener ready on 10.0.4.5:${port} (TCP)` });
+              appendLog({ kind: 'info', prefix: '[*]', text: `Sample listener record added for 10.0.4.5:${port} (TCP). No socket was opened.` });
             }}
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
@@ -225,7 +226,7 @@ export function SessionManagerView() {
               appendLog({
                 kind: 'success',
                 prefix: '[+]',
-                text: `Pivot table synced via Session #${currentSession.id}`,
+                text: `Opened the demo pivot panel for sample Session #${currentSession.id}. No route was created.`,
               });
             }}
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
@@ -238,7 +239,7 @@ export function SessionManagerView() {
               type="button"
               onClick={() => {
                 closeAllSessions();
-                appendLog({ kind: 'warn', prefix: '[!]', text: 'All interactive sessions terminated.' });
+                appendLog({ kind: 'warn', prefix: '[!]', text: 'All sample session records marked closed locally. No remote sessions were contacted.' });
               }}
               className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-error-container/75 border border-dark-error/40 text-dark-on-error-container font-label text-label-sm hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
             >
