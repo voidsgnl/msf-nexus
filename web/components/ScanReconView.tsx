@@ -91,11 +91,6 @@ export function ScanReconView() {
       `msf6 > ${preset.cmd} ${scopeInput}`,
       `[DEMO] Task #${newTaskId} added to the local queue. No worker started and no network traffic was sent.`,
     ]);
-    pushActivity({
-      tag: '[DEMO]',
-      tone: 'primary',
-      text: `Queued local demo task ${preset.label} for ${scopeInput}; no scan was executed`,
-    });
   };
 
   return (
