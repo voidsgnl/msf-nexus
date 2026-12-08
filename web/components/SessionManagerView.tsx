@@ -103,14 +103,14 @@ export function SessionManagerView() {
   const handleToolClick = (label: string, cmd: string) => {
     appendLog({ kind: 'prompt', prefix: 'session >', text: cmd });
     appendLog({
-      kind: 'success',
-      prefix: '[+]',
-      text: `Completed "${label}" on Session #${currentSession.id} (${currentSession.ip})`,
+      kind: 'info',
+      prefix: '[*]',
+      text: `Demo action selected: "${label}" for sample Session #${currentSession.id}. No command was sent to a host.`,
     });
     pushActivity({
-      tag: '[+]',
-      tone: 'success',
-      text: `Ran "${label}" on Session #${currentSession.id} (${currentSession.ip})`,
+      tag: '[*]',
+      tone: 'primary',
+      text: `Selected demo action "${label}" for sample Session #${currentSession.id}; no engine connected.`,
     });
   };
 
@@ -147,7 +147,7 @@ export function SessionManagerView() {
     } else {
       appendLog({
         kind: 'muted',
-        text: `Executed on Session #${currentSession.id}: ${cmd}`,
+        text: 'Command not executed: this is a frontend demo and no Metasploit session is connected. Use help to see the sample commands supported here.',
       });
     }
     setTermInput('');
@@ -250,7 +250,7 @@ export function SessionManagerView() {
               type="button"
               onClick={() => {
                 restoreSessions();
-                appendLog({ kind: 'success', prefix: '[+]', text: 'Restored 4 workspace sessions.' });
+                appendLog({ kind: 'info', prefix: '[*]', text: 'Restored sample session records for this demo. No live sessions were created.' });
               }}
               className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
             >
