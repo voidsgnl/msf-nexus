@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+html.dark {
+  --nexus-success: #10B981;
+  --nexus-on-success: #002114;
+  --nexus-success-container: #0B3B2B;
+  --nexus-on-success-container: #6EE7B7;
+
+  --nexus-warning: #F59E0B;
+  --nexus-on-warning: #2A1700;
+  --nexus-warning-container: #3B2606;
+  --nexus-on-warning-container: #FCD34D;
+
+  --nexus-primary: #8ED5FF;
+  --nexus-on-primary: #00354A;
+  --nexus-primary-container: #38BDF8;
+  --nexus-on-primary-container: #002B3D;
+  --nexus-secondary: #A4CCE6;
+  --nexus-on-secondary: #023449;
+  --nexus-secondary-container: #214B61;
+  --nexus-on-secondary-container: #C4E7FF;
+  --nexus-tertiary: #FFC176;
+  --nexus-on-tertiary: #472A00;
+  --nexus-tertiary-container: #F1A02B;
+  --nexus-on-tertiary-container: #2A1700;
+  --nexus-error: #FFB4AB;
+  --nexus-on-error: #690005;
+  --nexus-error-container: #93000A;
+  --nexus-on-error-container: #FFDAD6;
+
+  --nexus-background: #0B111A;
+  --nexus-on-background: #DDE2F0;
+  --nexus-surface: #0E1520;
+  --nexus-surface-dim: #0B111A;
+  --nexus-surface-bright: #2A384B;
+  --nexus-surface-container-lowest: #080E17;
+  --nexus-surface-container-low: #111A27;
+  --nexus-surface-container: #162232;
+  --nexus-surface-container-high: #1C2B3E;
+  --nexus-surface-container-highest: #25364B;
+  --nexus-on-surface: #E2E8F0;
+  --nexus-surface-variant: #1D2D40;
+  --nexus-on-surface-variant: #94A3B8;
+  --nexus-outline: #64748B;
+  --nexus-outline-variant: #1F3044;
+  --nexus-accent-rail: #38BDF8;
+  --nexus-scroll-thumb: #243448;
+  --nexus-scroll-thumb-hover: #3E484F;
+}
+
+html.light {
+  --nexus-success: #059669;
+  --nexus-on-success: #FFFFFF;
+  --nexus-success-container: #D1FAE5;
+  --nexus-on-success-container: #065F46;
+
+  --nexus-warning: #B45309;
+  --nexus-on-warning: #FFFFFF;
+  --nexus-warning-container: #FEF3C7;
+  --nexus-on-warning-container: #92400E;
+
+  --nexus-primary: #0284C7;
+  --nexus-on-primary: #FFFFFF;
+  --nexus-primary-container: #0284C7;
+  --nexus-on-primary-container: #FFFFFF;
+  --nexus-secondary: #0369A1;
+  --nexus-on-secondary: #FFFFFF;
+  --nexus-secondary-container: #E0F2FE;
+  --nexus-on-secondary-container: #0C4A6E;
+  --nexus-tertiary: #C2410C;
+  --nexus-on-tertiary: #FFFFFF;
+  --nexus-tertiary-container: #FFEDD5;
+  --nexus-on-tertiary-container: #9A3412;
+  --nexus-error: #DC2626;
+  --nexus-on-error: #FFFFFF;
+  --nexus-error-container: #FEE2E2;
+  --nexus-on-error-container: #991B1B;
+
+  --nexus-background: #F1F5F9;
+  --nexus-on-background: #0F172A;
+  --nexus-surface: #E8EEF5;
+  --nexus-surface-dim: #E2E8F0;
+  --nexus-surface-bright: #FFFFFF;
+  --nexus-surface-container-lowest: #F8FAFC;
+  --nexus-surface-container-low: #FFFFFF;
+  --nexus-surface-container: #F1F5F9;
+  --nexus-surface-container-high: #E2E8F0;
+  --nexus-surface-container-highest: #CBD5E1;
+  --nexus-on-surface: #0F172A;
+  --nexus-surface-variant: #E2E8F0;
+  --nexus-on-surface-variant: #475569;
+  --nexus-outline: #64748B;
+  --nexus-outline-variant: #CBD5E1;
+  --nexus-accent-rail: #0284C7;
+  --nexus-scroll-thumb: #CBD5E1;
+  --nexus-scroll-thumb-hover: #94A3B8;
+}
+
+@theme inline {
+  --color-success: var(--nexus-success);
+  --color-on-success: var(--nexus-on-success);
+  --color-success-container: var(--nexus-success-container);
+  --color-on-success-container: var(--nexus-on-success-container);
+
+  --color-warning: var(--nexus-warning);
+  --color-on-warning: var(--nexus-on-warning);
+  --color-warning-container: var(--nexus-warning-container);
+  --color-on-warning-container: var(--nexus-on-warning-container);
+
+  --color-dark-primary: var(--nexus-primary);
+  --color-dark-on-primary: var(--nexus-on-primary);
+  --color-dark-primary-container: var(--nexus-primary-container);
+  --color-dark-on-primary-container: var(--nexus-on-primary-container);
+  --color-dark-secondary: var(--nexus-secondary);
+  --color-dark-on-secondary: var(--nexus-on-secondary);
+  --color-dark-secondary-container: var(--nexus-secondary-container);
+  --color-dark-on-secondary-container: var(--nexus-on-secondary-container);
+  --color-dark-tertiary: var(--nexus-tertiary);
+  --color-dark-on-tertiary: var(--nexus-on-tertiary);
+  --color-dark-tertiary-container: var(--nexus-tertiary-container);
+  --color-dark-on-tertiary-container: var(--nexus-on-tertiary-container);
+  --color-dark-error: var(--nexus-error);
+  --color-dark-on-error: var(--nexus-on-error);
+  --color-dark-error-container: var(--nexus-error-container);
+  --color-dark-on-error-container: var(--nexus-on-error-container);
+  --color-dark-background: var(--nexus-background);
+  --color-dark-on-background: var(--nexus-on-background);
+  --color-dark-surface: var(--nexus-surface);
+  --color-dark-surface-dim: var(--nexus-surface-dim);
+  --color-dark-surface-bright: var(--nexus-surface-bright);
+  --color-dark-surface-container-lowest: var(--nexus-surface-container-lowest);
+  --color-dark-surface-container-low: var(--nexus-surface-container-low);
+  --color-dark-surface-container: var(--nexus-surface-container);
+  --color-dark-surface-container-high: var(--nexus-surface-container-high);
+  --color-dark-surface-container-highest: var(--nexus-surface-container-highest);
+  --color-dark-on-surface: var(--nexus-on-surface);
+  --color-dark-surface-variant: var(--nexus-surface-variant);
+  --color-dark-on-surface-variant: var(--nexus-on-surface-variant);
+  --color-dark-outline: var(--nexus-outline);
+  --color-dark-outline-variant: var(--nexus-outline-variant);
+
+  --font-headline: var(--font-red-hat-display), sans-serif;
+  --font-title: var(--font-instrument-sans), sans-serif;
+  --font-body: var(--font-instrument-sans), sans-serif;
+  --font-label: var(--font-instrument-sans), sans-serif;
+  --font-mono: var(--font-red-hat-mono), monospace;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+}
+
+@layer base {
+  body {
+    background-color: var(--nexus-background);
+    color: var(--nexus-on-surface);
+    font-family: var(--font-instrument-sans), sans-serif;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--nexus-background);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--nexus-scroll-thumb);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--nexus-scroll-thumb-hover);
+  }
+}
+
+.text-headline-lg {
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.2px;
+  font-weight: 700;
+}
+
+.text-title-md {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
+
+.text-title-sm {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
+
+.text-body-md {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+
+.text-body-sm {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+
+.text-label-md {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
+  font-weight: 500;
+}
+
+.text-label-sm {
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.2px;
+  font-weight: 500;
+}
+
+.text-mono-md {
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
+
+.text-mono-sm {
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0px;
+  font-weight: 400;
+}
