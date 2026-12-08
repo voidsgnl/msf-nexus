@@ -107,7 +107,7 @@ export function ListenersView() {
       `msf6 exploit(multi/handler) > set PAYLOAD ${formPayload}`,
       `msf6 exploit(multi/handler) > set LHOST ${formLhost.trim() || '10.0.4.5'}`,
       `msf6 exploit(multi/handler) > set LPORT ${parsedPort}`,
-      `[+] Started ${formProtocol} reverse handler on ${formLhost.trim() || '10.0.4.5'}:${parsedPort}`,
+      `[DEMO] Listener configuration added locally for ${formLhost.trim() || '10.0.4.5'}:${parsedPort}. No socket was opened.`,
     ]);
     setShowCreateForm(false);
   };
@@ -166,7 +166,7 @@ export function ListenersView() {
           </span>
         </div>
         <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-          msfrpcd multi/handler pool synchronized
+          Demo listener records · engine disconnected
         </span>
       </section>
 
@@ -354,7 +354,7 @@ export function ListenersView() {
                   {listeners.length === 0 && (
                     <tr>
                       <td colSpan={8} className="py-6 text-center font-body text-body-sm text-dark-on-surface-variant">
-                        No active listeners running. Click New Listener to bind a handler.
+                        No live listeners. Add a demo listener configuration; no socket will be opened.
                       </td>
                     </tr>
                   )}
@@ -455,12 +455,12 @@ export function ListenersView() {
                     onClick={() => {
                       setHandlerOutput((prev) => [
                         ...prev,
-                        `[+] Verified TLS/Socket heartbeat for ${selectedListener.lhost}:${selectedListener.lport} (OK)`,
+                        `[DEMO] Socket check unavailable: no listener is bound because the engine is disconnected.`,
                       ]);
                     }}
                     className="flex-1 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm hover:brightness-110 cursor-pointer"
                   >
-                    Verify Socket
+                    Preview Socket Settings
                   </button>
                 </div>
               </>
@@ -516,7 +516,7 @@ export function ListenersView() {
           <span className="font-mono text-mono-md text-dark-on-surface">
             msfconsole (Handler Output)
           </span>
-          <span className="font-mono text-mono-sm text-success">multi/handler ready</span>
+          <span className="font-mono text-mono-sm text-success">demo configuration only</span>
         </header>
         <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm space-y-0.5 overflow-y-auto">
           {handlerOutput.map((line, i) => (
