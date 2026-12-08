@@ -154,27 +154,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     }
   }, [themeMode, workspace, safeMode, taskSettings, threatTags]);
 
-  // Subtle live background job progress & telemetry heartbeat
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.status !== 'Running') return t;
-          const next = Math.min(100, t.progress + 1);
-          if (next === 100) {
-            return { ...t, progress: 100, status: 'Completed', summary: 'Scan completed' };
-          }
-          return { ...t, progress: next };
-        })
-      );
-      setCpuPercent((c) => {
-        const delta = Math.floor(Math.random() * 3) - 1;
-        return Math.max(12, Math.min(26, c + delta));
-      });
-    }, 4500);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const pushActivity = (entry: Omit<ActivityEntry, 'id' | 'time'>) => {
     setActivityLog((prev) => [
       { ...entry, id: `act-${Date.now()}`, time: 'Just now' },
@@ -220,7 +199,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[+]',
       tone: 'success',
-      text: 'Re-established 4 workspace sessions via msfrpcd listeners',
+      text: 'Restored the sample session records for this demo workspace; no live sessions were created.',
     });
   };
 
