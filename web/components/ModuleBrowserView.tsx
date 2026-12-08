@@ -65,33 +65,44 @@ export function ModuleBrowserView() {
   const handleCheckTarget = () => {
     setConsoleOut((prev) => [
       ...prev,
-      `[*] Checking ${rhostsVal}:${rportVal} with ${selectedModule.name} (${targetProfile})...`,
-      `[+] ${rhostsVal}:${rportVal} - Check function verified: target reachable.`,
+      `[*] Demo check requested for ${rhostsVal}:${rportVal} using ${selectedModule.name} (${targetProfile}).`,
+      `[!] DEMO ONLY: no network check was performed because the Metasploit engine is not connected.`,
     ]);
   };
 
   const handleRunModule = () => {
-    setConsoleOut((prev) => [
-      ...prev,
-      `msf6 auxiliary(${selectedModule.name}) > run RHOSTS=${rhostsVal} RPORT=${rportVal} THREADS=${threadsVal}`,
-      `[+] Executed ${selectedModule.path} against ${rhostsVal}:${rportVal} — check complete.`,
-    ]);
-    addTask({
+    const port = Number(rportVal);
+    const threads = Number(threadsVal);
+    if (!rhostsVal.trim() || !Number.isInteger(port) || port < 1 || port > 65535) {
+      setConsoleOut((prev) => [...prev, '[!] Enter a target and a valid port (1–65535) before queueing this demo task.']);
+      return;
+    }
+    if (!Number.isInteger(threads) || threads < 1 || threads > 64) {
+      setConsoleOut((prev) => [...prev, '[!] Threads must be a whole number between 1 and 64.']);
+      return;
+    }
+
+    const taskId = addTask({
       name: selectedModule.path,
-      command: `use ${selectedModule.path}; set RHOSTS ${rhostsVal}; run`,
+      command: `use ${selectedModule.path}; set RHOSTS ${rhostsVal}; set RPORT ${port}; run`,
       scope: rhostsVal,
       priority: 'Normal',
-      progress: 100,
-      status: 'Completed',
-      summary: 'Module execution completed',
-      ipsScanned: '1 / 1',
-      portsFound: `Port ${rportVal}`,
-      workers: Number(threadsVal) || 4,
+      progress: 0,
+      status: 'Queued',
+      summary: 'Demo request queued locally; awaiting Metasploit engine integration.',
+      ipsScanned: '—',
+      portsFound: '—',
+      workers: threads,
     });
+    setConsoleOut((prev) => [
+      ...prev,
+      `[*] Demo request #${taskId} queued: ${selectedModule.path} → ${rhostsVal}:${port}.`,
+      '[!] DEMO ONLY: no module was executed and no network traffic was sent.',
+    ]);
     pushActivity({
-      tag: '[+]',
-      tone: 'success',
-      text: `Module ${selectedModule.path} completed on ${rhostsVal}`,
+      tag: '[*]',
+      tone: 'primary',
+      text: `Demo request for ${selectedModule.path} queued on ${rhostsVal}; no engine connected.`,
     });
   };
 
