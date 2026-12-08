@@ -73,11 +73,11 @@ export function ListenersView() {
   const [formLport, setFormLport] = useState('8443');
   const [formProtocol, setFormProtocol] = useState<ListenerHandler['protocol']>('HTTPS');
   const [handlerOutput, setHandlerOutput] = useState<string[]>([
-    'msf6 > jobs -l',
-    '[*] Started HTTPS reverse handler on https://10.0.4.5:443',
-    '[*] Started HTTP reverse handler on http://10.0.4.5:4444',
-    '[*] Started TCP reverse handler on 10.0.4.5:5555',
-    '[+] Autoroute subnet 192.168.50.0/24 active via Session #1',
+    '[DEMO] Sample listener output. No network sockets are open.',
+    '[SAMPLE] HTTPS handler configuration: 10.0.4.5:443',
+    '[SAMPLE] HTTP handler configuration: 10.0.4.5:4444',
+    '[SAMPLE] TCP handler configuration: 10.0.4.5:5555',
+    '[SAMPLE] Pivot route example: 192.168.50.0/24 (not active)',
   ]);
 
   const activeListeners = useMemo(
@@ -149,7 +149,7 @@ export function ListenersView() {
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
             <Radio className="w-4 h-4 text-success" aria-hidden="true" />
             <span>
-              Active Listeners: <strong className="text-success">{activeListeners}</strong> / {listeners.length}
+              Demo Listener Records: <strong className="text-success">{activeListeners}</strong> / {listeners.length}
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
