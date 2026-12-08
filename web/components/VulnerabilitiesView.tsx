@@ -91,7 +91,7 @@ export function VulnerabilitiesView() {
             Vulnerabilities &amp; Exposure Findings
           </h1>
           <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Verified CVEs, misconfiguration audits, CVSS posture scoring, and remediation tracking across workspace assets.
+            Sample CVE records, misconfiguration examples, CVSS scoring, and local remediation tracking. Findings are not live-verified.
           </p>
         </div>
         <button
@@ -135,7 +135,7 @@ export function VulnerabilitiesView() {
         </div>
         <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-sm flex items-center justify-between">
           <div>
-            <div className="font-label text-label-sm text-dark-on-surface-variant">Verified Mitigated</div>
+            <div className="font-label text-label-sm text-dark-on-surface-variant">Marked Mitigated</div>
             <div className="font-headline text-headline-md text-success tabular-nums">
               {counts.mitigated} Closed
             </div>
