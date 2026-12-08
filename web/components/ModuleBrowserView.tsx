@@ -22,6 +22,7 @@ export function ModuleBrowserView() {
   const [copiedTerm, setCopiedTerm] = useState(false);
 
   const [consoleOut, setConsoleOut] = useState<string[]>([
+    '[DEMO] Sample module catalog transcript — no Metasploit connection is active.',
     'msf6 > search smb_ms17_010',
     'Matching Modules',
     '================',
@@ -30,7 +31,7 @@ export function ModuleBrowserView() {
     '   0  auxiliary/scanner/smb/smb_ms17_010   2017-03-14       excellent  Yes    SMB Posture Detection',
     '   1  auxiliary/scanner/smb/smb_version    2024-02-12       normal     Yes    SMB Version & OS Fingerprinting',
     '[*] Using auxiliary/scanner/smb/smb_ms17_010',
-    '[+] 10.0.4.112:445 - Host is reachable (Windows Server 2019 Standard 17763)',
+    '[DEMO] Sample host output only — no network connection was attempted.',
   ]);
 
   const filteredModules = useMemo(() => {
@@ -172,7 +173,7 @@ export function ModuleBrowserView() {
       </div>
 
       <div className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">
-        Showing {filteredModules.length} matched (2,412 indexed) · 1,210 Auxiliary · 642 Scanners · 418 Listeners · 142 Post-Checks
+        Showing {filteredModules.length} matched · {modules.length} sample modules in the local demo catalog
       </div>
 
       {/* 3-Pane Split */}
