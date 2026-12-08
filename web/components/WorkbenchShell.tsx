@@ -9,10 +9,8 @@ import {
   Blocks,
   Bug,
   ChevronDown,
-  Cpu,
   Database,
   FolderOpen,
-  HardDrive,
   KeyRound,
   LayoutDashboard,
   ListChecks,
@@ -67,8 +65,6 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     alerts,
     listeners,
     vulnerabilities,
-    cpuPercent,
-    ramGb,
     setSelectedHostIp,
     setSelectedModuleId,
     setSelectedSessionId,
@@ -96,7 +92,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   );
 
   const totalOpenPorts = useMemo(
-    () => hosts.reduce((acc, h) => acc + h.ports.length, 0) + 106,
+    () => hosts.reduce((total, host) => total + host.ports.length, 0),
     [hosts]
   );
 
@@ -425,18 +421,12 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="flex items-center gap-gutter-md whitespace-nowrap shrink-0">
-          <div className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant">
-            <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="font-mono text-mono-sm tabular-nums">
-              CPU: <span className="text-dark-on-surface">{cpuPercent}%</span>
-            </span>
-          </div>
-          <div className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant">
-            <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="font-mono text-mono-sm tabular-nums">
-              RAM: <span className="text-dark-on-surface">{ramGb}</span>
-            </span>
-          </div>
+          <span
+            className="hidden sm:inline-flex items-center rounded border border-dark-outline-variant bg-dark-surface-container px-2 py-1 font-mono text-[10px] tracking-wider text-dark-on-surface-variant"
+            title="This interface currently uses sample data. Live system telemetry will be available after engine integration."
+          >
+            DEMO DATA
+          </span>
           <Link
             href="/sessions"
             className="inline-flex items-center gap-gutter-xs px-2.5 py-0.5 rounded bg-success-container/70 border border-success/40 text-on-success-container font-label text-label-sm tabular-nums hover:brightness-110 transition-all whitespace-nowrap shrink-0"
