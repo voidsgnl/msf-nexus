@@ -94,20 +94,20 @@ export function TargetMapView() {
   const [consoleInput, setConsoleInput] = useState('');
   const [copiedConsole, setCopiedConsole] = useState(false);
   const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([
+    { id: '0', htmlType: 'warn', prefix: '[DEMO]', text: 'Sample console transcript. No Metasploit engine is connected and no hosts have been contacted.' },
     { id: '1', htmlType: 'prompt', prefix: 'msf6 auxiliary(scanner/smb/smb_ms17_010) >', text: 'run' },
-    { id: '2', htmlType: 'info', prefix: '[*]', text: '10.0.4.112:445 - Connecting to target for SMB dialect check...' },
-    { id: '3', htmlType: 'info', prefix: '[*]', text: '10.0.4.112:445 - Target OS: Windows Server 2019 Standard 17763' },
-    { id: '4', htmlType: 'success', prefix: '[+]', text: '10.0.4.112:445 - Service telemetry verified on port 445' },
-    { id: '5', htmlType: 'info', prefix: '[*]', text: 'Interactive session #3 established (10.0.4.5:4444 -> 10.0.4.112)' },
+    { id: '2', htmlType: 'info', prefix: '[SAMPLE]', text: '10.0.4.112:445 - Example SMB dialect check output.' },
+    { id: '3', htmlType: 'info', prefix: '[SAMPLE]', text: '10.0.4.112:445 - Example OS fingerprint: Windows Server 2019 Standard 17763.' },
+    { id: '4', htmlType: 'info', prefix: '[SAMPLE]', text: '10.0.4.112:445 - Example service record for port 445.' },
+    { id: '5', htmlType: 'info', prefix: '[SAMPLE]', text: 'Example session record #3 (10.0.4.5:4444 -> 10.0.4.112). No session exists on a remote host.' },
   ]);
   const [scannerLogs, setScannerLogs] = useState<string[]>([
-    '18:16:21 Background scanner task completed',
-    '18:16:35 Execution scanner for subnet 10.0.4.0/24',
-    '18:17:02 Banner grab verified on 10.0.4.112:445',
-    '18:17:19 Execution scanner task log synced',
-    '18:18:04 PostgreSQL workspace state committed',
-    '18:18:42 Session #3 heartbeat OK (latency 4ms)',
-    '18:19:10 Loot index refreshed (4 items)',
+    '[DEMO] Sample activity timeline — not live scanner output.',
+    '[SAMPLE] Scanner task record for subnet 10.0.4.0/24.',
+    '[SAMPLE] Example service record for 10.0.4.112:445.',
+    '[SAMPLE] Example workspace state event.',
+    '[SAMPLE] Example session #3 heartbeat event.',
+    '[SAMPLE] Example loot index event (4 items).',
   ]);
 
   const consoleEndRef = useRef<HTMLDivElement>(null);
@@ -174,13 +174,13 @@ export function TargetMapView() {
     } else if (cmd === 'help') {
       appendConsole({
         htmlType: 'muted',
-        text: 'Available commands: help, sessions, status, run, check, clear',
+        text: 'Demo commands: help, sessions, status, run, check, clear. All data is sample data; no commands are sent to Metasploit or remote hosts.',
       });
     } else if (cmd === 'sessions') {
       appendConsole({
         htmlType: 'success',
-        prefix: '[+]',
-        text: `Active sessions: ${sessions
+        prefix: '[SAMPLE]',
+        text: `Sample session records: ${sessions
           .filter((s) => s.status !== 'Closed')
           .map((s) => `#${s.id} (${s.ip})`)
           .join(', ')}`,
@@ -189,23 +189,23 @@ export function TargetMapView() {
       appendConsole({
         htmlType: 'info',
         prefix: '[*]',
-        text: `msfrpcd connected | PostgreSQL OK | ${sessions.filter((s) => s.status !== 'Closed').length} active sessions`,
+        text: `Demo mode | Metasploit engine disconnected | ${sessions.filter((s) => s.status !== 'Closed').length} sample session records`,
       });
     } else if (cmd === 'run' || cmd === 'check') {
       const targetIp = rhosts.split(' ')[0] || selectedHost.ip;
       appendConsole({
-        htmlType: 'info',
-        prefix: '[*]',
-        text: `Running ${selectedModule.path} against ${targetIp}:${rport.split(' ')[0]}...`,
+        htmlType: 'warn',
+        prefix: '[DEMO]',
+        text: `${cmd === 'run' ? 'Module run' : 'Target check'} requested for ${selectedModule.path} on ${targetIp}:${rport.split(' ')[0]}, but no operation was performed.`,
       });
       appendConsole({
-        htmlType: 'success',
-        prefix: '[+]',
-        text: `${targetIp}:${rport.split(' ')[0]} - Posture check completed cleanly; telemetry synced.`,
+        htmlType: 'warn',
+        prefix: '[!]',
+        text: 'Metasploit engine is not connected. No network traffic was sent and no target was checked.',
       });
-      appendScannerLog(`Completed ${selectedModule.name} on ${targetIp}`);
+      appendScannerLog(`Demo request recorded for ${selectedModule.name} on ${targetIp}; not executed`);
     } else {
-      appendConsole({ htmlType: 'muted', text: `Executed: ${cmd}` });
+      appendConsole({ htmlType: 'warn', prefix: '[!]', text: `Command not executed: "${cmd}". The Metasploit engine is not connected.` });
     }
     setConsoleInput('');
   };
