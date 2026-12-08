@@ -13,7 +13,7 @@ const SCAN_PRESETS = [
 ];
 
 export function ScanReconView() {
-  const { hosts, tasks, addTask, safeMode, taskSettings, pushActivity } = useNexus();
+  const { hosts, tasks, addTask, safeMode, taskSettings } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('10.0.4.0/24, 192.168.50.0/24');
   const [selectedPreset, setSelectedPreset] = useState('db_nmap');
@@ -69,7 +69,7 @@ export function ScanReconView() {
     setReconLogs((prev) => [
       ...prev,
       `[*] Dry Run Preview: ${preset.cmd} ${scopeInput} (Ports: ${portProfile}, Timing: ${timingProfile}, Rate: ${taskSettings.packetRateLimit} pkt/s)`,
-      '[+] Scope validated against excluded CIDR list.',
+      '[DEMO] Preview only. No network validation or scan was performed.',
     ]);
   };
 
@@ -79,23 +79,22 @@ export function ScanReconView() {
       command: `${preset.cmd} ${scopeInput} --max-rate ${taskSettings.packetRateLimit}`,
       scope: scopeInput.split(',')[0].trim() || '10.0.4.0/24',
       priority: 'Normal',
-      progress: 12,
-      status: 'Running',
-      summary: 'Scan initialized via Recon console',
-      ipsScanned: `18 / ${ipCount}`,
-      portsFound: '6 TCP',
-      workers: 4,
+      progress: 0,
+      status: 'Queued',
+      summary: 'Local demo task queued. No scan has been executed.',
+      ipsScanned: `0 / ${ipCount}`,
+      portsFound: '0 TCP',
+      workers: 0,
     });
     setReconLogs((prev) => [
       ...prev,
       `msf6 > ${preset.cmd} ${scopeInput}`,
-      `[*] Queued Task #${newTaskId} with Safe Mode rate ceiling ${taskSettings.packetRateLimit} pkt/s`,
-      `[+] Worker pool started scanning ${ipCount} target addresses...`,
+      `[DEMO] Task #${newTaskId} added to the local queue. No worker started and no network traffic was sent.`,
     ]);
     pushActivity({
-      tag: '[*]',
+      tag: '[DEMO]',
       tone: 'primary',
-      text: `Started ${preset.label} on ${scopeInput}`,
+      text: `Queued local demo task ${preset.label} for ${scopeInput}; no scan was executed`,
     });
   };
 
