@@ -30,11 +30,11 @@ export function TaskSettingsView() {
 
   const handleSave = () => {
     setTaskSettings(draft);
-    setBannerMessage('Task engine configuration saved and applied to msfrpcd worker pool.');
+    setBannerMessage('Task settings saved locally. They will not affect scans until an engine is connected.');
     pushActivity({
       tag: '[+]',
       tone: 'success',
-      text: `Updated task engine settings (Max jobs: ${draft.maxConcurrentJobs}, Rate: ${draft.packetRateLimit} pkt/s)`,
+      text: `Updated local task preferences (Max jobs: ${draft.maxConcurrentJobs}, Rate: ${draft.packetRateLimit} pkt/s)`,
     });
   };
 
@@ -46,7 +46,7 @@ export function TaskSettingsView() {
 
   const handlePurge = () => {
     clearCompletedTasks();
-    setBannerMessage('Archived completed job logs purged from PostgreSQL task history.');
+    setBannerMessage('Completed demo task records cleared from local state.');
   };
 
   return (
@@ -115,7 +115,7 @@ export function TaskSettingsView() {
               Workspace Task Profile: <span className="font-mono text-dark-primary">{workspace}</span>
             </div>
             <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-              RPC Worker Pool v3.0 • PostgreSQL Job Queue • Last synced 2m ago
+              Local demo settings • Engine not connected
             </div>
           </div>
         </div>
@@ -130,7 +130,7 @@ export function TaskSettingsView() {
             Safe Mode: {draft.enforceSafeMode ? 'Enforced' : 'Paused'}
           </span>
           <span className="text-dark-on-surface-variant">
-            Active Workers: <strong className="text-dark-on-surface">4 / {draft.maxConcurrentJobs}</strong>
+            Configured Worker Limit: <strong className="text-dark-on-surface">{draft.maxConcurrentJobs}</strong>
           </span>
           <span className="text-dark-on-surface-variant">
             Rate Ceiling: <strong className="text-dark-on-surface">{draft.packetRateLimit} pkt/s</strong>
@@ -518,7 +518,7 @@ export function TaskSettingsView() {
             <div>
               <h2 className="font-headline text-title-sm text-dark-error">Queue Maintenance</h2>
               <p className="font-body text-body-sm text-dark-on-surface-variant">
-                Clear archived job logs from PostgreSQL without affecting active sessions.
+                Clear completed demo task records from this local view.
               </p>
             </div>
             <button
