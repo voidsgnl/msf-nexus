@@ -28,6 +28,7 @@ export function DashboardView() {
     sessions,
     credentials,
     listeners,
+    vulnerabilities,
     activityLog,
     lastSyncedLabel,
     syncNow,
@@ -47,6 +48,12 @@ export function DashboardView() {
   const linuxPercent = (linuxHostCount / hostTotal) * 100;
   const windowsPercent = (windowsHostCount / hostTotal) * 100;
   const otherPercent = (otherHostCount / hostTotal) * 100;
+  const criticalCount = vulnerabilities.filter((finding) => finding.severity === 'Critical').length;
+  const highCount = vulnerabilities.filter((finding) => finding.severity === 'High').length;
+  const mediumCount = vulnerabilities.filter((finding) => finding.severity === 'Medium').length;
+  const ntlmHashCount = credentials.filter((credential) => credential.type === 'NTLM Hash' || credential.type === 'SHA-512 Hash').length;
+  const sshKeyCount = credentials.filter((credential) => credential.type === 'SSH Key').length;
+  const apiTokenCount = credentials.filter((credential) => credential.type === 'API Token').length;
 
   return (
     <main className="flex-1 p-gutter-lg flex flex-col gap-gutter-md bg-dark-background min-w-0">
@@ -164,12 +171,12 @@ export function DashboardView() {
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="h-1.5 rounded-full bg-dark-surface-container-highest overflow-hidden flex gap-0.5">
-              <div className="bg-[#EF4444] w-[20%]" />
-              <div className="bg-warning w-[35%]" />
-              <div className="bg-dark-primary-container w-[45%]" />
+              <div className="bg-[#EF4444]" style={{ width: `${vulnerabilities.length ? (criticalCount / vulnerabilities.length) * 100 : 0}%` }} />
+              <div className="bg-warning" style={{ width: `${vulnerabilities.length ? (highCount / vulnerabilities.length) * 100 : 0}%` }} />
+              <div className="bg-dark-primary-container" style={{ width: `${vulnerabilities.length ? (mediumCount / vulnerabilities.length) * 100 : 0}%` }} />
             </div>
             <div className="font-label text-label-sm text-dark-on-surface-variant tabular-nums">
-              <span className="text-dark-error">3 Critical</span> · <span className="text-warning">6 High</span> · 9 Medium
+              <span className="text-dark-error">{criticalCount} Critical</span> · <span className="text-warning">{highCount} High</span> · {mediumCount} Medium
             </div>
           </div>
         </Link>
@@ -184,15 +191,15 @@ export function DashboardView() {
               <span className="font-label text-label-md">Loot &amp; Credentials</span>
             </div>
             <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-              {credentials.length + 10} Collected
+              {credentials.length} Sample Records
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="h-1.5 rounded-full bg-dark-surface-container-highest overflow-hidden">
-              <div className="bg-dark-primary-container w-[70%] h-full" />
+              <div className="bg-dark-primary-container h-full" style={{ width: `${credentials.length ? (ntlmHashCount / credentials.length) * 100 : 0}%` }} />
             </div>
             <div className="font-label text-label-sm text-dark-on-surface-variant tabular-nums">
-              6 Password Hashes · 4 SSH Keys · 4 Tokens
+              {ntlmHashCount} Hashes · {sshKeyCount} SSH Keys · {apiTokenCount} API Tokens
             </div>
           </div>
         </Link>
@@ -205,7 +212,7 @@ export function DashboardView() {
           <header className="flex items-center justify-between gap-2 pb-1 border-b border-dark-outline-variant/60">
             <div className="flex items-center gap-gutter-xs">
               <Activity className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Network Scan &amp; Recon Activity</h2>
+              <h2 className="font-headline text-title-sm text-dark-on-surface">Sample Recon Activity</h2>
             </div>
             <Link href="/recon" className="font-label text-label-sm text-dark-primary hover:underline whitespace-nowrap shrink-0">
               Open Recon
@@ -308,15 +315,15 @@ export function DashboardView() {
             <div className="flex flex-wrap items-center justify-center gap-4 pt-1 border-t border-dark-outline-variant/50 font-label text-label-sm text-dark-on-surface-variant">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#38BDF8]" />
-                <span>db_nmap sweeps</span>
+                <span>Sample db_nmap sweeps</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#22D3EE]" />
-                <span>auxiliary portscans</span>
+                <span>Sample auxiliary portscans</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-                <span>SMB discovery</span>
+                <span>Sample SMB discovery</span>
               </span>
             </div>
           </div>
@@ -550,7 +557,7 @@ export function DashboardView() {
             <div className="flex items-center gap-gutter-xs">
               <History className="w-4 h-4 text-dark-primary" aria-hidden="true" />
               <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Recent Activity Log &amp; Background Jobs
+                Recent Demo Activity &amp; Task Fixtures
               </h2>
             </div>
             <Link href="/tasks" className="font-label text-label-sm text-dark-primary hover:underline whitespace-nowrap shrink-0">
