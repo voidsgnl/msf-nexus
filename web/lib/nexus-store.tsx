@@ -72,8 +72,6 @@ interface NexusContextValue {
   taskSettings: TaskEngineSettings;
   setTaskSettings: (s: TaskEngineSettings) => void;
   resetTaskSettings: () => void;
-  cpuPercent: number;
-  ramGb: string;
   lastSyncedLabel: string;
   syncNow: () => void;
   vulnerabilities: VulnerabilityFinding[];
@@ -114,7 +112,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     'CVE-2024-21413': ['investigate'],
     'ioc-1': ['block-egress'],
   });
-  const [cpuPercent, setCpuPercent] = useState<number>(18);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('2s ago');
 
   // Hydrate persisted settings and workspace changes safely
@@ -181,7 +178,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[!]',
       tone: 'warning',
-      text: `Closed interactive session #${id}`,
+      text: `Marked sample session #${id} closed locally; no remote session was contacted.`,
     });
   };
 
@@ -190,7 +187,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[!]',
       tone: 'warning',
-      text: 'All active interactive & shell sessions closed by Operator',
+      text: 'Marked all sample session records closed locally; no remote sessions were contacted.',
     });
   };
 
@@ -308,7 +305,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[+]',
       tone: 'success',
-      text: `Started ${listener.protocol} listener on ${listener.lhost}:${listener.lport}`,
+      text: `Added a sample ${listener.protocol} listener record for ${listener.lhost}:${listener.lport}; no socket was opened.`,
     });
   };
 
@@ -403,8 +400,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           setSafeMode(s.enforceSafeMode);
         },
         resetTaskSettings,
-        cpuPercent,
-        ramGb: '1.4 GB',
         lastSyncedLabel,
         syncNow,
         vulnerabilities,
