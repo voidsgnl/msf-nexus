@@ -949,11 +949,15 @@ export function TargetMapView() {
                   <button
                     type="button"
                     onClick={() => {
-                      const ip = rhosts.split(' ')[0] || selectedHost.ip;
+                      const ip = rhosts.trim().split(' ')[0] || selectedHost.ip;
+                      const port = Number(rport.split(' ')[0]);
+                      const valid = Boolean(ip) && Number.isInteger(port) && port >= 1 && port <= 65535;
                       appendConsole({
-                        htmlType: 'info',
-                        prefix: '[*]',
-                        text: `Dry run against ${ip}:${rport.split(' ')[0]} — configuration valid.`,
+                        htmlType: valid ? 'info' : 'warn',
+                        prefix: valid ? '[LOCAL]' : '[!]',
+                        text: valid
+                          ? `Local configuration check passed for ${ip}:${port}. No network check was performed.`
+                          : 'Invalid target or port. Enter a target and a port between 1 and 65535.',
                       });
                     }}
                     className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap"
@@ -963,13 +967,22 @@ export function TargetMapView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const target = rhosts.trim().split(' ')[0];
+                      const targetPort = Number(rport.split(' ')[0]);
+                      const localHost = lhost.trim().split(' ')[0];
+                      const localPort = Number(lport);
+                      const valid = Boolean(target && localHost) &&
+                        Number.isInteger(targetPort) && targetPort >= 1 && targetPort <= 65535 &&
+                        Number.isInteger(localPort) && localPort >= 1 && localPort <= 65535;
                       appendConsole({
-                        htmlType: 'success',
-                        prefix: '[+]',
-                        text: 'All required options verified (RHOSTS, RPORT, LHOST, LPORT).',
-                      })
-                    }
+                        htmlType: valid ? 'info' : 'warn',
+                        prefix: valid ? '[LOCAL]' : '[!]',
+                        text: valid
+                          ? 'Required options are present and ports are in range. This is local form validation only; no engine check was made.'
+                          : 'One or more required options are missing or invalid. Check RHOSTS, RPORT, LHOST and LPORT.',
+                      });
+                    }}
                     className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap"
                   >
                     <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -978,40 +991,40 @@ export function TargetMapView() {
                   <button
                     type="button"
                     onClick={() => {
-                      const ip = rhosts.split(' ')[0] || selectedHost.ip;
-                      appendConsole({
-                        htmlType: 'info',
-                        prefix: '[*]',
-                        text: `Running diagnostic check on ${ip}:${rport.split(' ')[0]}...`,
-                      });
-                      appendConsole({
-                        htmlType: 'success',
-                        prefix: '[+]',
-                        text: `${ip}:${rport.split(' ')[0]} - Target responded cleanly; telemetry updated.`,
-                      });
-                      appendScannerLog(`Completed ${selectedModule.name} on ${ip}`);
-                      addTask({
+                      const ip = rhosts.trim().split(' ')[0] || selectedHost.ip;
+                      const port = Number(rport.split(' ')[0]);
+                      if (!ip || !Number.isInteger(port) || port < 1 || port > 65535) {
+                        appendConsole({ htmlType: 'warn', prefix: '[!]', text: 'Enter a target and a valid port (1–65535) before queueing this demo request.' });
+                        return;
+                      }
+                      const taskId = addTask({
                         name: selectedModule.path,
-                        command: `use ${selectedModule.path}; set RHOSTS ${ip}; run`,
+                        command: `use ${selectedModule.path}; set RHOSTS ${ip}; set RPORT ${port}; run`,
                         scope: ip,
                         priority: 'Normal',
-                        progress: 100,
-                        status: 'Completed',
-                        summary: 'Diagnostic check completed',
-                        ipsScanned: '1 / 1',
-                        portsFound: '1 Port',
+                        progress: 0,
+                        status: 'Queued',
+                        summary: 'Demo request queued locally; awaiting Metasploit engine integration.',
+                        ipsScanned: '—',
+                        portsFound: '—',
                         workers: 1,
                       });
+                      appendConsole({
+                        htmlType: 'warn',
+                        prefix: '[DEMO]',
+                        text: `Request #${taskId} queued for ${selectedModule.name} on ${ip}:${port}. No module was executed and no network traffic was sent.`,
+                      });
+                      appendScannerLog(`Demo request #${taskId} queued for ${selectedModule.name}; not executed`);
                       pushActivity({
-                        tag: '[+]',
-                        tone: 'success',
-                        text: `Executed ${selectedModule.name} against ${ip}`,
+                        tag: '[*]',
+                        tone: 'primary',
+                        text: `Demo request #${taskId} queued for ${selectedModule.name}; no engine connected.`,
                       });
                     }}
                     className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm hover:brightness-110 cursor-pointer whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Run Check</span>
+                    <span>Queue Demo Check</span>
                   </button>
                 </div>
               </div>
