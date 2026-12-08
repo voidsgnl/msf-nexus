@@ -112,7 +112,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     'CVE-2024-21413': ['investigate'],
     'ioc-1': ['block-egress'],
   });
-  const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('2s ago');
+  const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('Local sample data');
 
   // Hydrate persisted settings and workspace changes safely
   useEffect(() => {
@@ -283,8 +283,8 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   };
 
   const syncNow = () => {
-    setLastSyncedLabel('Just now');
-    window.setTimeout(() => setLastSyncedLabel('2s ago'), 3000);
+    setLastSyncedLabel('Demo view refreshed');
+    window.setTimeout(() => setLastSyncedLabel('Local sample data'), 3000);
   };
 
   const updateVulnerabilityStatus = (id: string, status: VulnerabilityFinding['status']) => {
