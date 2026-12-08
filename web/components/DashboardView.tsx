@@ -40,6 +40,13 @@ export function DashboardView() {
   const activeSessions = sessions.filter((s) => s.status !== 'Closed');
   const interactiveCount = activeSessions.filter((s) => s.kind === 'Interactive').length;
   const shellCount = activeSessions.filter((s) => s.kind === 'Shell').length;
+  const linuxHostCount = hosts.filter((host) => host.osShort === 'Linux').length;
+  const windowsHostCount = hosts.filter((host) => host.osShort === 'Win').length;
+  const otherHostCount = hosts.filter((host) => host.osShort === 'IoT').length;
+  const hostTotal = Math.max(hosts.length, 1);
+  const linuxPercent = (linuxHostCount / hostTotal) * 100;
+  const windowsPercent = (windowsHostCount / hostTotal) * 100;
+  const otherPercent = (otherHostCount / hostTotal) * 100;
 
   return (
     <main className="flex-1 p-gutter-lg flex flex-col gap-gutter-md bg-dark-background min-w-0">
@@ -52,7 +59,7 @@ export function DashboardView() {
             className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-primary transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Last synced: {lastSyncedLabel}</span>
+            <span>Demo data: {lastSyncedLabel}</span>
           </button>
           <button
             type="button"
@@ -78,7 +85,7 @@ export function DashboardView() {
                 <span className="font-label text-label-md">Discovered Assets</span>
               </div>
               <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-                {hosts.length + 34} Hosts
+                {hosts.length} Hosts
               </div>
             </div>
             <svg viewBox="0 0 76 28" className="w-20 h-8 shrink-0 mt-1" aria-hidden="true">
@@ -104,11 +111,12 @@ export function DashboardView() {
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="h-1.5 rounded-full bg-dark-surface-container-highest overflow-hidden flex">
-              <div className="bg-dark-primary-container w-[66%]" />
-              <div className="bg-success w-[26%]" />
+              <div className="bg-dark-primary-container" style={{ width: `${linuxPercent}%` }} />
+              <div className="bg-success" style={{ width: `${windowsPercent}%` }} />
+              <div className="bg-warning" style={{ width: `${otherPercent}%` }} />
             </div>
             <div className="font-label text-label-sm text-dark-on-surface-variant tabular-nums">
-              28 Linux · 11 Windows · 3 Other
+              {linuxHostCount} Linux · {windowsHostCount} Windows · {otherHostCount} Other
             </div>
           </div>
         </Link>
@@ -124,11 +132,11 @@ export function DashboardView() {
                 <span className="font-label text-label-md">Active Sessions</span>
               </div>
               <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-                {activeSessions.length} Live Shells
+                {activeSessions.length} Sample Records
               </div>
             </div>
             <span className="px-2 py-0.5 rounded-full bg-success-container/70 border border-success/40 text-on-success-container font-label text-label-sm whitespace-nowrap shrink-0">
-              Live session activity
+              Sample session records
             </span>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -549,7 +557,7 @@ export function DashboardView() {
               View Job Queue
             </Link>
           </header>
-          <div className="font-label text-label-sm text-dark-on-surface">Recent Framework Events</div>
+          <div className="font-label text-label-sm text-dark-on-surface">Recent Demo Activity</div>
           <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-gutter-sm font-mono text-mono-sm space-y-2 flex-1">
             {activityLog.slice(0, 6).map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-2">
@@ -576,23 +584,23 @@ export function DashboardView() {
         <article className="xl:col-span-4 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
           <header className="flex items-center gap-gutter-xs pb-1 border-b border-dark-outline-variant/60">
             <Network className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-            <h2 className="font-headline text-title-sm text-dark-on-surface">Resource Usage / msfrpcd Status</h2>
+            <h2 className="font-headline text-title-sm text-dark-on-surface">Engine Integration Status</h2>
           </header>
-          <div className="font-label text-label-sm text-dark-on-surface">Framework Services Status</div>
+          <div className="font-label text-label-sm text-dark-on-surface">Connection State</div>
           <div className="flex flex-col gap-2 text-body-sm">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
                 <Database className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
                 <span>Database</span>
               </span>
-              <span className="text-success font-mono text-mono-sm">PostgreSQL OK</span>
+              <span className="text-success font-mono text-mono-sm">Local demo state</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
                 <Server className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
                 <span>RPC Server</span>
               </span>
-              <span className="text-success font-mono text-mono-sm">Online</span>
+              <span className="text-warning font-mono text-mono-sm">Not connected</span>
             </div>
             <Link
               href="/listeners"
@@ -602,7 +610,7 @@ export function DashboardView() {
               <div className="space-y-0.5 flex-1">
                 <div className="flex items-center justify-between">
                   <span className="font-label text-label-sm text-dark-on-surface group-hover:text-dark-primary">
-                    Listeners ({listeners.filter((l) => l.status === 'Listening').length} Active)
+                    Sample listeners ({listeners.filter((l) => l.status === 'Listening').length} marked listening)
                   </span>
                   <span className="font-label text-label-sm text-dark-primary">Manage</span>
                 </div>
