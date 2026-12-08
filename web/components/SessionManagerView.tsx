@@ -217,7 +217,7 @@ export function SessionManagerView() {
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
             <Radio className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-            <span>Spawn Listener</span>
+            <span>Add Demo Listener</span>
           </button>
           <button
             type="button"
@@ -256,7 +256,7 @@ export function SessionManagerView() {
               className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Restore Sessions</span>
+              <span>Restore Demo Sessions</span>
             </button>
           )}
           <button
@@ -265,7 +265,7 @@ export function SessionManagerView() {
               appendLog({
                 kind: 'info',
                 prefix: '[*]',
-                text: `Heartbeat verified across ${activeSessions.length} active sessions.`,
+                text: `Refreshed the local sample status for ${activeSessions.length} session records. No remote heartbeat was requested.`,
               })
             }
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
