@@ -28,9 +28,9 @@ export function NotificationsView() {
   const rulesRef = useRef<HTMLElement>(null);
 
   const [eventLog, setEventLog] = useState<string[]>([
-    'msf6 > event_log -t session,finding',
-    '18:16:15 [session] Session 4 opened on 10.0.4.12',
-    '18:14:35 [finding] SMBv1 posture check verified on 10.0.4.112',
+    '[DEMO] Sample event log. No live framework events are being streamed.',
+    '[SAMPLE] Session 4 opened on 10.0.4.12',
+    '[SAMPLE] SMBv1 posture finding recorded for 10.0.4.112',
   ]);
 
   const counts = useMemo(
@@ -369,9 +369,9 @@ export function NotificationsView() {
       <section className="h-36 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden shrink-0">
         <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
           <span className="font-mono text-mono-md text-dark-on-surface">
-            msfconsole (Framework Event Log)
+            Sample Event Log
           </span>
-          <span className="font-mono text-mono-sm text-success">event_log streaming</span>
+          <span className="font-mono text-mono-sm text-success">Local sample records</span>
         </header>
         <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm text-dark-on-surface-variant space-y-0.5 overflow-y-auto">
           {eventLog.map((line, i) => (
