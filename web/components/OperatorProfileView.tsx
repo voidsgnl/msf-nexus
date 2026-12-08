@@ -112,7 +112,7 @@ export function OperatorProfileView() {
             <div className="flex items-center gap-2">
               <h2 className="font-headline text-title-md text-dark-on-surface">{operatorAlias}</h2>
               <span className="px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
-                Authenticated (msfrpcd)
+                Demo operator profile
               </span>
             </div>
             <div className="font-body text-body-sm text-dark-on-surface-variant">{operatorRole}</div>
@@ -153,7 +153,7 @@ export function OperatorProfileView() {
               </h2>
             </div>
             <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-              PostgreSQL msf_nexus
+              Local demo preferences
             </span>
           </header>
 
