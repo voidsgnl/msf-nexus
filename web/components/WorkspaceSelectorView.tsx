@@ -136,7 +136,7 @@ export function WorkspaceSelectorView() {
   }, [workspaces, searchQuery, statusFilter]);
 
   const handleOpenWorkspace = (wsName: string) => {
-    setStatusBanner(`Switching active RPC context to ${wsName}...`);
+    setStatusBanner(`Selected demo workspace: ${wsName}. No RPC context was changed.`);
     window.setTimeout(() => {
       router.push('/');
     }, 400);
@@ -152,7 +152,7 @@ export function WorkspaceSelectorView() {
       cidr,
       status: 'active',
       description:
-        'Newly initialized engagement workspace ready for discovery and module execution.',
+        'Local demo workspace. It is not stored in a database and has no connected engine.',
       hosts: 0,
       sessions: 0,
       findings: 0,
@@ -163,7 +163,7 @@ export function WorkspaceSelectorView() {
     setNewSlug('');
     setNewCidr('');
     setCreateOpen(false);
-    setStatusBanner(`Workspace ${slug} initialized in PostgreSQL.`);
+    setStatusBanner(`Demo workspace ${slug} added locally. Nothing was written to PostgreSQL.`);
   };
 
   return (
@@ -186,12 +186,8 @@ export function WorkspaceSelectorView() {
 
         <div className="flex flex-wrap items-center gap-gutter-sm">
           <div className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
-            <span
-              className="inline-block w-2 h-2 rounded-full bg-success"
-              role="status"
-              aria-label="Connected"
-            />
-            <span>msfrpcd · TLS 1.3</span>
+            <span className="inline-block w-2 h-2 rounded-full bg-warning" role="status" aria-label="Disconnected" />
+            <span>Engine · Not connected</span>
           </div>
 
           <div className="flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant">
@@ -243,8 +239,7 @@ export function WorkspaceSelectorView() {
               Select Active Workspace
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Choose an authorized PostgreSQL engagement workspace to load hosts, sessions, and
-              task queues.
+              Choose a local demo workspace. Workspace switching is not yet connected to a backend.
             </p>
           </div>
           <button
@@ -491,7 +486,7 @@ export function WorkspaceSelectorView() {
 
       {/* Minimal Footer */}
       <footer className="w-full max-w-6xl mx-auto pt-gutter-md border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-dark-on-surface-variant">
-        <span>PostgreSQL Workspace Store · {workspaces.length} authorized engagements</span>
+        <span>Local demo workspace list · {workspaces.length} records</span>
         <span>Operator: operator@nexus.local</span>
       </footer>
     </div>
