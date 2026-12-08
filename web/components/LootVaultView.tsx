@@ -7,11 +7,8 @@ import { useNexus } from '@/lib/nexus-store';
 export function LootVaultView() {
   const {
     credentials,
-    verifyCredential,
-    verifyAllCredentials,
     addCredential,
     lootFiles,
-    pushActivity,
   } = useNexus();
 
   const [selectedCredId, setSelectedCredId] = useState<string>(credentials[0]?.id || 'cred-1');
@@ -144,16 +141,15 @@ export function LootVaultView() {
           <button
             type="button"
             onClick={() => {
-              verifyAllCredentials();
               setConsoleLogs((prev) => [
                 ...prev,
-                `[+] Verified scope across all ${credentials.length} stored credential records.`,
+                `[DEMO] No credentials were verified. The Metasploit engine is not connected.`,
               ]);
             }}
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Verify All</span>
+            <span>Review All</span>
           </button>
         </div>
       </div>
@@ -167,10 +163,10 @@ export function LootVaultView() {
               <span>Total Credentials</span>
             </div>
             <div className="font-headline text-[22px] leading-7 font-bold text-dark-on-surface tabular-nums mt-1">
-              {credentials.length + 10} Stored
+              {credentials.length} Stored
             </div>
             <div className="font-label text-label-sm text-dark-on-surface-variant mt-0.5 tabular-nums">
-              6 Hashes · 4 SSH Keys · 4 Tokens
+              {credentials.filter((c) => c.type.includes('Hash')).length} Hashes · {credentials.filter((c) => c.type === 'SSH Key').length} SSH Keys · {credentials.filter((c) => c.type === 'API Token').length} Tokens
             </div>
           </div>
           <svg viewBox="0 0 48 22" className="w-12 h-6 shrink-0 mt-2" aria-hidden="true">
@@ -190,12 +186,12 @@ export function LootVaultView() {
             <span>Password Hashes</span>
           </div>
           <div className="font-headline text-[22px] leading-7 font-bold text-dark-on-surface tabular-nums mt-1">
-            6 Hashes
+            {credentials.filter((c) => c.type.includes('Hash')).length} Hashes
           </div>
           <div className="flex items-center justify-between gap-2 mt-0.5">
-            <span className="font-label text-label-sm text-dark-on-surface-variant">4 NTLM, 2 SHA-512</span>
+            <span className="font-label text-label-sm text-dark-on-surface-variant">{credentials.filter((c) => c.type === 'NTLM Hash').length} NTLM, {credentials.filter((c) => c.type === 'SHA-512 Hash').length} SHA-512</span>
             <span className="px-1.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-[10px]">
-              Audit Ready
+              Demo Records
             </span>
           </div>
         </article>
@@ -205,7 +201,7 @@ export function LootVaultView() {
             <span>SSH Keys &amp; Tokens</span>
           </div>
           <div className="font-headline text-[22px] leading-7 font-bold text-dark-on-surface tabular-nums mt-1">
-            4 Keys / 2 Tokens
+            {credentials.filter((c) => c.type === 'SSH Key').length} Keys / {credentials.filter((c) => c.type === 'API Token').length} Tokens
           </div>
           <div className="font-label text-label-sm text-dark-on-surface-variant mt-0.5">
             RSA 2048/4096, API Tokens
@@ -433,21 +429,15 @@ export function LootVaultView() {
                 <button
                   type="button"
                   onClick={() => {
-                    verifyCredential(selectedCred.id);
-                    pushActivity({
-                      tag: '[+]',
-                      tone: 'success',
-                      text: `Verified credential scope for ${selectedCred.account} (${sprayScope})`,
-                    });
                     setConsoleLogs((prev) => [
                       ...prev,
-                      `[+] Verified ${selectedCred.account} scope across ${sprayScope} via ${sprayProto}`,
+                      `[DEMO] Scope preview only for ${selectedCred.account} across ${sprayScope} via ${sprayProto}. No authentication attempts were made.`,
                     ]);
                   }}
                   className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Verify Scope</span>
+                  <span>Preview Scope</span>
                 </button>
               </div>
             </div>
