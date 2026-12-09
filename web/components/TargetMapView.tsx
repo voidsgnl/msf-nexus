@@ -38,7 +38,6 @@ import {
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
-const SUBNETS = ['10.0.4.0/24', '192.168.50.0/24', '172.16.10.0/24', '10.0.8.0/24'];
 
 interface ConsoleLine {
   id: string;
@@ -64,6 +63,7 @@ export function TargetMapView() {
 
   const selectedHost = hosts.find((h) => h.ip === selectedHostIp) || hosts[0];
   const selectedModule = modules.find((m) => m.id === selectedModuleId) || modules[0];
+  const subnets = [...new Set(hosts.map((host) => host.subnet))];
 
   const [collapsedSubnets, setCollapsedSubnets] = useState<Record<string, boolean>>({});
   const [treeCollapsed, setTreeCollapsed] = useState(false);
@@ -290,7 +290,7 @@ export function TargetMapView() {
                     onChange={(e) => setNewSubnet(e.target.value)}
                     className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-1.5 py-1 font-mono text-mono-sm text-dark-on-surface outline-none"
                   >
-                    {SUBNETS.map((s) => (
+                    {subnets.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -552,7 +552,7 @@ export function TargetMapView() {
                   strokeDasharray={comparisonMode ? '4 3' : undefined}
                 >
                   {hosts
-                    .filter((h) => h.ip !== '10.0.4.112')
+                    .filter((h) => h.ip !== selectedHostIp)
                     .map((h) => (
                       <line key={`link-${h.ip}`} x1="175" y1="190" x2={h.x} y2={h.y} />
                     ))}
@@ -561,7 +561,7 @@ export function TargetMapView() {
                 </g>
 
                 {/* Active link highlight to selected node */}
-                {selectedHost && selectedHost.ip !== '10.0.4.112' && (
+                {selectedHost && selectedHost.ip !== hosts[0]?.ip && (
                   <line
                     x1="175"
                     y1="190"
@@ -695,7 +695,7 @@ export function TargetMapView() {
                     </button>
                   </header>
                   <div className="p-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant flex flex-col gap-0.5">
-                    <span className="font-label text-label-md text-dark-on-surface-variant">Sample banner data</span>
+                    <span className="font-label text-label-md text-dark-on-surface-variant">Service banner</span>
                     <span className="font-mono text-mono-sm text-dark-on-surface-variant truncate">
                       {selectedHost.banners}
                     </span>
@@ -707,7 +707,7 @@ export function TargetMapView() {
                     </div>
                     <div className="p-gutter-xs rounded bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant leading-tight">
                       <div>db_nmap -sV -O -p- {selectedHost.ip}</div>
-                      <div>[SAMPLE] PORT {selectedHost.ports[0] || '80'}/tcp open</div>
+                      <div>PORT {selectedHost.ports[0] || '—'}/tcp</div>
                     </div>
                   </div>
                 </article>
