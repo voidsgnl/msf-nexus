@@ -1,7 +1,7 @@
 //! Single-operator authentication and server-side browser sessions.
 //!
-//! Passwords are verified against an Argon2id PHC hash. Browser session
-//! identifiers are random opaque values; only their SHA-256 digests are stored.
+//! Operator passwords are Argon2id-hashed at startup. Browser session identifiers
+//! are random opaque values; only their SHA-256 digests are stored.
 
 use std::{
     collections::HashMap,
@@ -11,9 +11,11 @@ use std::{
 };
 
 use argon2::{
-    Argon2,
-    password_hash::{PasswordHash, PasswordVerifier},
+    Argon2, PasswordHasher,
+    password_hash::{PasswordHash, PasswordVerifier, SaltString},
 };
+use rand_core::OsRng;
+use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -60,22 +62,25 @@ pub enum AuthError {
 impl OperatorAuth {
     /// Return None when operator credentials have not been configured.
     pub fn from_env() -> Result<Option<Self>, Box<dyn std::error::Error + Send + Sync>> {
-        let username = env::var("NEXUS_OPERATOR_USERNAME").ok();
-        let password_hash = env::var("NEXUS_OPERATOR_PASSWORD_HASH").ok();
+        if env::var_os("NEXUS_OPERATOR_PASSWORD_HASH").is_some() {
+            return Err(
+                "NEXUS_OPERATOR_PASSWORD_HASH is no longer supported; use NEXUS_OPERATOR_PASSWORD."
+                    .into(),
+            );
+        }
 
-        let (username, password_hash) = match (username, password_hash) {
-            (Some(username), Some(password_hash)) => (username, password_hash),
+        let username = env::var("NEXUS_OPERATOR_USERNAME").ok();
+        let password = env::var("NEXUS_OPERATOR_PASSWORD")
+            .ok()
+            .map(|value| SecretString::new(value.into()));
+
+        let (username, password) = match (username, password) {
+            (Some(username), Some(password)) => (username, password),
             (None, None) => return Ok(None),
             _ => {
-                return Err("NEXUS_OPERATOR_USERNAME and NEXUS_OPERATOR_PASSWORD_HASH must be configured together".into());
+                return Err("NEXUS_OPERATOR_USERNAME and NEXUS_OPERATOR_PASSWORD must be configured together".into());
             }
         };
-
-        if username.trim().is_empty() {
-            return Err("NEXUS_OPERATOR_USERNAME must not be empty".into());
-        }
-        PasswordHash::new(&password_hash)
-            .map_err(|_| "NEXUS_OPERATOR_PASSWORD_HASH must be a valid Argon2 PHC string")?;
 
         let cookie_secure = match env::var("NEXUS_COOKIE_SECURE") {
             Ok(value) if value.eq_ignore_ascii_case("true") => true,
@@ -84,13 +89,33 @@ impl OperatorAuth {
             Err(_) => false,
         };
 
-        Ok(Some(Self {
+        Self::with_password(username, password, cookie_secure).map(Some)
+    }
+
+    fn with_password(
+        username: String,
+        password: SecretString,
+        cookie_secure: bool,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        if username.trim().is_empty() {
+            return Err("NEXUS_OPERATOR_USERNAME must not be empty".into());
+        }
+        if !(12..=1024).contains(&password.expose_secret().len()) {
+            return Err("NEXUS_OPERATOR_PASSWORD must be between 12 and 1024 bytes long.".into());
+        }
+        let salt = SaltString::generate(&mut OsRng);
+        let password_hash = Argon2::default()
+            .hash_password(password.expose_secret().as_bytes(), &salt)
+            .map_err(|error| std::io::Error::other(error.to_string()))?
+            .to_string();
+
+        Ok(Self {
             username: Arc::new(username.trim().to_owned()),
             password_hash: Arc::new(password_hash),
             cookie_secure,
             sessions: Arc::new(Mutex::new(HashMap::new())),
             throttle: Arc::new(Mutex::new(LoginThrottle::default())),
-        }))
+        })
     }
 
     pub fn login(
@@ -223,9 +248,6 @@ pub fn clear_session_cookie(secure: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use argon2::{PasswordHasher, password_hash::SaltString};
-    use rand_core::OsRng;
-
     use super::*;
 
     fn test_auth() -> OperatorAuth {
@@ -273,6 +295,30 @@ mod tests {
             auth.login("operator", "incorrect-password"),
             Err(AuthError::InvalidCredentials)
         ));
+    }
+
+    #[test]
+    fn plain_password_is_argon2_hashed_before_authentication() {
+        let auth = OperatorAuth::with_password(
+            "operator".to_owned(),
+            SecretString::new("correct-test-password".to_owned().into()),
+            false,
+        )
+        .expect("valid operator password should configure authentication");
+
+        assert!(auth.login("operator", "correct-test-password").is_ok());
+        assert!(auth.login("operator", "incorrect-password").is_err());
+    }
+
+    #[test]
+    fn operator_password_must_be_at_least_twelve_bytes() {
+        let result = OperatorAuth::with_password(
+            "operator".to_owned(),
+            SecretString::new("short".to_owned().into()),
+            false,
+        );
+
+        assert!(result.is_err());
     }
 
     #[test]

@@ -1,7 +1,11 @@
 //! HTTP transport for the standard Metasploit MessagePack RPC interface.
 
 use secrecy::ExposeSecret;
-use serde_json::Value;
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, SeqAccess, Visitor},
+};
+use serde_json::{Map, Number, Value};
 
 use crate::{
     config::{RpcConfig, RpcProtocol},
@@ -13,6 +17,107 @@ use crate::{
 const MESSAGEPACK_CONTENT_TYPE: &str = "binary/message-pack";
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+
+struct MessagePackJsonValue(Value);
+
+impl<'de> Deserialize<'de> for MessagePackJsonValue {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(MessagePackJsonValueVisitor)
+    }
+}
+
+struct MessagePackJsonValueVisitor;
+
+impl<'de> Visitor<'de> for MessagePackJsonValueVisitor {
+    type Value = MessagePackJsonValue;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a MessagePack value representable as JSON")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::Bool(value)))
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::Number(value.into())))
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::Number(value.into())))
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Self::Value, E>
+    where
+        E: serde::de::Error,
+    {
+        Number::from_f64(value)
+            .map(Value::Number)
+            .map(MessagePackJsonValue)
+            .ok_or_else(|| E::custom("non-finite MessagePack number"))
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::String(value.to_owned())))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::String(value)))
+    }
+
+    fn visit_bytes<E>(self, value: &[u8]) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(binary_to_json(value)))
+    }
+
+    fn visit_byte_buf<E>(self, value: Vec<u8>) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(binary_to_json(&value)))
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::Null))
+    }
+
+    fn visit_none<E>(self) -> Result<Self::Value, E> {
+        Ok(MessagePackJsonValue(Value::Null))
+    }
+
+    fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut values = Vec::new();
+        while let Some(value) = sequence.next_element::<MessagePackJsonValue>()? {
+            values.push(value.0);
+        }
+        Ok(MessagePackJsonValue(Value::Array(values)))
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let mut values = Map::new();
+        while let Some((key, value)) = map.next_entry::<String, MessagePackJsonValue>()? {
+            values.insert(key, value.0);
+        }
+        Ok(MessagePackJsonValue(Value::Object(values)))
+    }
+}
+
+fn binary_to_json(value: &[u8]) -> Value {
+    match std::str::from_utf8(value) {
+        Ok(value) => Value::String(value.to_owned()),
+        Err(_) => Value::Array(
+            value
+                .iter()
+                .map(|byte| Value::Number(Number::from(*byte)))
+                .collect(),
+        ),
+    }
+}
 
 /// MessagePack transport for an already-running Metasploit Framework RPC service.
 ///
@@ -31,14 +136,26 @@ impl MessagePackTransport {
             ));
         }
 
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(config.timeout)
             .connect_timeout(config.timeout.min(std::time::Duration::from_secs(10)))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| {
-                RpcError::Configuration("Could not initialize the RPC HTTP client.".into())
+            .redirect(reqwest::redirect::Policy::none());
+
+        if let Some(path) = &config.ca_cert_path {
+            let pem = std::fs::read(path).map_err(|_| {
+                RpcError::Configuration("Could not read the MSF_RPC_CA_CERT file.".into())
             })?;
+            let certificate = reqwest::Certificate::from_pem(&pem).map_err(|_| {
+                RpcError::Configuration(
+                    "MSF_RPC_CA_CERT must point to a valid PEM certificate.".into(),
+                )
+            })?;
+            builder = builder.add_root_certificate(certificate);
+        }
+
+        let http = builder.build().map_err(|_| {
+            RpcError::Configuration("Could not initialize the RPC HTTP client.".into())
+        })?;
 
         Ok(Self { config, http })
     }
@@ -125,9 +242,11 @@ impl MessagePackTransport {
             body.extend_from_slice(&chunk);
         }
 
-        let value = rmp_serde::from_slice::<Value>(&body).map_err(|_| {
-            RpcError::Decode("Framework RPC returned invalid MessagePack data.".into())
-        })?;
+        let value = rmp_serde::from_slice::<MessagePackJsonValue>(&body)
+            .map_err(|_| {
+                RpcError::Decode("Framework RPC returned invalid MessagePack data.".into())
+            })?
+            .0;
 
         Ok(RpcResponse { value })
     }
@@ -166,6 +285,34 @@ impl RpcTransport for MessagePackTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_binary_encoded_utf8_tokens_as_strings() {
+        let response = b"\x82\xa6result\xa7success\xa5token\xc4\x03abc";
+        let decoded = rmp_serde::from_slice::<MessagePackJsonValue>(response)
+            .unwrap()
+            .0;
+
+        assert_eq!(decoded["result"], "success");
+        assert_eq!(decoded["token"], "abc");
+    }
+
+    #[test]
+    fn rejects_unreadable_custom_ca_certificates() {
+        let mut config = RpcConfig::new(
+            url::Url::parse("https://127.0.0.1:55553/api/").unwrap(),
+            RpcProtocol::MessagePack,
+            std::time::Duration::from_secs(10),
+        )
+        .unwrap();
+        config.ca_cert_path =
+            Some(std::env::temp_dir().join(format!("missing-rpc-ca-{}.pem", std::process::id())));
+
+        assert!(matches!(
+            MessagePackTransport::new(config),
+            Err(RpcError::Configuration(_))
+        ));
+    }
 
     #[test]
     fn encodes_login_as_method_username_password_array() {

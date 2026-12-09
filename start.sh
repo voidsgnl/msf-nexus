@@ -87,6 +87,12 @@ if [[ -z "$BUN_BIN" ]]; then
   exit 1
 fi
 
+NODE_BIN="$(command -v node || true)"
+if [[ -z "$NODE_BIN" ]]; then
+  echo "[Nexus] Node.js is required to run the standalone Next.js production server." >&2
+  exit 1
+fi
+
 command -v curl >/dev/null 2>&1 || { echo "[Nexus] curl is required for startup health checks." >&2; exit 1; }
 command -v setsid >/dev/null 2>&1 || { echo "[Nexus] setsid is required for coordinated process shutdown." >&2; exit 1; }
 
@@ -162,14 +168,33 @@ echo "[Nexus] Backend is ready; Framework RPC authentication and version verific
 echo
 echo "[3/3] Starting web application..."
 
-if [[ ! -d "$ROOT_DIR/web/node_modules" ]]; then
+WEB_DIR="$ROOT_DIR/web"
+WEB_STANDALONE_DIR="$WEB_DIR/.next/standalone"
+if [[ ! -d "$WEB_DIR/node_modules" ]]; then
   echo "[Nexus] Installing web dependencies from bun.lock..."
-  (cd "$ROOT_DIR/web" && "$BUN_BIN" install --frozen-lockfile)
+  (cd "$WEB_DIR" && "$BUN_BIN" install --frozen-lockfile)
+fi
+
+if [[ ! -s "$WEB_DIR/.next/BUILD_ID" || ! -f "$WEB_STANDALONE_DIR/server.js" ]]; then
+  echo "[Nexus] No production web build found; building it now..."
+  (cd "$WEB_DIR" && "$BUN_BIN" run build)
+fi
+
+if [[ ! -f "$WEB_STANDALONE_DIR/server.js" || ! -d "$WEB_DIR/.next/static" ]]; then
+  echo "[Nexus] Production build is missing its standalone server or static assets." >&2
+  exit 1
+fi
+
+mkdir -p "$WEB_STANDALONE_DIR/.next"
+cp -a "$WEB_DIR/.next/static" "$WEB_STANDALONE_DIR/.next/"
+if [[ -d "$WEB_DIR/public" ]]; then
+  cp -a "$WEB_DIR/public" "$WEB_STANDALONE_DIR/"
 fi
 
 (
-  cd "$ROOT_DIR/web"
-  exec setsid "$BUN_BIN" run dev --hostname 127.0.0.1
+  cd "$WEB_STANDALONE_DIR"
+  export HOSTNAME=127.0.0.1 PORT=3000
+  exec setsid "$NODE_BIN" server.js
 ) &
 WEB_PID=$!
 printf '%s\n' "$WEB_PID" > "$WEB_PID_FILE"

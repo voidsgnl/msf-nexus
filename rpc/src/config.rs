@@ -1,6 +1,6 @@
 //! Explicit, validated configuration for a Framework RPC endpoint.
 
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use url::{Host, Url};
 
@@ -19,13 +19,15 @@ pub struct RpcConfig {
     pub endpoint: Url,
     pub protocol: RpcProtocol,
     pub timeout: Duration,
+    pub ca_cert_path: Option<PathBuf>,
 }
 
 impl RpcConfig {
     /// Load endpoint settings from the process environment.
     ///
     /// Required: `MSF_RPC_URL` and `MSF_RPC_PROTOCOL`.
-    /// Optional: `MSF_RPC_TIMEOUT_MS` (defaults to 15000).
+    /// Optional: `MSF_RPC_TIMEOUT_MS` (defaults to 15000) and `MSF_RPC_CA_CERT`
+    /// for a private HTTPS trust anchor.
     pub fn from_env() -> RpcResult<Self> {
         let raw_endpoint = std::env::var("MSF_RPC_URL")
             .map_err(|_| RpcError::Configuration("MSF_RPC_URL is required.".into()))?;
@@ -56,7 +58,11 @@ impl RpcConfig {
             Err(_) => 15_000,
         };
 
-        Self::new(endpoint, protocol, Duration::from_millis(timeout_ms))
+        let mut config = Self::new(endpoint, protocol, Duration::from_millis(timeout_ms))?;
+        config.ca_cert_path = std::env::var_os("MSF_RPC_CA_CERT")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from);
+        Ok(config)
     }
 
     pub fn new(endpoint: Url, protocol: RpcProtocol, timeout: Duration) -> RpcResult<Self> {
@@ -102,6 +108,7 @@ impl RpcConfig {
             endpoint,
             protocol,
             timeout,
+            ca_cert_path: None,
         })
     }
 }
