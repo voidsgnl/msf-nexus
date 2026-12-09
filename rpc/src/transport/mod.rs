@@ -3,16 +3,10 @@
 //! The protocol must be selected from deployment configuration; never infer it
 //! from the URL, response body, or a failed request.
 
-use crate::{errors::RpcResult, types::{RpcRequest, RpcResponse}};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TransportProtocol {
-    MessagePack,
-    JsonRpc,
-}
+use crate::{config::RpcProtocol, errors::RpcResult, types::{RpcRequest, RpcResponse}};
 
 pub trait RpcTransport: Send + Sync {
-    fn protocol(&self) -> TransportProtocol;
+    fn protocol(&self) -> RpcProtocol;
 
     /// Send one request to the configured Framework endpoint.
     ///
