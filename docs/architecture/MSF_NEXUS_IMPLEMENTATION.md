@@ -279,7 +279,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Backend startup now builds a MessagePack transport and typed RPC client from MSF_RPC_URL, MSF_RPC_PROTOCOL and MSF_RPC_TIMEOUT_MS. The unauthenticated API is restricted to loopback interfaces. It reads an optional existing Framework token from MSF_RPC_TOKEN; the value remains in server-side memory and is never returned by an API route.
 - Added GET /api/v1/engine/status as a read-only live check. The route calls core.version through the RPC crate and reports connected only after a successful Framework response. It distinguishes not_configured, unsupported_protocol, unauthenticated and unavailable states.
 - The route deliberately does not accept arbitrary RPC method names, does not expose raw RPC errors, and does not provide a browser-facing Framework token.
-- A valid MSF_RPC_TOKEN must currently be provisioned server-side. Nexus operator authentication and the secure browser login/session flow are not implemented. No live Framework instance has been tested yet.
+- A valid MSF_RPC_TOKEN must currently be provisioned server-side. Nexus operator login is a separate Argon2id-backed identity and browser session; it does not yet provision or authenticate a Framework RPC session. No live Framework instance has been tested yet.
 
 
 ### RPC transport hardening pass (2026-12-09)
@@ -302,7 +302,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Logout clears the local token before attempting remote invalidation, so a failed remote logout does not leave the local process treating that token as active.
 - Backend engine state now retains a managed session rather than holding the token as a directly accessible field.
 - Added mock-transport tests for login → version → logout, unauthenticated version access and logout without an active session. These tests exercise the session lifecycle without pretending to contact a real Framework instance.
-- This is the Framework RPC session layer only. Nexus operator identities, browser cookies, CSRF protection, durable session storage, per-operator authorization and the browser login routes are still pending.
+- This is the Framework RPC session layer only. Nexus operator identity and browser cookie/CSRF foundations have since been added separately. Durable operator sessions, per-operator authorization and complete Framework credential provisioning remain pending.
 
 
 ### Real Framework connection verification
