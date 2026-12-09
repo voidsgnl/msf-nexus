@@ -32,23 +32,19 @@ pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>
         || body.username.len() > 128
         || body.password.len() > 1024
     {
-        return no_store(
-            (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error": "Invalid credentials."})),
-            )
-                .into_response(),
-        );
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Invalid credentials."})),
+        )
+            .into_response();
     }
 
     let Some(auth) = state.operator_auth.as_ref() else {
-        return no_store(
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error": "Operator authentication is not configured."})),
-            )
-                .into_response(),
-        );
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
     };
 
     let response = match auth.login(body.username.trim(), &body.password) {
@@ -75,13 +71,11 @@ pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>
 
 pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(auth) = state.operator_auth.as_ref() else {
-        return no_store(
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error": "Operator authentication is not configured."})),
-            )
-                .into_response(),
-        );
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
     };
 
     let response = match auth.validate(cookie_value(&headers).as_deref()) {
@@ -97,22 +91,20 @@ pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Respo
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(auth) = state.operator_auth.as_ref() else {
-        return no_store(
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error": "Operator authentication is not configured."})),
-            )
-                .into_response(),
-        );
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
     };
 
     let session_id = cookie_value(&headers);
     if let Err(error) = auth.validate_csrf(session_id.as_deref(), csrf_value(&headers)) {
-        return no_store(auth_error_response(error));
+        return auth_error_response(error);
     }
 
     if let Err(error) = auth.logout(session_id.as_deref()) {
-        return no_store(auth_error_response(error));
+        return auth_error_response(error);
     }
 
     let mut response = StatusCode::NO_CONTENT.into_response();
@@ -155,7 +147,6 @@ fn auth_error_response(error: AuthError) -> Response {
             "Authentication operation failed.",
         ),
     };
-
     no_store((status, Json(json!({"error": message}))).into_response())
 }
 
