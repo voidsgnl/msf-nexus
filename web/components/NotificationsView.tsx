@@ -365,9 +365,9 @@ export function NotificationsView() {
       <section className="h-36 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden shrink-0">
         <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
           <span className="font-mono text-mono-md text-dark-on-surface">
-            Sample Event Log
+            Framework Event Log
           </span>
-          <span className="font-mono text-mono-sm text-success">Local sample records</span>
+          <span className="font-mono text-mono-sm text-success">No events loaded</span>
         </header>
         <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm text-dark-on-surface-variant space-y-0.5 overflow-y-auto">
           {eventLog.map((line, i) => (
