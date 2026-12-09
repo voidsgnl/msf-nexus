@@ -26,6 +26,11 @@ type EngineStatusPayload = {
   version?: { version?: string } | null;
 };
 
+type OperatorSessionPayload = {
+  authenticated: boolean;
+  csrf_token?: string;
+};
+
 export function DashboardView() {
   const router = useRouter();
   const {
@@ -43,16 +48,30 @@ export function DashboardView() {
 
   const [exportOpen, setExportOpen] = useState(false);
   const [engineStatus, setEngineStatus] = useState<EngineStatusPayload | null>(null);
+  const [csrfToken, setCsrfToken] = useState<string | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [engineMessage, setEngineMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
 
     const loadEngineStatus = async () => {
       try {
-        const response = await fetch('/api/engine/status', { cache: 'no-store' });
-        if (!response.ok) throw new Error('Engine status request failed.');
-        const payload = (await response.json()) as EngineStatusPayload;
-        if (active) setEngineStatus(payload);
+        const [statusResponse, sessionResponse] = await Promise.all([
+          fetch('/api/engine/status', { cache: 'no-store' }),
+          fetch('/api/auth/session', { cache: 'no-store' }),
+        ]);
+
+        if (!statusResponse.ok) throw new Error('Engine status request failed.');
+        const statusPayload = (await statusResponse.json()) as EngineStatusPayload;
+        if (active) setEngineStatus(statusPayload);
+
+        if (sessionResponse.ok) {
+          const sessionPayload = (await sessionResponse.json()) as OperatorSessionPayload;
+          if (active && sessionPayload.authenticated && sessionPayload.csrf_token) {
+            setCsrfToken(sessionPayload.csrf_token);
+          }
+        }
       } catch {
         if (active) setEngineStatus({ status: 'unavailable' });
       }
@@ -80,6 +99,33 @@ export function DashboardView() {
     : engineStatus?.status === 'not_configured'
       ? 'text-dark-on-surface-variant'
       : 'text-warning';
+
+  const reconnectFramework = async () => {
+    if (!csrfToken || reconnecting) return;
+    setReconnecting(true);
+    setEngineMessage(null);
+
+    try {
+      const response = await fetch('/api/engine/reconnect', {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        cache: 'no-store',
+      });
+      const payload = (await response.json()) as EngineStatusPayload;
+      if (!response.ok) throw new Error('Framework session recovery request failed.');
+      setEngineStatus(payload);
+      setEngineMessage(
+        payload.status === 'connected'
+          ? 'Framework connection restored and verified.'
+          : 'Framework connection could not be restored.'
+      );
+    } catch {
+      setEngineStatus({ status: 'unavailable' });
+      setEngineMessage('Framework session recovery failed.');
+    } finally {
+      setReconnecting(false);
+    }
+  };
 
   const activeSessions = sessions.filter((s) => s.status !== 'Closed');
   const interactiveCount = activeSessions.filter((s) => s.kind === 'Interactive').length;
@@ -652,6 +698,20 @@ export function DashboardView() {
                 <span>RPC Server</span>
               </span>
               <span className={`${engineStatusClass} font-mono text-mono-sm`} aria-live="polite">{engineStatusLabel}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="font-label text-label-xs text-dark-on-surface-variant" aria-live="polite">
+                {engineMessage ?? (reconnecting ? 'Reconnecting to Framework...' : '')}
+              </span>
+              <button
+                type="button"
+                onClick={reconnectFramework}
+                disabled={!csrfToken || reconnecting || engineStatus?.status === 'not_configured'}
+                className="inline-flex items-center gap-1.5 rounded border border-dark-outline-variant px-2.5 py-1.5 font-label text-label-xs text-dark-on-surface hover:border-dark-primary hover:text-dark-primary disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+              >
+                <RefreshCw className={`h-3 w-3 ${reconnecting ? 'animate-spin' : ''}`} aria-hidden="true" />
+                {reconnecting ? 'Reconnecting' : 'Reconnect'}
+              </button>
             </div>
             <Link
               href="/listeners"
