@@ -93,21 +93,9 @@ echo
 echo "  MSF NEXUS — STARTUP"
 echo "  -------------------"
 echo "[1/3] Framework RPC authentication"
-echo "      The RPC client is a Rust library hosted by the backend; it is not a separate daemon."
-echo "      Credentials are used only in process memory and are not written to .env."
+echo "      The RPC client runs inside the backend and will prompt for credentials securely."
+echo "      The password is hidden while typing and is not written to .env."
 echo
-
-while [[ -z "${RPC_USERNAME:-}" ]]; do
-  read -r -p "Framework RPC username: " RPC_USERNAME
-done
-
-while [[ -z "${RPC_PASSWORD:-}" ]]; do
-  read -r -s -p "Framework RPC password: " RPC_PASSWORD
-  echo
-  if [[ -z "$RPC_PASSWORD" ]]; then
-    echo "Password cannot be empty."
-  fi
-done
 
 mkdir -p "$RUN_DIR"
 printf '%s\n' "$$" > "$SUPERVISOR_PID_FILE"
@@ -116,15 +104,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo
-echo "[2/3] Starting backend and authenticating with Metasploit Framework..."
+echo "[2/3] Starting backend; its RPC initialization will request Framework credentials..."
 (
-  export MSF_RPC_USERNAME="$RPC_USERNAME"
-  export MSF_RPC_PASSWORD="$RPC_PASSWORD"
   exec setsid cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml"
 ) &
 BACKEND_PID=$!
 printf '%s\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
-unset RPC_USERNAME RPC_PASSWORD
 
 BACKEND_URL="http://127.0.0.1:8081"
 READY=0
