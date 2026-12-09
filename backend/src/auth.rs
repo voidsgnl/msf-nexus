@@ -91,10 +91,17 @@ impl OperatorAuth {
         }))
     }
 
-    pub fn login(&self, username: &str, password: &str) -> Result<(String, AuthenticatedSession), AuthError> {
+    pub fn login(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<(String, AuthenticatedSession), AuthError> {
         {
             let mut throttle = self.throttle.lock().map_err(|_| AuthError::Internal)?;
-            if throttle.blocked_until.is_some_and(|until| Instant::now() < until) {
+            if throttle
+                .blocked_until
+                .is_some_and(|until| Instant::now() < until)
+            {
                 return Err(AuthError::RateLimited);
             }
             if throttle.blocked_until.is_some() {
@@ -105,8 +112,8 @@ impl OperatorAuth {
 
         let username_matches = username.len() == self.username.len()
             && bool::from(username.as_bytes().ct_eq(self.username.as_bytes()));
-        let parsed_hash = PasswordHash::new(&self.password_hash)
-            .map_err(|_| AuthError::Internal)?;
+        let parsed_hash =
+            PasswordHash::new(&self.password_hash).map_err(|_| AuthError::Internal)?;
         let password_matches = Argon2::default()
             .verify_password(password.as_bytes(), &parsed_hash)
             .is_ok();
