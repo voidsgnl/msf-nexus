@@ -45,7 +45,10 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
     let password = env::var("MSF_RPC_PASSWORD").ok();
     let credentials = match (username, password) {
         (Some(username), Some(password)) if !username.trim().is_empty() && !password.is_empty() => {
-            Some((username.trim().to_owned(), SecretString::new(password.into())))
+            Some((
+                username.trim().to_owned(),
+                SecretString::new(password.into()),
+            ))
         }
         (None, None) => None,
         _ => {
