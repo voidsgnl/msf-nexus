@@ -334,8 +334,8 @@ export function DashboardView() {
               {
                 name: 'TCP Portscan',
                 scope: '(10.0.4.0/24)',
-                status: '100% Complete',
-                statusTone: 'text-success',
+                status: 'Sample result',
+                statusTone: 'text-dark-on-surface-variant',
                 detail: '24 open ports found',
               },
               {
@@ -348,15 +348,15 @@ export function DashboardView() {
               {
                 name: 'SMB Version Enumeration',
                 scope: '',
-                status: 'Completed',
+                status: 'Sample result',
                 statusTone: 'text-success',
                 detail: '12 hosts identified',
               },
               {
                 name: 'UDP Sweep',
                 scope: '(10.0.4.0/24)',
-                status: 'Running (84%)',
-                statusTone: 'text-dark-primary',
+                status: 'Sample result',
+                statusTone: 'text-dark-on-surface-variant',
                 detail: '5 services found',
               },
             ].map((row) => (
