@@ -27,11 +27,11 @@ mod tests {
     };
     use tower::ServiceExt;
 
-    use crate::router;
+    use crate::{router, state::{AppState, EngineRuntime}};
 
     #[tokio::test]
     async fn health_endpoint_reports_api_process_only() {
-        let response = router()
+        let response = router(AppState::new(EngineRuntime::not_configured()))
             .oneshot(
                 Request::builder()
                     .uri("/healthz")
