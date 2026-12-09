@@ -21,18 +21,7 @@ export function ModuleBrowserView() {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [copiedTerm, setCopiedTerm] = useState(false);
 
-  const [consoleOut, setConsoleOut] = useState<string[]>([
-    '[DEMO] Sample module catalog transcript — no Metasploit connection is active.',
-    'msf6 > search smb_ms17_010',
-    'Matching Modules',
-    '================',
-    '   #  Name                                 Disclosure Date  Rank       Check  Description',
-    '   -  ----                                 ---------------  ----       -----  -----------',
-    '   0  auxiliary/scanner/smb/smb_ms17_010   2017-03-14       excellent  Yes    SMB Posture Detection',
-    '   1  auxiliary/scanner/smb/smb_version    2024-02-12       normal     Yes    SMB Version & OS Fingerprinting',
-    '[*] Using auxiliary/scanner/smb/smb_ms17_010',
-    '[DEMO] Sample host output only — no network connection was attempted.',
-  ]);
+  const [consoleOut, setConsoleOut] = useState<string[]>([]));
 
   const filteredModules = useMemo(() => {
     const q = filterText.trim().toLowerCase();
