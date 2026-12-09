@@ -52,14 +52,39 @@ impl RpcRequest {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RpcResponse {
     pub value: Value,
+}
+
+// RPC responses can contain authentication tokens and other sensitive values.
+// Keep response formatting safe even if a caller logs a response accidentally.
+impl std::fmt::Debug for RpcResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RpcResponse")
+            .field("value", &"[REDACTED]")
+            .finish()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn response_debug_output_redacts_payloads() {
+        let response = RpcResponse {
+            value: serde_json::json!({
+                "result": "success",
+                "token": "sensitive-framework-token"
+            }),
+        };
+
+        let debug = format!("{response:?}");
+        assert!(!debug.contains("sensitive-framework-token"));
+        assert!(debug.contains("[REDACTED]"));
+    }
 
     #[test]
     fn request_debug_output_redacts_tokens_and_secret_parameters() {
