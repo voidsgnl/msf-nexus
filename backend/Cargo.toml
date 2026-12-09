@@ -9,6 +9,7 @@ license = "MIT"
 [dependencies]
 argon2 = "0.5"
 axum = "0.8.9"
+dotenvy = "0.15"
 msf-nexus-rpc = { path = "../rpc" }
 secrecy = "0.10"
 rpassword = "7"
