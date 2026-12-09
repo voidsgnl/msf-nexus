@@ -130,14 +130,14 @@ fi
 unset RPC_USERNAME RPC_PASSWORD MSF_RPC_TOKEN
 
 mkdir -p "$RUN_DIR"
-printf '%s\\n' "$$" > "$SUPERVISOR_PID_FILE"
+printf '%s\n' "$$" > "$SUPERVISOR_PID_FILE"
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 setsid cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml" &
 BACKEND_PID=$!
-printf '%s\\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
+printf '%s\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
 
 BACKEND_URL="http://$NEXUS_BACKEND_BIND"
 READY=0
