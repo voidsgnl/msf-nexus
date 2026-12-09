@@ -12,9 +12,7 @@
 use std::sync::Arc;
 
 use msf_nexus_rpc::{
-    RpcConfig, RpcProtocol,
-    auth::session::FrameworkSession,
-    client::RpcClient,
+    RpcConfig, RpcProtocol, auth::session::FrameworkSession, client::RpcClient,
     transport::msgpack::MessagePackTransport,
 };
 
@@ -24,10 +22,8 @@ async fn authenticates_reads_version_and_logs_out() {
     let config = RpcConfig::from_env().expect("valid Framework RPC configuration is required");
     assert_eq!(config.protocol, RpcProtocol::MessagePack);
 
-    let username =
-        std::env::var("MSF_RPC_USERNAME").expect("MSF_RPC_USERNAME must be provided");
-    let password =
-        std::env::var("MSF_RPC_PASSWORD").expect("MSF_RPC_PASSWORD must be provided");
+    let username = std::env::var("MSF_RPC_USERNAME").expect("MSF_RPC_USERNAME must be provided");
+    let password = std::env::var("MSF_RPC_PASSWORD").expect("MSF_RPC_PASSWORD must be provided");
 
     let transport =
         MessagePackTransport::new(config).expect("MessagePack transport must initialize");
