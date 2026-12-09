@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNexus } from '@/lib/nexus-store';
+import { WorkspaceRecord, WorkspaceStatus } from '@/lib/nexus-data';
 
-type WorkspaceStatus = 'active' | 'standby' | 'archived';
 type StatusFilter = 'all' | WorkspaceStatus;
 
 interface WorkspaceCardItem {
@@ -30,72 +30,6 @@ interface WorkspaceCardItem {
   updatedLabel: string;
   isDefault?: boolean;
 }
-
-const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
-  {
-    name: 'internal_pentest_scope',
-    cidr: '10.0.4.0/24, 192.168.50.0/24',
-    status: 'active',
-    description:
-      'Primary internal corporate assessment with active session telemetry and scheduled discovery.',
-    hosts: 42,
-    sessions: 4,
-    findings: 18,
-    updatedLabel: 'Sample record',
-    isDefault: true,
-  },
-  {
-    name: 'dmz_audit_q4',
-    cidr: '172.16.12.0/24',
-    status: 'active',
-    description: 'Perimeter reverse-proxy, TLS gateway, and ingress service posture review.',
-    hosts: 18,
-    sessions: 1,
-    findings: 7,
-    updatedLabel: 'Sample record',
-  },
-  {
-    name: 'cloud_posture_prod',
-    cidr: '10.80.0.0/20',
-    status: 'standby',
-    description: 'VPC workload verification, container registry endpoints, and metadata checks.',
-    hosts: 64,
-    sessions: 0,
-    findings: 11,
-    updatedLabel: 'Sample record',
-  },
-  {
-    name: 'branch_office_lan',
-    cidr: '192.168.30.0/24',
-    status: 'standby',
-    description:
-      'Regional office segment validation, printer VLAN isolation, and SMB signing checks.',
-    hosts: 29,
-    sessions: 0,
-    findings: 5,
-    updatedLabel: 'Sample record',
-  },
-  {
-    name: 'staging_api_review',
-    cidr: '10.12.8.0/24',
-    status: 'standby',
-    description: 'Pre-release microservice gateway and REST authentication surface diagnostics.',
-    hosts: 12,
-    sessions: 0,
-    findings: 3,
-    updatedLabel: 'Sample record',
-  },
-  {
-    name: 'legacy_infra_baseline',
-    cidr: '10.0.99.0/24',
-    status: 'archived',
-    description: 'Read-only Q3 baseline snapshot retained for remediation comparison.',
-    hosts: 21,
-    sessions: 0,
-    findings: 9,
-    updatedLabel: 'Sample archive record',
-  },
-];
 
 function statusBadgeStyle(status: WorkspaceStatus): string {
   if (status === 'active') {
@@ -115,9 +49,7 @@ function statusLabel(status: WorkspaceStatus): string {
 
 export function WorkspaceSelectorView() {
   const router = useRouter();
-  const { themeMode, setThemeMode, setWorkspace } = useNexus();
-
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardItem[]>(INITIAL_WORKSPACES);
+  const { themeMode, setThemeMode, setWorkspace, workspaces, addWorkspace } = useNexus();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
@@ -136,7 +68,7 @@ export function WorkspaceSelectorView() {
   }, [workspaces, searchQuery, statusFilter]);
 
   const handleOpenWorkspace = (wsName: string) => {
-    setWorkspace(wsName as import('@/lib/nexus-data').WorkspaceName);
+    setWorkspace(wsName);
     setStatusBanner(`Workspace context set to ${wsName}. Live workspace data will load when the RPC workspace integration is connected.`);
     window.setTimeout(() => {
       router.push('/');
@@ -148,19 +80,19 @@ export function WorkspaceSelectorView() {
     const slug = newSlug.trim().replace(/\s+/g, '_') || 'new_audit_scope';
     const cidr = newCidr.trim() || '10.30.0.0/24';
 
-    const created: WorkspaceCardItem = {
+    const created: WorkspaceRecord = {
       name: slug,
       cidr,
       status: 'active',
       description:
-        'Local demo workspace. It is not stored in a database and has no connected engine.',
+        'Workspace scope record stored in this browser. Database persistence and engine connectivity are not configured.',
       hosts: 0,
       sessions: 0,
       findings: 0,
       updatedLabel: 'Just created',
     };
 
-    setWorkspaces((prev) => [created, ...prev]);
+    addWorkspace(created);
     setNewSlug('');
     setNewCidr('');
     setCreateOpen(false);
@@ -487,7 +419,7 @@ export function WorkspaceSelectorView() {
 
       {/* Minimal Footer */}
       <footer className="w-full max-w-6xl mx-auto pt-gutter-md border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-dark-on-surface-variant">
-        <span>Local demo workspace list · {workspaces.length} records</span>
+        <span>Browser-persisted workspace registry · {workspaces.length} records</span>
         <span>Operator: operator@nexus.local</span>
       </footer>
     </div>
