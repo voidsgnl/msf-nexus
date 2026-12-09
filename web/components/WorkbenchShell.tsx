@@ -167,6 +167,12 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   }, [searchQuery, hosts, modules, sessions, router, setSelectedHostIp, setSelectedModuleId, setSelectedSessionId]);
 
   const isNotificationsActive = pathname.startsWith('/notifications');
+  const workspaceOptions = useMemo(
+    () => WORKSPACES.some((item) => item.id === workspace)
+      ? WORKSPACES
+      : [...WORKSPACES, { id: workspace, label: workspace }],
+    [workspace]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-dark-background text-dark-on-surface">
@@ -207,7 +213,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                 <div className="px-3 py-1 font-label text-label-sm text-dark-on-surface-variant border-b border-dark-outline-variant">
                   Switch Workspace Scope
                 </div>
-                {WORKSPACES.map((ws) => (
+                {workspaceOptions.map((ws) => (
                   <button
                     key={ws.id}
                     type="button"
