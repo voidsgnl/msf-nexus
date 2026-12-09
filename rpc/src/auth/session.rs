@@ -150,7 +150,10 @@ mod tests {
 
         session.logout().await.unwrap();
         assert!(!session.is_authenticated().await);
-        assert!(matches!(session.version().await, Err(RpcError::Authentication)));
+        assert!(matches!(
+            session.version().await,
+            Err(RpcError::Authentication)
+        ));
 
         assert_eq!(
             *transport.methods.lock().unwrap(),
