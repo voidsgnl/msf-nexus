@@ -21,7 +21,7 @@ export function ModuleBrowserView() {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [copiedTerm, setCopiedTerm] = useState(false);
 
-  const [consoleOut, setConsoleOut] = useState<string[]>([]));
+  const [consoleOut, setConsoleOut] = useState<string[]>([]);
 
   const filteredModules = useMemo(() => {
     const q = filterText.trim().toLowerCase();
