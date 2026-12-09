@@ -86,7 +86,12 @@ if [[ "$MSF_RPC_PROTOCOL" != "msgpack" ]]; then
   exit 1
 fi
 
-export MSF_RPC_URL MSF_RPC_PROTOCOL
+NEXUS_BACKEND_BIND="$(read_config_value NEXUS_BACKEND_BIND)"
+NEXUS_BACKEND_BIND="${NEXUS_BACKEND_BIND:-127.0.0.1:8081}"
+NEXUS_BACKEND_URL="$(read_config_value NEXUS_BACKEND_URL)"
+NEXUS_BACKEND_URL="${NEXUS_BACKEND_URL:-http://$NEXUS_BACKEND_BIND}"
+
+export MSF_RPC_URL MSF_RPC_PROTOCOL NEXUS_BACKEND_BIND NEXUS_BACKEND_URL
 cd "$ROOT_DIR"
 
 echo
@@ -111,7 +116,7 @@ echo "[2/3] Starting backend; its RPC initialization will request Framework cred
 BACKEND_PID=$!
 printf '%s\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
 
-BACKEND_URL="http://127.0.0.1:8081"
+BACKEND_URL="http://$NEXUS_BACKEND_BIND"
 READY=0
 for _ in $(seq 1 300); do
   if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
