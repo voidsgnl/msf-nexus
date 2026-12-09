@@ -4,3 +4,4 @@
 //! plugin). Do not expose an arbitrary method proxy to browser callers.
 
 pub mod auth;
+pub mod core;
