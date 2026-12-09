@@ -129,10 +129,10 @@ export function TargetMapView() {
       os: newOs === 'Win' ? 'Windows Server 2022' : newOs === 'IoT' ? 'Embedded Linux' : 'Ubuntu 22.04 LTS',
       osShort: newOs,
       ports: newOs === 'Win' ? ['445', '3389'] : ['22', '80'],
-      banners: newOs === 'Win' ? 'SMBv3 / RDP' : 'OpenSSH 9.0 / nginx',
-      confidence: 90,
-      status: 'Active',
-      openCount: 2,
+      banners: '',
+      confidence: 0,
+      status: 'Idle',
+      openCount: 0,
       x: 245,
       y: 135,
     });
@@ -149,49 +149,14 @@ export function TargetMapView() {
     e.preventDefault();
     const cmd = consoleInput.trim();
     if (!cmd) return;
-    appendConsole({
-      htmlType: 'prompt',
-      prefix: `msf6 auxiliary(${selectedModule.name}) >`,
-      text: cmd,
-    });
-
     if (cmd === 'clear') {
       setConsoleLines([]);
-    } else if (cmd === 'help') {
-      appendConsole({
-        htmlType: 'muted',
-        text: 'Demo commands: help, sessions, status, run, check, clear. All data is sample data; no commands are sent to Metasploit or remote hosts.',
-      });
-    } else if (cmd === 'sessions') {
-      appendConsole({
-        htmlType: 'success',
-        prefix: '[SAMPLE]',
-        text: `Sample session records: ${sessions
-          .filter((s) => s.status !== 'Closed')
-          .map((s) => `#${s.id} (${s.ip})`)
-          .join(', ')}`,
-      });
-    } else if (cmd === 'status') {
-      appendConsole({
-        htmlType: 'info',
-        prefix: '[*]',
-        text: `Demo mode | Metasploit engine disconnected | ${sessions.filter((s) => s.status !== 'Closed').length} sample session records`,
-      });
-    } else if (cmd === 'run' || cmd === 'check') {
-      const targetIp = rhosts.split(' ')[0] || selectedHost.ip;
-      appendConsole({
-        htmlType: 'warn',
-        prefix: '[DEMO]',
-        text: `${cmd === 'run' ? 'Module run' : 'Target check'} requested for ${selectedModule.path} on ${targetIp}:${rport.split(' ')[0]}, but no operation was performed.`,
-      });
+    } else {
       appendConsole({
         htmlType: 'warn',
         prefix: '[!]',
-        text: 'Metasploit engine is not connected. No network traffic was sent and no target was checked.',
+        text: 'Console forwarding is unavailable until the Framework console RPC integration is implemented. No command was sent.',
       });
-      appendScannerLog(`Demo request recorded for ${selectedModule.name} on ${targetIp}; not executed`);
-    } else {
-      appendConsole({ htmlType: 'warn', prefix: '[!]', text: `Command not executed: "${cmd}". The Metasploit engine is not connected.` });
     }
     setConsoleInput('');
   };
