@@ -1,9 +1,6 @@
 //! Generate an Argon2id PHC hash without echoing the password or placing it in argv.
 
-use argon2::{
-    Argon2, PasswordHasher,
-    password_hash::SaltString,
-};
+use argon2::{Argon2, PasswordHasher, password_hash::SaltString};
 use rand_core::OsRng;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
