@@ -24,7 +24,7 @@ export function ScanReconView() {
   const [hostSearch, setHostSearch] = useState('');
   const [osFilter, setOsFilter] = useState<'Any' | 'Win' | 'Linux' | 'IoT'>('Any');
   const [sortBy, setSortBy] = useState<'Last Seen' | 'Confidence' | 'IP'>('Last Seen');
-  const [reconLogs, setReconLogs] = useState<string[]>([]));
+  const [reconLogs, setReconLogs] = useState<string[]>([]);
 
   const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset) || SCAN_PRESETS[0];
 
