@@ -16,7 +16,7 @@ export function ScanReconView() {
   const { hosts, tasks, addTask, safeMode, taskSettings } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('10.0.4.0/24, 192.168.50.0/24');
-  const [selectedPreset, setSelectedPreset] = useState('db_nmap');
+  const [selectedPreset, setSelectedPreset] = useState('');
   const [portProfile, setPortProfile] = useState<'Top 1000 + Custom' | 'All 65535 TCP' | 'Service Ports Only'>(
     'Top 1000 + Custom'
   );
@@ -26,7 +26,7 @@ export function ScanReconView() {
   const [sortBy, setSortBy] = useState<'Last Seen' | 'Confidence' | 'IP'>('Last Seen');
   const [reconLogs, setReconLogs] = useState<string[]>([]);
 
-  const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset) || SCAN_PRESETS[0];
+  const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset);
 
   const ipCount = useMemo(() => {
     const parts = scopeInput.split(',').filter((s) => s.trim().length > 0);
@@ -56,14 +56,14 @@ export function ScanReconView() {
   const handleDryRun = () => {
     setReconLogs((prev) => [
       ...prev,
-      `[*] Dry Run Preview: ${preset.cmd} ${scopeInput} (Ports: ${portProfile}, Timing: ${timingProfile}, Rate: ${taskSettings.packetRateLimit} pkt/s)`,
+      `[*] Dry Run Preview: ${preset?.cmd ?? ''} ${scopeInput} (Ports: ${portProfile}, Timing: ${timingProfile}, Rate: ${taskSettings.packetRateLimit} pkt/s)`,
       '[DEMO] Preview only. No network validation or scan was performed.',
     ]);
   };
 
   const handleExecuteScan = () => {
     const newTaskId = addTask({
-      name: preset.label,
+      name: preset?.label ?? 'Scan request',
       command: `${preset.cmd} ${scopeInput} --max-rate ${taskSettings.packetRateLimit}`,
       scope: scopeInput.split(',')[0].trim() || '10.0.4.0/24',
       priority: 'Normal',
