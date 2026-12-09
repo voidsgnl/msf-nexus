@@ -45,7 +45,7 @@ impl MessagePackTransport {
         }
 
         let mut values = Vec::with_capacity(request.params.len() + 2);
-        values.push(Value::String(request.method.clone().into()));
+        values.push(Value::String(request.method.clone()));
 
         match request.token {
             Some(token) => {
