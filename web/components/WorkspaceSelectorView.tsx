@@ -41,7 +41,7 @@ const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
     hosts: 42,
     sessions: 4,
     findings: 18,
-    updatedLabel: 'Updated 2m ago',
+    updatedLabel: 'Sample record',
     isDefault: true,
   },
   {
@@ -52,7 +52,7 @@ const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
     hosts: 18,
     sessions: 1,
     findings: 7,
-    updatedLabel: 'Updated 1h ago',
+    updatedLabel: 'Sample record',
   },
   {
     name: 'cloud_posture_prod',
@@ -62,7 +62,7 @@ const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
     hosts: 64,
     sessions: 0,
     findings: 11,
-    updatedLabel: 'Updated 6h ago',
+    updatedLabel: 'Sample record',
   },
   {
     name: 'branch_office_lan',
@@ -73,7 +73,7 @@ const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
     hosts: 29,
     sessions: 0,
     findings: 5,
-    updatedLabel: 'Updated 2d ago',
+    updatedLabel: 'Sample record',
   },
   {
     name: 'staging_api_review',
@@ -83,7 +83,7 @@ const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
     hosts: 12,
     sessions: 0,
     findings: 3,
-    updatedLabel: 'Updated 4d ago',
+    updatedLabel: 'Sample record',
   },
   {
     name: 'legacy_infra_baseline',
@@ -93,7 +93,7 @@ const INITIAL_WORKSPACES: WorkspaceCardItem[] = [
     hosts: 21,
     sessions: 0,
     findings: 9,
-    updatedLabel: 'Archived 14d ago',
+    updatedLabel: 'Sample archive record',
   },
 ];
 
@@ -115,7 +115,7 @@ function statusLabel(status: WorkspaceStatus): string {
 
 export function WorkspaceSelectorView() {
   const router = useRouter();
-  const { themeMode, setThemeMode } = useNexus();
+  const { themeMode, setThemeMode, setWorkspace } = useNexus();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceCardItem[]>(INITIAL_WORKSPACES);
   const [searchQuery, setSearchQuery] = useState('');
@@ -136,7 +136,8 @@ export function WorkspaceSelectorView() {
   }, [workspaces, searchQuery, statusFilter]);
 
   const handleOpenWorkspace = (wsName: string) => {
-    setStatusBanner(`Selected demo workspace: ${wsName}. No RPC context was changed.`);
+    setWorkspace(wsName as import('@/lib/nexus-data').WorkspaceName);
+    setStatusBanner(`Workspace context set to ${wsName}. Live workspace data will load when the RPC workspace integration is connected.`);
     window.setTimeout(() => {
       router.push('/');
     }, 400);
@@ -163,7 +164,7 @@ export function WorkspaceSelectorView() {
     setNewSlug('');
     setNewCidr('');
     setCreateOpen(false);
-    setStatusBanner(`Demo workspace ${slug} added locally. Nothing was written to PostgreSQL.`);
+    setStatusBanner(`Workspace ${slug} added to the local workspace list. Backend persistence is not connected yet.`);
   };
 
   return (
