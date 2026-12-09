@@ -20,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
 
     let config = ServerConfig::from_env()?;
-    let state = state_from_env()?;
+    let state = state_from_env().await?;
     let address = SocketAddr::from_str(&config.bind_address)?;
     let listener = TcpListener::bind(address).await?;
 
