@@ -35,12 +35,12 @@ MSF Nexus is built around **three cooperating layers**:
 - **Operator authentication** — Argon2id password verification, server-managed sessions, HttpOnly session cookies and CSRF-protected logout.
 - **Protected application routes** — Backend-validated sessions are required to access protected application areas.
 - **Framework RPC foundation** — MessagePack transport and typed authentication and version-query operations.
-- **Engine status endpoint** — Reports the Framework connection state based on an actual RPC version response when a Framework endpoint and token are configured.
+- **Engine status and session recovery endpoints** — Reports connection state from an actual RPC version response; an authenticated, CSRF-protected recovery endpoint can obtain a fresh Framework token from paired server-side credentials and verify the connection.
 - **Reporting integrity** — Reports distinguish local browser state from verified live Framework data.
 
 **In progress**
 
-- Persistent session storage and session lifecycle management.
+- Persistent session storage and durable session lifecycle management.
 - Multi-operator accounts, roles and workspace-level authorization.
 - Persistent audit logging.
 - A complete operator workflow for configuring and managing Framework connections.
