@@ -16,3 +16,6 @@ web/.turbo/
 .DS_Store
 .idea/
 .vscode/
+
+# Local process supervision state
+.run/
