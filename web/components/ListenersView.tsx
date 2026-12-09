@@ -83,7 +83,7 @@ export function ListenersView() {
       lhost: formLhost.trim(),
       lport: parsedPort,
       protocol: formProtocol,
-      status: 'Listening',
+      status: 'Paused',
     });
     setHandlerOutput((prev) => [
       ...prev,
@@ -463,18 +463,11 @@ export function ListenersView() {
                 key={preset.label}
                 type="button"
                 onClick={() => {
-                  addListener({
-                    name: preset.label,
-                    payload: preset.payload,
-                    lhost: formLhost.trim(),
-                    lport: preset.defaultPort,
-                    protocol: preset.protocol,
-                    status: 'Listening',
-                  });
-                  setHandlerOutput((prev) => [
-                    ...prev,
-                    `[LOCAL] Selected ${preset.protocol} handler preset. Configure an LHOST before saving.`,
-                  ]);
+                  setFormName(preset.label);
+                  setFormPayload(preset.payload);
+                  setFormLport(String(preset.defaultPort));
+                  setFormProtocol(preset.protocol);
+                  setShowCreateForm(true);
                 }}
                 className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant p-2 hover:border-dark-primary transition-colors cursor-pointer flex items-center justify-between gap-2"
               >
