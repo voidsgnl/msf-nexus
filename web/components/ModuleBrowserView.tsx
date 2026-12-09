@@ -14,10 +14,10 @@ export function ModuleBrowserView() {
   const [rankFilter, setRankFilter] = useState('All');
   const [disclosedFilter, setDisclosedFilter] = useState('All Time');
   const [targetProfile, setTargetProfile] = useState('0 - Windows Server 2012/2016/2019 (x64)');
-  const [rhostsVal, setRhostsVal] = useState(selectedHostIp || '10.0.4.112');
+  const [rhostsVal, setRhostsVal] = useState(selectedHostIp || '');
   const [rportVal, setRportVal] = useState('445');
   const [threadsVal, setThreadsVal] = useState('4');
-  const [lhostVal, setLhostVal] = useState('10.0.4.5 (tun0)');
+  const [lhostVal, setLhostVal] = useState('');
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [copiedTerm, setCopiedTerm] = useState(false);
 
@@ -107,6 +107,26 @@ export function ModuleBrowserView() {
     });
   };
 
+  if (!selectedModule) {
+    return (
+      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
+        <div>
+          <h1 className="font-headline text-headline-lg text-dark-on-surface">Module Browser</h1>
+          <p className="font-body text-body-sm text-dark-on-surface-variant">
+            Browse modules provided by the connected Metasploit Framework.
+          </p>
+        </div>
+        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <Code2 className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
+          <h2 className="font-headline text-title-md text-dark-on-surface">Module catalogue unavailable</h2>
+          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
+            No module records are loaded. Connect to Metasploit and retrieve its module catalogue to populate this view.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
       <div>
@@ -173,7 +193,7 @@ export function ModuleBrowserView() {
       </div>
 
       <div className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">
-        Showing {filteredModules.length} matched · {modules.length} sample modules in the local demo catalog
+        Showing {filteredModules.length} matched · {modules.length} Framework modules
       </div>
 
       {/* 3-Pane Split */}
