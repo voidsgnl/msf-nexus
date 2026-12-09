@@ -1,6 +1,6 @@
 //! Protocol-neutral request and response types.
 
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
 
 #[derive(Debug, Clone)]
