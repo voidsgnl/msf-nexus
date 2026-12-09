@@ -61,6 +61,27 @@ export function VulnerabilitiesView() {
   const selectedFinding =
     vulnerabilities.find((v) => v.id === selectedId) || filteredFindings[0] || vulnerabilities[0];
 
+
+  if (vulnerabilities.length === 0) {
+    return (
+      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
+        <div>
+          <h1 className="font-headline text-headline-lg text-dark-on-surface">Vulnerabilities &amp; Exposure Findings</h1>
+          <p className="font-body text-body-sm text-dark-on-surface-variant">
+            Findings and remediation status retrieved from assessment data sources.
+          </p>
+        </div>
+        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <Bug className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
+          <h2 className="font-headline text-title-md text-dark-on-surface">No findings recorded</h2>
+          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
+            Verified findings will appear here after assessment results are imported or retrieved from a connected data source.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   const handleStatusChange = (finding: VulnerabilityFinding, nextStatus: VulnerabilityFinding['status']) => {
     updateVulnerabilityStatus(finding.id, nextStatus);
     setAuditConsole((prev) => [
