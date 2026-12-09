@@ -46,7 +46,7 @@ export function SessionManagerView() {
   const [termInput, setTermInput] = useState('');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('info');
   const [exportOpen, setExportOpen] = useState(false);
-  const [logs, setLogs] = useState<SessionLogLine[]>([]));
+  const [logs, setLogs] = useState<SessionLogLine[]>([]);
 
   const endRef = useRef<HTMLDivElement>(null);
 
