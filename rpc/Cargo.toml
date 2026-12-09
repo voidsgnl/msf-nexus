@@ -1,0 +1,17 @@
+[package]
+name = "msf-nexus-rpc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Server-side RPC integration layer for Metasploit Framework"
+license = "MIT"
+
+[lib]
+name = "msf_nexus_rpc"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
