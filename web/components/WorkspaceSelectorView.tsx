@@ -57,7 +57,7 @@ export function WorkspaceSelectorView() {
 
   const handleOpenWorkspace = (wsName: string) => {
     setWorkspace(wsName);
-    setStatusBanner(`Workspace context set to ${wsName}. Current sample hosts, sessions and findings are still shared across workspaces until scoped persistence is implemented.`);
+    setStatusBanner(`Workspace ${wsName} selected. Its local records are isolated from other workspaces.`);
     window.setTimeout(() => {
       router.push('/');
     }, 400);
