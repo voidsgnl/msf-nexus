@@ -422,7 +422,7 @@ export function WorkspaceSelectorView() {
       {/* Minimal Footer */}
       <footer className="w-full max-w-6xl mx-auto pt-gutter-md border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-dark-on-surface-variant">
         <span>Browser-persisted workspace registry · {workspaces.length} records</span>
-        <span>Operator: operator@nexus.local</span>
+        <span>Operator: Operator</span>
       </footer>
     </div>
   );
