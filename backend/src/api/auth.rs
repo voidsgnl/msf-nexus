@@ -161,7 +161,6 @@ fn no_store(mut response: Response) -> Response {
     response
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
