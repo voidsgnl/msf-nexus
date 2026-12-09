@@ -8,7 +8,6 @@ import { useNexus } from '@/lib/nexus-store';
 export function TaskJobManagerView() {
   const {
     tasks,
-    addTask,
     toggleTaskStatus,
     pauseAllTasks,
     clearCompletedTasks,
