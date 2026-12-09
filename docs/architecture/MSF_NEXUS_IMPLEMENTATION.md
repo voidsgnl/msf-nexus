@@ -255,12 +255,12 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 ## 7. Current repository gaps to address first
 
 - The repository currently contains the Next.js application under `web/`; there is no dedicated backend service, database migration system, repository layer or worker yet.
-- `web/lib/nexus-store.tsx` persists only theme, selected workspace, safe mode, task settings and threat tags. The main operational records are still initialized from local sample data.
-- `WorkspaceSelectorView.tsx` keeps its workspace list in component state, so newly created entries do not survive navigation/reload.
-- `WorkspaceName` is a fixed three-value union while the workspace selector contains additional names; the current cast hides that mismatch.
-- Operator profile and notification rule controls are component-local and do not yet have durable persistence.
-- The current login route assumes a JSON request/response shape. The actual Framework RPC protocol must be confirmed and the correct adapter implemented before claiming successful Framework authentication.
-- No build, lint, typecheck or browser integration test is claimed by this architecture document.
+- `web/lib/nexus-store.tsx` now persists the workspace registry and operator/notification preferences in browser local storage. Operational host/session/task/finding/listener/loot records remain sample fixtures held in memory.
+- Workspace slug is currently the UI-level local identifier. The database model must introduce an immutable UUID `workspace_id` and keep a unique human-readable slug separate.
+- The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
+- `web/lib/shared/api-contracts.ts` defines initial API envelopes and DTOs; `web/lib/server/config/msf-rpc.ts` validates server-only RPC endpoint, protocol and timeout configuration. The RPC transport and routes are not implemented yet.
+- The current login route still assumes a JSON request/response shape and must be replaced with the selected protocol adapter before claiming successful Framework authentication.
+- A GitHub Actions workflow now runs ESLint, TypeScript typechecking and the Next.js production build. The workflow is active, but no completed run/check result has been confirmed in this session.
 
 ## 8. Implementation progress (2026-12-09)
 
@@ -281,12 +281,12 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ## 9. Immediate next implementation tasks
 
-1. Introduce a canonical `WorkspaceRecord` and stable `WorkspaceId` shared type.
-2. Move workspace registry and creation into `NexusProvider`; persist it locally until database persistence is added.
-3. Add operator and notification preference models to the shared store and persist them.
-4. Add API contract types and server-only configuration validation.
-5. Implement and test one RPC protocol adapter, selected only after confirming the target Framework RPC service configuration.
-6. Add read-only engine status/version routes before implementing module execution.
+1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
+2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
+3. Confirm the target Framework RPC service, version, endpoint and protocol. The default `msfrpcd`/ `msgrpc` Framework interface documented by Rapid7 uses MessagePack; JSON-RPC is a separate implementation.
+4. Implement the selected transport adapter with protocol-level tests and replace the current login route. Keep RPC credentials/tokens server-side.
+5. Add read-only engine status/version routes and connect the dashboard's engine state to those routes.
+6. Add integration tests for workspace isolation, auth failure, RPC timeout, malformed responses and token/session handling.
 
 ## References
 
