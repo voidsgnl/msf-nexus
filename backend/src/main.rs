@@ -3,7 +3,7 @@ use std::{net::SocketAddr, str::FromStr};
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use msf_nexus_backend::{config::ServerConfig, router};
+use msf_nexus_backend::{config::ServerConfig, router, state_from_env};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -16,12 +16,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
 
     let config = ServerConfig::from_env()?;
+    let state = state_from_env()?;
     let address = SocketAddr::from_str(&config.bind_address)?;
     let listener = TcpListener::bind(address).await?;
 
     tracing::info!(%address, "MSF Nexus backend listening");
 
-    axum::serve(listener, router())
+    axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
