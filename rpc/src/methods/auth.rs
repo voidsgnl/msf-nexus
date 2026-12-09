@@ -47,14 +47,11 @@ pub async fn login<T: RpcTransport>(
 }
 
 /// Invalidate the current Framework RPC token.
-pub async fn logout<T: RpcTransport>(
-    client: &RpcClient<T>,
-    token: &SecretString,
-) -> RpcResult<()> {
+pub async fn logout<T: RpcTransport>(client: &RpcClient<T>, token: &SecretString) -> RpcResult<()> {
     use secrecy::ExposeSecret;
 
-    let request = RpcRequest::new("auth.logout", Vec::new())
-        .with_token(token.expose_secret().to_owned());
+    let request =
+        RpcRequest::new("auth.logout", Vec::new()).with_token(token.expose_secret().to_owned());
 
     let response = client.call(request).await?;
     if response.value.get("result").and_then(Value::as_str) == Some("success") {
