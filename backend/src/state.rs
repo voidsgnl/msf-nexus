@@ -2,7 +2,11 @@
 
 use std::sync::Arc;
 
-use msf_nexus_rpc::{client::RpcClient, transport::msgpack::MessagePackTransport};
+use msf_nexus_rpc::{
+    auth::session::FrameworkSession,
+    client::RpcClient,
+    transport::msgpack::MessagePackTransport,
+};
 use secrecy::SecretString;
 
 #[derive(Clone)]
@@ -26,24 +30,21 @@ pub enum EngineMode {
 #[derive(Clone)]
 pub struct EngineRuntime {
     pub mode: EngineMode,
-    pub client: Option<Arc<RpcClient<MessagePackTransport>>>,
-    pub token: Option<SecretString>,
+    pub session: Option<Arc<FrameworkSession<MessagePackTransport>>>,
 }
 
 impl EngineRuntime {
     pub fn not_configured() -> Self {
         Self {
             mode: EngineMode::NotConfigured,
-            client: None,
-            token: None,
+            session: None,
         }
     }
 
     pub fn unsupported_protocol() -> Self {
         Self {
             mode: EngineMode::UnsupportedProtocol,
-            client: None,
-            token: None,
+            session: None,
         }
     }
 
@@ -51,10 +52,13 @@ impl EngineRuntime {
         client: Arc<RpcClient<MessagePackTransport>>,
         token: Option<SecretString>,
     ) -> Self {
+        let session = token.map(|token| {
+            Arc::new(FrameworkSession::with_existing_token(client, token))
+        });
+
         Self {
             mode: EngineMode::Configured,
-            client: Some(client),
-            token,
+            session,
         }
     }
 }
