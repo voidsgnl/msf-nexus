@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use secrecy::SecretString;
 use serde_json::Value;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::{
     client::RpcClient,
@@ -19,6 +19,7 @@ use crate::{
 pub struct FrameworkSession<T: RpcTransport> {
     client: Arc<RpcClient<T>>,
     token: RwLock<Option<SecretString>>,
+    operation: Mutex<()>,
 }
 
 impl<T: RpcTransport> FrameworkSession<T> {
@@ -26,6 +27,7 @@ impl<T: RpcTransport> FrameworkSession<T> {
         Self {
             client,
             token: RwLock::new(None),
+            operation: Mutex::new(()),
         }
     }
 
@@ -34,6 +36,7 @@ impl<T: RpcTransport> FrameworkSession<T> {
         Self {
             client,
             token: RwLock::new(Some(token)),
+            operation: Mutex::new(()),
         }
     }
 
@@ -47,6 +50,7 @@ impl<T: RpcTransport> FrameworkSession<T> {
         username: impl Into<String>,
         password: impl Into<String>,
     ) -> RpcResult<()> {
+        let _operation = self.operation.lock().await;
         let token = methods::auth::login(&self.client, username, password).await?;
         *self.token.write().await = Some(token);
         Ok(())
@@ -54,6 +58,7 @@ impl<T: RpcTransport> FrameworkSession<T> {
 
     /// Clear the local token even if the remote logout request fails.
     pub async fn logout(&self) -> RpcResult<()> {
+        let _operation = self.operation.lock().await;
         let token = self
             .token
             .write()
@@ -66,6 +71,7 @@ impl<T: RpcTransport> FrameworkSession<T> {
 
     /// Retrieve version metadata using the retained Framework token.
     pub async fn version(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
         let token = self
             .token
             .read()
