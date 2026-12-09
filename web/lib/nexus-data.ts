@@ -1,4 +1,86 @@
-export type WorkspaceName = 'internal_pentest_scope' | 'dmz_perimeter_audit' | 'cloud_staging_vpc';
+export type WorkspaceName = string;
+export type WorkspaceStatus = 'active' | 'standby' | 'archived';
+
+export interface WorkspaceRecord {
+  name: WorkspaceName;
+  cidr: string;
+  status: WorkspaceStatus;
+  description: string;
+  hosts: number;
+  sessions: number;
+  findings: number;
+  updatedLabel: string;
+  isDefault?: boolean;
+}
+
+export interface OperatorPreferences {
+  alias: string;
+  role: string;
+  consoleDensity: 'compact' | 'comfortable';
+}
+
+export interface NotificationPreferences {
+  desktopPopups: boolean;
+  audioAlert: boolean;
+  webhookForwarding: boolean;
+}
+
+export const DEFAULT_OPERATOR_PREFERENCES: OperatorPreferences = {
+  alias: 'Operator (OP)',
+  role: 'Lead Security Operator · Red Team Console',
+  consoleDensity: 'compact',
+};
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  desktopPopups: true,
+  audioAlert: true,
+  webhookForwarding: true,
+};
+
+export const INITIAL_WORKSPACES: WorkspaceRecord[] = [
+  {
+    name: 'internal_pentest_scope',
+    cidr: '10.0.4.0/24, 192.168.50.0/24',
+    status: 'active',
+    description: 'Primary internal corporate assessment with active session telemetry and scheduled discovery.',
+    hosts: 42, sessions: 4, findings: 18, updatedLabel: 'Sample record', isDefault: true,
+  },
+  {
+    name: 'dmz_audit_q4',
+    cidr: '172.16.12.0/24',
+    status: 'active',
+    description: 'Perimeter reverse-proxy, TLS gateway, and ingress service posture review.',
+    hosts: 18, sessions: 1, findings: 7, updatedLabel: 'Sample record',
+  },
+  {
+    name: 'cloud_posture_prod',
+    cidr: '10.80.0.0/20',
+    status: 'standby',
+    description: 'VPC workload verification, container registry endpoints, and metadata checks.',
+    hosts: 64, sessions: 0, findings: 11, updatedLabel: 'Sample record',
+  },
+  {
+    name: 'branch_office_lan',
+    cidr: '192.168.30.0/24',
+    status: 'standby',
+    description: 'Regional office segment validation, printer VLAN isolation, and SMB signing checks.',
+    hosts: 29, sessions: 0, findings: 5, updatedLabel: 'Sample record',
+  },
+  {
+    name: 'staging_api_review',
+    cidr: '10.12.8.0/24',
+    status: 'standby',
+    description: 'Pre-release microservice gateway and REST authentication surface diagnostics.',
+    hosts: 12, sessions: 0, findings: 3, updatedLabel: 'Sample record',
+  },
+  {
+    name: 'legacy_infra_baseline',
+    cidr: '10.0.99.0/24',
+    status: 'archived',
+    description: 'Read-only Q3 baseline snapshot retained for remediation comparison.',
+    hosts: 21, sessions: 0, findings: 9, updatedLabel: 'Sample archive record',
+  },
+];
 
 export interface TargetHost {
   ip: string;
