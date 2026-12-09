@@ -4,6 +4,7 @@
 //! Framework credentials and RPC tokens must remain server-side.
 
 pub mod api;
+pub mod auth;
 pub mod config;
 pub mod state;
 
@@ -21,12 +22,16 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
     let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
 
     if !rpc_url_is_set {
-        return Ok(AppState::new(EngineRuntime::not_configured()));
+        let operator_auth = auth::OperatorAuth::from_env()?;
+        return Ok(AppState::new(EngineRuntime::not_configured())
+            .with_operator_auth(operator_auth));
     }
 
     let config = RpcConfig::from_env()?;
     if config.protocol != RpcProtocol::MessagePack {
-        return Ok(AppState::new(EngineRuntime::unsupported_protocol()));
+        let operator_auth = auth::OperatorAuth::from_env()?;
+        return Ok(AppState::new(EngineRuntime::unsupported_protocol())
+            .with_operator_auth(operator_auth));
     }
 
     let transport = MessagePackTransport::new(config)?;
@@ -36,7 +41,10 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
         .filter(|value| !value.is_empty())
         .map(|value| SecretString::new(value.into()));
 
-    Ok(AppState::new(EngineRuntime::configured(client, token)))
+    let operator_auth = auth::OperatorAuth::from_env()?;
+
+    Ok(AppState::new(EngineRuntime::configured(client, token))
+        .with_operator_auth(operator_auth))
 }
 
 pub fn router(state: AppState) -> axum::Router {
