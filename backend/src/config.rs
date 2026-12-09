@@ -1,6 +1,6 @@
 //! Backend process configuration.
 
-use std::{env, net::SocketAddr};
+use std::{env, io, net::SocketAddr};
 
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -12,11 +12,25 @@ impl ServerConfig {
         let bind_address =
             env::var("NEXUS_BACKEND_BIND").unwrap_or_else(|_| "127.0.0.1:8081".to_owned());
 
-        // Parse early so malformed bind settings fail before the server starts.
-        bind_address.parse::<SocketAddr>()?;
+        // Until operator authentication exists, the API must not be exposed
+        // on a network interface.
+        let address = bind_loopback_only(bind_address.parse::<SocketAddr>()?)?;
 
-        Ok(Self { bind_address })
+        Ok(Self {
+            bind_address: address.to_string(),
+        })
     }
+}
+
+fn bind_loopback_only(address: SocketAddr) -> Result<SocketAddr, io::Error> {
+    if !address.ip().is_loopback() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "NEXUS_BACKEND_BIND must use a loopback address until operator authentication is implemented.",
+        ));
+    }
+
+    Ok(address)
 }
 
 #[cfg(test)]
@@ -24,8 +38,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_bind_address_is_loopback() {
+    fn accepts_loopback_bind_addresses() {
         let address = "127.0.0.1:8081".parse::<SocketAddr>().unwrap();
-        assert!(address.ip().is_loopback());
+        assert!(bind_loopback_only(address).is_ok());
+    }
+
+    #[test]
+    fn rejects_network_interface_bind_addresses_before_auth_exists() {
+        let address = "0.0.0.0:8081".parse::<SocketAddr>().unwrap();
+        assert!(bind_loopback_only(address).is_err());
     }
 }
