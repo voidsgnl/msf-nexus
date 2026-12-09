@@ -521,7 +521,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon className="w-[16px] h-[16px]" aria-hidden="true" />
-                  <span className="font-label text-[11px] text-center leading-tight">{item.label}</span>
+                  <span className="font-label text-[11px] font-medium text-center leading-tight">{item.label}</span>
                 </Link>
               );
             })}
