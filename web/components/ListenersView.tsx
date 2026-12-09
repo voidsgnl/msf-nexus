@@ -44,22 +44,7 @@ const PAYLOAD_PRESETS: { label: string; payload: string; protocol: ListenerHandl
   },
 ];
 
-const INITIAL_PIVOT_ROUTES = [
-  {
-    id: 'piv-1',
-    subnet: '192.168.50.0/24',
-    gatewaySession: 'Session #1 (10.0.4.112 · WIN-SRV-2019)',
-    iface: 'tun0 → eth1',
-    status: 'Active',
-  },
-  {
-    id: 'piv-2',
-    subnet: '172.16.10.0/24',
-    gatewaySession: 'Session #2 (10.0.4.102 · Ubuntu-Web-01)',
-    iface: 'tun0 → ens192',
-    status: 'Active',
-  },
-];
+const INITIAL_PIVOT_ROUTES = [];
 
 export function ListenersView() {
   const { listeners, addListener, toggleListenerStatus, removeListener, sessions, pushActivity } =
@@ -69,16 +54,10 @@ export function ListenersView() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [formName, setFormName] = useState('Staging Callback Handler');
   const [formPayload, setFormPayload] = useState(PAYLOAD_PRESETS[0].payload);
-  const [formLhost, setFormLhost] = useState('10.0.4.5');
+  const [formLhost, setFormLhost] = useState('');
   const [formLport, setFormLport] = useState('8443');
   const [formProtocol, setFormProtocol] = useState<ListenerHandler['protocol']>('HTTPS');
-  const [handlerOutput, setHandlerOutput] = useState<string[]>([
-    '[DEMO] Sample listener output. No network sockets are open.',
-    '[SAMPLE] HTTPS handler configuration: 10.0.4.5:443',
-    '[SAMPLE] HTTP handler configuration: 10.0.4.5:4444',
-    '[SAMPLE] TCP handler configuration: 10.0.4.5:5555',
-    '[SAMPLE] Pivot route example: 192.168.50.0/24 (not active)',
-  ]);
+  const [handlerOutput, setHandlerOutput] = useState<string[]>([]));
 
   const activeListeners = useMemo(
     () => listeners.filter((l) => l.status === 'Listening').length,
