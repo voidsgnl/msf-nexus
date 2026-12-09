@@ -137,6 +137,8 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        // Browser storage is restored after hydration to avoid server/client theme mismatches.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         if (parsed?.themeMode === 'light' || parsed?.themeMode === 'dark') setThemeMode(parsed.themeMode);
         const selectedWorkspace = typeof parsed?.workspace === 'string'
           ? parsed.workspace
