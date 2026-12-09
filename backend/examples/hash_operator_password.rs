@@ -2,8 +2,9 @@
 
 use argon2::{
     Argon2, PasswordHasher,
-    password_hash::{SaltString, rand_core::OsRng},
+    password_hash::SaltString,
 };
+use rand_core::OsRng;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let password = rpassword::prompt_password("New Nexus operator password: ")?;
@@ -12,7 +13,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let salt = SaltString::generate(&mut OsRng);
-    let hash = Argon2::default().hash_password(password.as_bytes(), &salt)?;
+    let hash = Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
     println!("{hash}");
     Ok(())
 }
