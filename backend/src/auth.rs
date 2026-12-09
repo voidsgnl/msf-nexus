@@ -85,7 +85,7 @@ impl OperatorAuth {
         };
 
         Ok(Some(Self {
-            username: Arc::new(username),
+            username: Arc::new(username.trim().to_owned()),
             password_hash: Arc::new(password_hash),
             cookie_secure,
             sessions: Arc::new(Mutex::new(HashMap::new())),
