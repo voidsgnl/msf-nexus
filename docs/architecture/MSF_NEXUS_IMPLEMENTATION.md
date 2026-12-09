@@ -320,6 +320,14 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added a five-failure lockout for 60 seconds. This is currently a process-wide throttle suitable only for the single-operator development deployment; it must be replaced with a distributed/IP-aware policy before multi-operator exposure.
 - Engine status now requires a valid Nexus operator session. The API body limit is 16 KiB. Health remains an unauthenticated process-health endpoint.
 - Replaced the Next.js login handler's direct JSON-RPC call to Framework with a server-side proxy to the Rust operator-auth API. Added proxy routes for session inspection and CSRF-protected logout. The backend URL is validated to require HTTPS or loopback HTTP.
+- Added Next.js middleware that validates the session against the Rust backend before allowing access to application pages and protected API routes. It fails closed when the backend is unavailable. The login page and auth proxy routes remain reachable.
+- Added a workbench sign-out control. It retrieves a CSRF token from the current session when needed, calls the logout proxy, and redirects to the login page after server-side revocation.
 - Updated the login UI to ask for Nexus operator credentials rather than Metasploit Framework credentials.
 - Configuration: set `NEXUS_OPERATOR_USERNAME` and `NEXUS_OPERATOR_PASSWORD_HASH` together. Generate the hash with `cargo run --manifest-path backend/Cargo.toml --example hash_operator_password`. Set `NEXUS_COOKIE_SECURE=true` when the application is served over HTTPS. Set `NEXUS_BACKEND_URL` for the Next.js server-side proxy.
-- Important limitations: sessions are in-memory and are lost on backend restart; this is not yet suitable for production or multiple operators. Framework credentials/session provisioning remains a separate integration concern. Browser session enforcement across all UI routes and APIs, durable storage, session rotation, account recovery, authorization, and audit persistence remain outstanding.
+- Important limitations: sessions are in-memory and are lost on backend restart; this is not yet suitable for production or multiple operators. Framework credentials/session provisioning remains a separate integration concern. Durable storage, session rotation, account recovery, role/workspace authorization, and audit persistence remain outstanding. Existing UI records are still browser-local fixtures and are not protected data repositories.
+
+
+### Operator-authentication verification
+- Rust CI run `48204899940` passed formatting, Clippy and tests for both RPC and backend crates on `fb1a46a`.
+- Web CI run `48204812496` passed lint, TypeScript checking and production build after the backend proxy, route guard, logout control and local font fallback changes.
+- Backend operator-auth tests cover successful login, invalid credentials, CSRF validation, session revocation, cookie attributes and cookie parsing.
