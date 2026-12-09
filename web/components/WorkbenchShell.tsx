@@ -56,6 +56,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     setThemeMode,
     workspace,
     setWorkspace,
+    workspaces,
     safeMode,
     setSafeMode,
     hosts,
@@ -168,10 +169,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
 
   const isNotificationsActive = pathname.startsWith('/notifications');
   const workspaceOptions = useMemo(
-    () => WORKSPACES.some((item) => item.id === workspace)
-      ? WORKSPACES
-      : [...WORKSPACES, { id: workspace, label: workspace }],
-    [workspace]
+    () => workspaces.map((item) => ({ id: item.name, label: item.name })),
+    [workspaces]
   );
 
   return (
