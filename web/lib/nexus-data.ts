@@ -26,8 +26,8 @@ export interface NotificationPreferences {
 }
 
 export const DEFAULT_OPERATOR_PREFERENCES: OperatorPreferences = {
-  alias: 'Operator (OP)',
-  role: 'Lead Security Operator · Red Team Console',
+  alias: 'Operator',
+  role: 'Operator',
   consoleDensity: 'compact',
 };
 
@@ -173,8 +173,8 @@ export const DEFAULT_TASK_SETTINGS: TaskEngineSettings = {
   jobTimeoutMin: 45,
   maxAutoRetries: 2,
   backoffStrategy: 'exponential',
-  autoRunSmb: true,
-  autoRunHttp: true,
+  autoRunSmb: false,
+  autoRunHttp: false,
   pauseOnHighRtt: true,
   retentionDays: '30d',
   logVerbosity: 'info',
