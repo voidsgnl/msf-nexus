@@ -15,29 +15,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
-import { WorkspaceName } from '@/lib/nexus-data';
 import { ExportReportModal } from './ExportReportModal';
-
-const WORKSPACE_CARDS: { id: WorkspaceName; title: string; scope: string; desc: string }[] = [
-  {
-    id: 'internal_pentest_scope',
-    title: 'internal_pentest_scope',
-    scope: '10.0.4.0/24 · 192.168.50.0/24',
-    desc: 'Primary internal corporate segment, Domain Controllers, and pivot subnets.',
-  },
-  {
-    id: 'dmz_perimeter_audit',
-    title: 'dmz_perimeter_audit',
-    scope: '203.0.113.0/24',
-    desc: 'External-facing HTTP/TLS ingress nodes, reverse proxies, and mail gateways.',
-  },
-  {
-    id: 'cloud_staging_vpc',
-    title: 'cloud_staging_vpc',
-    scope: '172.16.0.0/16',
-    desc: 'Staging VPC workloads, container nodes, and private database endpoints.',
-  },
-];
 
 export function OperatorProfileView() {
   const {
@@ -52,11 +30,12 @@ export function OperatorProfileView() {
     vulnerabilities,
     listeners,
     pushActivity,
+    workspaces,
+    operatorPreferences,
+    updateOperatorPreferences,
   } = useNexus();
 
-  const [operatorAlias, setOperatorAlias] = useState('Operator (OP)');
-  const [operatorRole, setOperatorRole] = useState('Lead Security Operator · Red Team Console');
-  const [consoleDensity, setConsoleDensity] = useState<'compact' | 'comfortable'>('compact');
+  const { alias: operatorAlias, role: operatorRole, consoleDensity } = operatorPreferences;
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -153,12 +132,12 @@ export function OperatorProfileView() {
               </h2>
             </div>
             <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-              Local demo preferences
+              Browser-persisted preferences
             </span>
           </header>
 
           <div className="flex flex-col gap-gutter-xs">
-            {WORKSPACE_CARDS.map((ws) => {
+            {workspaces.map((ws) => {
               const active = workspace === ws.id;
               return (
                 <button
@@ -322,7 +301,7 @@ export function OperatorProfileView() {
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => setConsoleDensity(mode)}
+                  onClick={() => updateOperatorPreferences({ consoleDensity: mode })
                   className={`px-2 py-0.5 rounded-sm font-label text-label-sm capitalize cursor-pointer ${
                     consoleDensity === mode
                       ? 'bg-dark-primary-container text-dark-on-primary-container'
@@ -355,11 +334,11 @@ export function OperatorProfileView() {
             <button
               type="button"
               onClick={() => {
-                setSavedNotice(`Saved operator profile preferences for ${operatorAlias}.`);
+                setSavedNotice(`Saved browser-persisted operator preferences for ${operatorAlias}.`);
                 pushActivity({
                   tag: '[+]',
                   tone: 'success',
-                  text: `Saved operator console preferences (${consoleDensity} density)`,
+                  text: `Saved local operator console preferences (${consoleDensity} density)`,
                 });
               }}
               className="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap"
