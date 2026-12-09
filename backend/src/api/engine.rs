@@ -1,4 +1,4 @@
-//! Read-only engine status endpoint backed by the configured Framework RPC service.
+//! Framework engine status and explicit RPC session recovery endpoints.
 
 use axum::{
     Json,
@@ -20,10 +20,19 @@ pub struct EngineStatusResponse {
     version: Option<Value>,
 }
 
-pub async fn status(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<EngineStatusResponse>, StatusCode> {
+fn status_response(status: &'static str, version: Option<Value>) -> EngineStatusResponse {
+    EngineStatusResponse {
+        service: "metasploit-framework",
+        status,
+        version,
+    }
+}
+
+fn operator_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    require_csrf: bool,
+) -> Result<(), StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
@@ -32,47 +41,83 @@ pub async fn status(
         .get(header::COOKIE)
         .and_then(|value| value.to_str().ok());
     let session_id = session_cookie(cookie);
-    auth.validate(session_id.as_deref())
-        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+
+    if require_csrf {
+        let csrf = headers
+            .get("x-csrf-token")
+            .and_then(|value| value.to_str().ok());
+        auth.validate_csrf(session_id.as_deref(), csrf)
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    } else {
+        auth.validate(session_id.as_deref())
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    }
+
+    Ok(())
+}
+
+pub async fn status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineStatusResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
 
     let response = match state.engine.mode {
-        EngineMode::NotConfigured => EngineStatusResponse {
-            service: "metasploit-framework",
-            status: "not_configured",
-            version: None,
-        },
-        EngineMode::UnsupportedProtocol => EngineStatusResponse {
-            service: "metasploit-framework",
-            status: "unsupported_protocol",
-            version: None,
-        },
+        EngineMode::NotConfigured => status_response("not_configured", None),
+        EngineMode::UnsupportedProtocol => status_response("unsupported_protocol", None),
         EngineMode::Configured => match &state.engine.session {
-            None => EngineStatusResponse {
-                service: "metasploit-framework",
-                status: "unauthenticated",
-                version: None,
-            },
+            None => status_response("unauthenticated", None),
+            Some(session) if !session.is_authenticated().await => {
+                status_response("unauthenticated", None)
+            }
             Some(session) => match session.version().await {
-                Ok(version) => EngineStatusResponse {
-                    service: "metasploit-framework",
-                    status: "connected",
-                    version: Some(version),
-                },
+                Ok(version) => status_response("connected", Some(version)),
                 Err(_) => {
                     // Do not serialize raw RPC errors: they may contain
                     // endpoint or remote-service details.
                     tracing::warn!("Framework RPC version check failed");
-                    EngineStatusResponse {
-                        service: "metasploit-framework",
-                        status: "unavailable",
-                        version: None,
-                    }
+                    status_response("unavailable", None)
                 }
             },
         },
     };
 
     Ok(Json(response))
+}
+
+/// Explicitly obtain a fresh Framework RPC token and verify the connection.
+/// The endpoint never starts, stops, or manages the Framework process.
+pub async fn reconnect(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineStatusResponse>, StatusCode> {
+    operator_session(&state, &headers, true)?;
+
+    if state.engine.mode != EngineMode::Configured {
+        let status = match state.engine.mode {
+            EngineMode::NotConfigured => "not_configured",
+            EngineMode::UnsupportedProtocol => "unsupported_protocol",
+            EngineMode::Configured => unreachable!(),
+        };
+        return Ok(Json(status_response(status, None)));
+    }
+
+    if state.engine.reconnect().await.is_err() {
+        tracing::warn!("Framework RPC session recovery failed");
+        return Ok(Json(status_response("unavailable", None)));
+    }
+
+    let Some(session) = state.engine.session.as_ref() else {
+        return Ok(Json(status_response("unavailable", None)));
+    };
+
+    match session.version().await {
+        Ok(version) => Ok(Json(status_response("connected", Some(version)))),
+        Err(_) => {
+            tracing::warn!("Framework RPC verification after recovery failed");
+            Ok(Json(status_response("unavailable", None)))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +139,22 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/api/v1/engine/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn reconnect_rejects_requests_without_operator_session() {
+        let response = router(AppState::new(EngineRuntime::not_configured()))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/engine/reconnect")
                     .body(Body::empty())
                     .unwrap(),
             )
