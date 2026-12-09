@@ -3,6 +3,8 @@
 mod auth;
 mod engine;
 mod health;
+mod listeners;
+mod loot;
 mod operations;
 mod workspaces;
 
@@ -44,6 +46,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/engine/sessions", get(engine::sessions))
         .route("/api/v1/engine/jobs", get(engine::jobs))
         .route(
+            "/api/v1/workspaces/{workspace_id}/sessions/{session_id}/stop",
+            post(engine::stop_session),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/operations",
             get(operations::list).post(operations::create),
         )
@@ -70,6 +76,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces",
             get(workspaces::list).post(workspaces::create),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/loot",
+            get(loot::list).post(loot::create),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/listeners",
+            get(listeners::list).post(listeners::create),
         )
         .merge(auth_routes)
         .layer(DefaultBodyLimit::max(16 * 1024))

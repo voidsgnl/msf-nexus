@@ -129,6 +129,18 @@ impl<T: RpcTransport> FrameworkSession<T> {
 
         methods::module::execute_allowlisted(&self.client, &token, rhosts, rport, threads).await
     }
+
+    pub async fn stop_session(&self, session_id: u32) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::inventory::stop_session(&self.client, &token, session_id).await
+    }
 }
 
 #[cfg(test)]

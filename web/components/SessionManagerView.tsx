@@ -31,6 +31,7 @@ type InspectorTab = 'info' | 'post' | 'files' | 'processes' | 'pivots';
 
 export function SessionManagerView() {
   const {
+    workspace,
     sessions,
     selectedSessionId,
     setSelectedSessionId,
@@ -49,6 +50,52 @@ export function SessionManagerView() {
   const [logs, setLogs] = useState<SessionLogLine[]>([]);
 
   const endRef = useRef<HTMLDivElement>(null);
+
+  const stopFrameworkSession = async (sessionId: string) => {
+    if (!workspace) {
+      appendLog({
+        kind: 'warn',
+        prefix: '[!]',
+        text: 'Select a persisted workspace before stopping a Framework session.',
+      });
+      return;
+    }
+    try {
+      let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+      if (!csrfToken) {
+        const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+        if (!sessionResponse.ok) throw new Error('Could not validate the operator session.');
+        const session = await sessionResponse.json() as { csrf_token?: string };
+        csrfToken = session.csrf_token ?? null;
+      }
+      if (!csrfToken) throw new Error('The session CSRF token is unavailable.');
+
+      const response = await fetch(
+        `/api/sessions/${encodeURIComponent(workspace)}/${encodeURIComponent(sessionId)}/stop`,
+        {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': csrfToken },
+          cache: 'no-store',
+        }
+      );
+      if (!response.ok) {
+        const payload = await response.json() as { error?: string };
+        throw new Error(payload.error ?? 'Framework rejected the session stop request.');
+      }
+      closeSession(sessionId);
+      appendLog({
+        kind: 'warn',
+        prefix: '[!]',
+        text: `Framework session #${sessionId} stop request accepted.`,
+      });
+    } catch (error) {
+      appendLog({
+        kind: 'warn',
+        prefix: '[!]',
+        text: error instanceof Error ? error.message : 'Could not stop the Framework session.',
+      });
+    }
+  };
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -387,12 +434,7 @@ export function SessionManagerView() {
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    closeSession(s.id);
-                                    appendLog({
-                                      kind: 'warn',
-                                      prefix: '[!]',
-                                      text: `Closed Session #${s.id} (${s.ip})`,
-                                    });
+                                    void stopFrameworkSession(s.id);
                                   }}
                                   className="px-1.5 py-0.5 rounded-sm bg-dark-error-container/50 border border-dark-error/40 font-label text-[10px] text-dark-error hover:brightness-110 cursor-pointer"
                                 >

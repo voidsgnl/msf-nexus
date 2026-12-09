@@ -7,7 +7,7 @@ use crate::{
     client::RpcClient,
     errors::{RpcError, RpcResult},
     transport::RpcTransport,
-    types::RpcRequest,
+    types::{RpcParam, RpcRequest},
 };
 
 async fn inventory_call<'a, T: RpcTransport>(
@@ -49,6 +49,33 @@ pub async fn jobs<T: RpcTransport>(
     token: &SecretString,
 ) -> RpcResult<Value> {
     inventory_call(client, token, "job.list").await
+}
+
+pub async fn stop_session<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    session_id: u32,
+) -> RpcResult<Value> {
+    let request = RpcRequest::new(
+        "session.stop",
+        vec![RpcParam::from(serde_json::json!(session_id))],
+    )
+    .with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        let message = response
+            .value
+            .get("error_message")
+            .and_then(Value::as_str)
+            .unwrap_or("Framework rejected the session stop request.");
+        return Err(RpcError::Framework(message.to_owned()));
+    }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode(
+            "session.stop returned a non-object response.".to_owned(),
+        ));
+    }
+    Ok(response.value)
 }
 
 #[cfg(test)]
@@ -101,5 +128,26 @@ mod tests {
 
         let jobs = jobs(&client, &token).await.unwrap();
         assert_eq!(jobs["1"], "Payload Handler");
+    }
+
+    #[tokio::test]
+    async fn stops_a_specific_session_with_typed_parameters() {
+        struct StopTransport;
+        impl RpcTransport for StopTransport {
+            fn protocol(&self) -> RpcProtocol {
+                RpcProtocol::MessagePack
+            }
+            async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
+                assert_eq!(request.method, "session.stop");
+                assert_eq!(request.params[0].clone().into_value(), json!(7));
+                Ok(RpcResponse {
+                    value: json!({"result": "success"}),
+                })
+            }
+        }
+        let client = RpcClient::new(Arc::new(StopTransport));
+        let token = SecretString::new("framework-token".to_owned().into());
+        let result = stop_session(&client, &token, 7).await.unwrap();
+        assert_eq!(result["result"], "success");
     }
 }

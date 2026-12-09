@@ -20,6 +20,9 @@ pub struct AppState {
     pub operator_auth: Option<OperatorAuth>,
     pub workspaces: Option<WorkspaceStore>,
     pub operations: Option<OperationStore>,
+    pub loot: Option<LootStore>,
+    pub audit: Option<AuditStore>,
+    pub listeners: Option<ListenerStore>,
 }
 
 impl AppState {
@@ -29,6 +32,9 @@ impl AppState {
             operator_auth: None,
             workspaces: None,
             operations: None,
+            loot: None,
+            audit: None,
+            listeners: None,
         }
     }
 
@@ -44,6 +50,21 @@ impl AppState {
 
     pub fn with_operations(mut self, operations: Option<OperationStore>) -> Self {
         self.operations = operations;
+        self
+    }
+
+    pub fn with_loot(mut self, loot: Option<LootStore>) -> Self {
+        self.loot = loot;
+        self
+    }
+
+    pub fn with_audit(mut self, audit: Option<AuditStore>) -> Self {
+        self.audit = audit;
+        self
+    }
+
+    pub fn with_listeners(mut self, listeners: Option<ListenerStore>) -> Self {
+        self.listeners = listeners;
         self
     }
 }
@@ -167,6 +188,299 @@ impl WorkspaceStore {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+}
+
+#[derive(Clone)]
+pub struct LootStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct LootRecord {
+    pub id: String,
+    pub workspace_id: String,
+    pub filename: String,
+    pub size_bytes: u64,
+    pub source_host: Option<String>,
+    pub storage_ref: String,
+    pub created_at: u64,
+}
+
+impl LootStore {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS loot_items (
+                    id TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    source_host TEXT,
+                    storage_ref TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_loot_workspace
+                    ON loot_items(workspace_id);",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    fn lock(&self) -> rusqlite::Result<std::sync::MutexGuard<'_, Connection>> {
+        self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "loot database lock poisoned",
+            )))
+        })
+    }
+
+    pub fn create(
+        &self,
+        workspace_id: &str,
+        filename: &str,
+        size_bytes: u64,
+        source_host: Option<&str>,
+        storage_ref: &str,
+    ) -> rusqlite::Result<LootRecord> {
+        let id = format!("loot-{}", uuid::Uuid::new_v4());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO loot_items
+                 (id, workspace_id, filename, size_bytes, source_host, storage_ref, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id,
+                workspace_id,
+                filename,
+                size_bytes as i64,
+                source_host,
+                storage_ref,
+                now
+            ],
+        )?;
+        Ok(LootRecord {
+            id,
+            workspace_id: workspace_id.to_owned(),
+            filename: filename.to_owned(),
+            size_bytes,
+            source_host: source_host.map(str::to_owned),
+            storage_ref: storage_ref.to_owned(),
+            created_at: now,
+        })
+    }
+
+    pub fn list(&self, workspace_id: &str) -> rusqlite::Result<Vec<LootRecord>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, workspace_id, filename, size_bytes, source_host, storage_ref, created_at
+                 FROM loot_items WHERE workspace_id = ?1 ORDER BY created_at DESC",
+        )?;
+        let rows = statement.query_map(params![workspace_id], |row| {
+            Ok(LootRecord {
+                id: row.get(0)?,
+                workspace_id: row.get(1)?,
+                filename: row.get(2)?,
+                size_bytes: row.get::<_, i64>(3)? as u64,
+                source_host: row.get(4)?,
+                storage_ref: row.get(5)?,
+                created_at: row.get::<_, i64>(6)? as u64,
+            })
+        })?;
+        rows.collect()
+    }
+}
+
+#[derive(Clone)]
+pub struct AuditStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl AuditStore {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS audit_events (
+                    id TEXT PRIMARY KEY,
+                    workspace_id TEXT,
+                    action TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    detail TEXT,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_audit_workspace
+                    ON audit_events(workspace_id);",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    pub fn record(
+        &self,
+        workspace_id: Option<&str>,
+        action: &str,
+        outcome: &str,
+        detail: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "audit database lock poisoned",
+            )))
+        })?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        connection.execute(
+            "INSERT INTO audit_events
+                 (id, workspace_id, action, outcome, detail, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                format!("audit-{}", uuid::Uuid::new_v4()),
+                workspace_id,
+                action,
+                outcome,
+                detail,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+pub struct ListenerStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ListenerRecord {
+    pub id: String,
+    pub workspace_id: String,
+    pub name: String,
+    pub payload: String,
+    pub lhost: String,
+    pub lport: u16,
+    pub protocol: String,
+    pub status: String,
+    pub framework_job_id: Option<String>,
+    pub created_at: u64,
+}
+
+impl ListenerStore {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS listeners (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                lhost TEXT NOT NULL,
+                lport INTEGER NOT NULL,
+                protocol TEXT NOT NULL,
+                status TEXT NOT NULL,
+                framework_job_id TEXT,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_listeners_workspace
+                ON listeners(workspace_id);",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    fn lock(&self) -> rusqlite::Result<std::sync::MutexGuard<'_, Connection>> {
+        self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "listener database lock poisoned",
+            )))
+        })
+    }
+
+    pub fn create(
+        &self,
+        workspace_id: &str,
+        name: &str,
+        payload: &str,
+        lhost: &str,
+        lport: u16,
+        protocol: &str,
+    ) -> rusqlite::Result<ListenerRecord> {
+        let id = format!("lst-{}", uuid::Uuid::new_v4());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO listeners
+             (id, workspace_id, name, payload, lhost, lport, protocol, status,
+              framework_job_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'configured', NULL, ?8)",
+            params![id, workspace_id, name, payload, lhost, lport, protocol, now],
+        )?;
+        Ok(ListenerRecord {
+            id,
+            workspace_id: workspace_id.to_owned(),
+            name: name.to_owned(),
+            payload: payload.to_owned(),
+            lhost: lhost.to_owned(),
+            lport,
+            protocol: protocol.to_owned(),
+            status: "configured".to_owned(),
+            framework_job_id: None,
+            created_at: now,
+        })
+    }
+
+    pub fn list(&self, workspace_id: &str) -> rusqlite::Result<Vec<ListenerRecord>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, workspace_id, name, payload, lhost, lport, protocol, status,
+                    framework_job_id, created_at
+             FROM listeners WHERE workspace_id = ?1 ORDER BY created_at DESC",
+        )?;
+        let rows = statement.query_map(params![workspace_id], |row| {
+            Ok(ListenerRecord {
+                id: row.get(0)?,
+                workspace_id: row.get(1)?,
+                name: row.get(2)?,
+                payload: row.get(3)?,
+                lhost: row.get(4)?,
+                lport: row.get::<_, i64>(5)? as u16,
+                protocol: row.get(6)?,
+                status: row.get(7)?,
+                framework_job_id: row.get(8)?,
+                created_at: row.get::<_, i64>(9)? as u64,
+            })
+        })?;
+        rows.collect()
     }
 }
 
@@ -595,6 +909,43 @@ mod tests {
             .expect("transition")
             .expect("operation should exist");
         assert_eq!(completed.status, "completed");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn loot_and_listener_records_are_workspace_scoped() {
+        let path = std::env::temp_dir().join(format!("msf-nexus-assets-{}.db", Uuid::new_v4()));
+        let loot = LootStore::open(&path).expect("loot store should open");
+        let record = loot
+            .create(
+                "ws-one",
+                "dump.txt",
+                1024,
+                Some("10.20.0.10"),
+                "protected://loot/dump.txt",
+            )
+            .expect("loot record should persist");
+        assert_eq!(loot.list("ws-one").expect("loot list").len(), 1);
+        assert_eq!(loot.list("ws-two").expect("empty loot list").len(), 0);
+        assert_eq!(record.workspace_id, "ws-one");
+
+        let listeners = ListenerStore::open(&path).expect("listener store should open");
+        let listener = listeners
+            .create(
+                "ws-one",
+                "Test handler",
+                "windows/meterpreter/reverse_https",
+                "10.20.0.1",
+                8443,
+                "HTTPS",
+            )
+            .expect("listener record should persist");
+        assert_eq!(listener.status, "configured");
+        assert_eq!(listeners.list("ws-one").expect("listener list").len(), 1);
+        assert_eq!(
+            listeners.list("ws-two").expect("empty listener list").len(),
+            0
+        );
         let _ = std::fs::remove_file(path);
     }
 }

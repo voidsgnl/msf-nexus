@@ -7,6 +7,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod state;
+pub mod domain;
 
 use std::{env, sync::Arc};
 
@@ -15,7 +16,9 @@ use msf_nexus_rpc::{
 };
 use secrecy::SecretString;
 
-use crate::state::{AppState, EngineRuntime, OperationStore, WorkspaceStore};
+use crate::state::{
+    AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, WorkspaceStore,
+};
 
 /// Build the application state from server-side environment configuration.
 pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
@@ -25,6 +28,12 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let operations = OperationStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let loot = LootStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let audit = AuditStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let listeners = ListenerStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
 
     let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
 
@@ -33,7 +42,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         return Ok(AppState::new(EngineRuntime::not_configured())
             .with_operator_auth(operator_auth)
             .with_workspaces(Some(workspaces))
-            .with_operations(Some(operations)));
+            .with_operations(Some(operations))
+            .with_loot(Some(loot))
+            .with_audit(Some(audit))
+            .with_listeners(Some(listeners)));
     }
 
     let config = RpcConfig::from_env()?;
@@ -42,7 +54,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         return Ok(AppState::new(EngineRuntime::unsupported_protocol())
             .with_operator_auth(operator_auth)
             .with_workspaces(Some(workspaces))
-            .with_operations(Some(operations)));
+            .with_operations(Some(operations))
+            .with_loot(Some(loot))
+            .with_audit(Some(audit))
+            .with_listeners(Some(listeners)));
     }
 
     let transport = MessagePackTransport::new(config)?;
@@ -101,7 +116,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     Ok(AppState::new(engine)
         .with_operator_auth(operator_auth)
         .with_workspaces(Some(workspaces))
-        .with_operations(Some(operations)))
+        .with_operations(Some(operations))
+        .with_loot(Some(loot))
+        .with_audit(Some(audit))
+        .with_listeners(Some(listeners)))
 }
 
 pub fn router(state: AppState) -> axum::Router {
