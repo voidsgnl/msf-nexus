@@ -31,7 +31,7 @@ export function VulnerabilitiesView() {
 
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>(vulnerabilities[0]?.id || 'vuln-1');
+  const [selectedId, setSelectedId] = useState<string>(vulnerabilities[0]?.id || '');
   const [exportOpen, setExportOpen] = useState(false);
   const [auditConsole, setAuditConsole] = useState<string[]>([]);
 
@@ -86,7 +86,7 @@ export function VulnerabilitiesView() {
             Vulnerabilities &amp; Exposure Findings
           </h1>
           <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Sample CVE records, misconfiguration examples, CVSS scoring, and local remediation tracking. Findings are not live-verified.
+            Verified findings retrieved from the connected Framework and assessment data sources.
           </p>
         </div>
         <button
