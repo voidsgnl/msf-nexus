@@ -13,6 +13,7 @@ import {
   ListenerHandler,
   LootArtifact,
   NexusModule,
+  NexusOperation,
   NexusSession,
   TargetHost,
   TaskEngineSettings,
@@ -108,6 +109,12 @@ interface NexusContextValue {
   lastSyncedLabel: string;
   syncNow: () => void;
   refreshFrameworkInventory: () => Promise<void>;
+  operations: NexusOperation[];
+  refreshOperations: () => Promise<void>;
+  createOperation: (target: string, port: number, threads: number) => Promise<NexusOperation>;
+  approveOperation: (operationId: string) => Promise<NexusOperation>;
+  dispatchOperation: (operationId: string) => Promise<NexusOperation>;
+  cancelOperation: (operationId: string) => Promise<NexusOperation>;
   vulnerabilities: VulnerabilityFinding[];
   updateVulnerabilityStatus: (id: string, status: VulnerabilityFinding['status']) => void;
   listeners: ListenerHandler[];
@@ -153,6 +160,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [credentials, setCredentials] = useState<CredentialRecord[]>([]);
   const [lootFiles, setLootFiles] = useState<LootArtifact[]>([]);
   const [tasks, setTasks] = useState<TaskJob[]>([]);
+  const [operations, setOperations] = useState<NexusOperation[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
   const [taskSettings, setTaskSettings] = useState<TaskEngineSettings>(DEFAULT_TASK_SETTINGS);
@@ -542,6 +550,88 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     void refreshFrameworkInventory();
   };
 
+  const csrfToken = async (): Promise<string> => {
+    let token = sessionStorage.getItem('nexus_csrf_token');
+    if (!token) {
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not validate the operator session.');
+      const payload = await response.json() as { csrf_token?: string };
+      token = payload.csrf_token ?? null;
+    }
+    if (!token) throw new Error('The session CSRF token is unavailable.');
+    return token;
+  };
+
+  const operationRequest = async (
+    suffix: string,
+    method: 'GET' | 'POST',
+    body?: unknown
+  ): Promise<Response> => {
+    if (!workspace) throw new Error('Select a persisted workspace before starting an operation.');
+    const headers: Record<string, string> = {};
+    if (method === 'POST') {
+      headers['Content-Type'] = 'application/json';
+      headers['X-CSRF-Token'] = await csrfToken();
+    }
+    return fetch(
+      `/api/operations/${encodeURIComponent(workspace)}${suffix}`,
+      {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+        cache: 'no-store',
+      }
+    );
+  };
+
+  const refreshOperations = async () => {
+    let response = await operationRequest('/operations/reconcile', 'POST', {});
+    if (response.status === 503 || response.status === 502) {
+      response = await operationRequest('/operations', 'GET');
+    }
+    if (!response.ok) throw new Error('Could not load persisted operations.');
+    const payload = await response.json() as {
+      operations?: NexusOperation[];
+    };
+    setOperations(Array.isArray(payload.operations) ? payload.operations : []);
+  };
+
+  const createOperation = async (
+    target: string,
+    port: number,
+    threads: number
+  ): Promise<NexusOperation> => {
+    const response = await operationRequest('/operations', 'POST', { target, port, threads });
+    const payload = await response.json() as NexusOperation & { error?: string };
+    if (!response.ok) throw new Error(payload.error ?? 'Could not create the operation.');
+    setOperations((current) => [payload, ...current.filter((item) => item.id !== payload.id)]);
+    return payload;
+  };
+
+  const operationAction = async (
+    operationId: string,
+    action: 'approve' | 'dispatch' | 'cancel'
+  ): Promise<NexusOperation> => {
+    const response = await operationRequest(
+      `/operations/${encodeURIComponent(operationId)}/${action}`,
+      'POST',
+      {}
+    );
+    const payload = await response.json() as NexusOperation & { error?: string };
+    if (!response.ok) throw new Error(payload.error ?? `Could not ${action} the operation.`);
+    setOperations((current) =>
+      current.map((item) => item.id === payload.id ? payload : item)
+    );
+    return payload;
+  };
+
+  const approveOperation = (operationId: string) =>
+    operationAction(operationId, 'approve');
+  const dispatchOperation = (operationId: string) =>
+    operationAction(operationId, 'dispatch');
+  const cancelOperation = (operationId: string) =>
+    operationAction(operationId, 'cancel');
+
   const refreshFrameworkInventory = async () => {
     setLastSyncedLabel('Refreshing verified engine inventory...');
     try {
@@ -745,6 +835,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         lastSyncedLabel,
         syncNow,
         refreshFrameworkInventory,
+        operations,
+        refreshOperations,
+        createOperation,
+        approveOperation,
+        dispatchOperation,
+        cancelOperation,
         vulnerabilities,
         updateVulnerabilityStatus,
         listeners,

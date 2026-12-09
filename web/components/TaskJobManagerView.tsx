@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarPlus, PauseCircle, Settings, Terminal, Trash2, X } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
@@ -13,6 +13,11 @@ export function TaskJobManagerView() {
     clearCompletedTasks,
     taskSettings,
     setTaskSettings,
+    operations,
+    refreshOperations,
+    createOperation,
+    approveOperation,
+    dispatchOperation,
   } = useNexus();
 
   const [selectedTaskId, setSelectedTaskId] = useState<number>(tasks[0]?.id || 0);
@@ -28,13 +33,39 @@ export function TaskJobManagerView() {
   const runningCount = useMemo(() => tasks.filter((t) => t.status === 'Running').length, [tasks]);
   const completedCount = useMemo(() => tasks.filter((t) => t.status === 'Completed').length, [tasks]);
 
-  const handleCreateTask = (e: React.FormEvent) => {
+  useEffect(() => {
+    void refreshOperations().catch((error: unknown) => {
+      setStreamExtras((current) => [
+        ...current,
+        `[!] ${error instanceof Error ? error.message : 'Could not load operations.'}`,
+      ]);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    setStreamExtras((prev) => [
-      ...prev,
-      '[!] Task submission is unavailable until the Framework job API is connected.',
-    ]);
-    setNewTaskOpen(false);
+    const target = taskScope.trim();
+    if (!target) {
+      setStreamExtras((prev) => [...prev, '[!] Enter an IPv4 target within the workspace scope.']);
+      return;
+    }
+    try {
+      setStreamExtras((prev) => [...prev, `[*] Creating approved operation for ${target}`]);
+      let operation = await createOperation(target, 445, 4);
+      operation = await approveOperation(operation.id);
+      operation = await dispatchOperation(operation.id);
+      setStreamExtras((prev) => [
+        ...prev,
+        `[+] Operation ${operation.id} dispatched with persisted status ${operation.status}.`,
+      ]);
+      setNewTaskOpen(false);
+    } catch (error) {
+      setStreamExtras((prev) => [
+        ...prev,
+        `[!] ${error instanceof Error ? error.message : 'Operation could not be created.'}`,
+      ]);
+    }
   };
 
   return (
@@ -59,6 +90,10 @@ export function TaskJobManagerView() {
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
             Completed Records: <strong className="text-dark-on-surface">{completedCount}</strong>
+          </span>
+          <span className="text-dark-outline-variant" aria-hidden="true">|</span>
+          <span>
+            Persisted Operations: <strong className="text-dark-primary">{operations.length}</strong>
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>

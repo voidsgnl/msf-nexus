@@ -225,6 +225,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
 - `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend now uses that crate for the read-only engine status check.
 - The Next.js login route proxies credentials to the Rust backend; the backend owns operator password verification and browser session issuance. The backend exposes `GET /healthz` for API-process health and authenticated read-only `GET /api/v1/engine/status`, `GET /api/v1/engine/sessions`, and `GET /api/v1/engine/jobs` routes.
+- Workspace-scoped operations persist in SQLite and are exposed through approval, dispatch, reconciliation, and cancellation routes. Dispatch is restricted to the allowlisted `auxiliary/scanner/portscan/tcp` module and does not expose arbitrary RPC methods.
 - The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
 ## 8. Implementation progress (2026-12-09)
@@ -246,7 +247,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added a path dependency on `rpc/`, shared backend state, and startup initialization from server-side RPC environment variables.
 - Added `GET /api/v1/engine/status`. When an existing `MSF_RPC_TOKEN` is configured, the route calls the real `core.version` RPC method and returns `connected` only after a successful response. Without configuration it reports `not_configured`; without a token it reports `unauthenticated`; unsupported JSON-RPC configuration is reported explicitly. RPC failure is reported as `unavailable`, without exposing raw error details.
 - Added route tests for process-only health, unconfigured engine state and unauthenticated engine state.
-- The backend now uses the RPC crate and includes a SQLite-backed single-operator login/session foundation and persistent workspaces. Live Framework inventory uses typed `session.list` and `job.list` wrappers; operation dispatch, workspace-scoped authorization, and audit persistence remain pending. No live Framework instance has been configured or verified.
+- The backend now uses the RPC crate and includes a SQLite-backed single-operator login/session foundation, persistent workspaces, and persistent controlled operations. Live Framework inventory uses typed `session.list` and `job.list` wrappers, and operation dispatch uses an allowlisted TCP portscan module. Full workspace authorization, the durable worker, and audit persistence remain pending. No live Framework instance has been configured or verified.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.

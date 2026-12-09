@@ -1,0 +1,413 @@
+//! Workspace-scoped controlled operation routes.
+
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    auth::session_cookie,
+    state::{AppState, OperationRecord},
+};
+
+#[derive(Deserialize)]
+pub struct CreateOperationRequest {
+    target: String,
+    port: u16,
+    threads: u32,
+}
+
+#[derive(Serialize)]
+pub struct OperationListResponse {
+    operations: Vec<OperationRecord>,
+}
+
+fn operator_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    require_csrf: bool,
+) -> Result<(), StatusCode> {
+    let auth = state
+        .operator_auth
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let cookie = headers
+        .get(header::COOKIE)
+        .and_then(|value| value.to_str().ok());
+    let session_id = session_cookie(cookie);
+    if require_csrf {
+        let csrf = headers
+            .get("x-csrf-token")
+            .and_then(|value| value.to_str().ok());
+        auth.validate_csrf(session_id.as_deref(), csrf)
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    } else {
+        auth.validate(session_id.as_deref())
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    }
+    Ok(())
+}
+
+fn cidr_contains(cidr: &str, address: &str) -> bool {
+    let (network, prefix) = match cidr.split_once('/') {
+        Some(parts) => parts,
+        None => return false,
+    };
+    let network = match network.parse::<std::net::Ipv4Addr>() {
+        Ok(value) => u32::from(value),
+        Err(_) => return false,
+    };
+    let address = match address.parse::<std::net::Ipv4Addr>() {
+        Ok(value) => u32::from(value),
+        Err(_) => return false,
+    };
+    let prefix = match prefix.parse::<u32>() {
+        Ok(value) if value <= 32 => value,
+        _ => return false,
+    };
+    let mask = if prefix == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix)
+    };
+    network & mask == address & mask
+}
+
+fn validate_scope(
+    state: &AppState,
+    workspace_id: &str,
+    target: &str,
+) -> Result<(), (StatusCode, &'static str)> {
+    let workspaces = state.workspaces.as_ref().ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Workspace persistence unavailable.",
+    ))?;
+    let workspace = workspaces
+        .get(workspace_id)
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Workspace lookup failed.",
+            )
+        })?
+        .ok_or((StatusCode::NOT_FOUND, "Workspace not found."))?;
+    if target.parse::<std::net::Ipv4Addr>().is_err() {
+        return Err((StatusCode::BAD_REQUEST, "A single IPv4 target is required."));
+    }
+    if !cidr_contains(&workspace.cidr, target) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Target is outside the workspace scope.",
+        ));
+    }
+    Ok(())
+}
+
+fn body_error(status: StatusCode, message: &'static str) -> Response {
+    (status, Json(serde_json::json!({"error": message}))).into_response()
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<OperationListResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    let store = state
+        .operations
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let workspaces = state
+        .workspaces
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if workspaces
+        .get(&workspace_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .is_none()
+    {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let operations = store
+        .list(&workspace_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(OperationListResponse { operations }))
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<CreateOperationRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    let target = body.target.trim();
+    if let Err((status, message)) = validate_scope(&state, &workspace_id, target) {
+        return body_error(status, message);
+    }
+    if !(1..=65535).contains(&body.port) {
+        return body_error(StatusCode::BAD_REQUEST, "Port must be between 1 and 65535.");
+    }
+    if !(1..=64).contains(&body.threads) {
+        return body_error(StatusCode::BAD_REQUEST, "Threads must be between 1 and 64.");
+    }
+    let store = match state.operations.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    match store.create(
+        &workspace_id,
+        "auxiliary/scanner/portscan/tcp",
+        target,
+        body.port,
+        body.threads,
+        true,
+    ) {
+        Ok(operation) => (StatusCode::CREATED, Json(operation)).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+pub async fn get(
+    State(state): State<AppState>,
+    Path((workspace_id, operation_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<OperationRecord>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    let store = state
+        .operations
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let operation = store
+        .get(&operation_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if operation.workspace_id != workspace_id {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(Json(operation))
+}
+
+pub async fn approve(
+    State(state): State<AppState>,
+    Path((workspace_id, operation_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    let store = match state.operations.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    match store.get(&operation_id) {
+        Ok(Some(operation)) if operation.workspace_id == workspace_id => {}
+        Ok(_) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+    match store.approve(&operation_id) {
+        Ok(Some(operation)) => Json(operation).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+pub async fn dispatch(
+    State(state): State<AppState>,
+    Path((workspace_id, operation_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    let operations = match state.operations.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let operation = match operations.get(&operation_id) {
+        Ok(Some(operation)) if operation.workspace_id == workspace_id => operation,
+        Ok(_) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !operation.approved || operation.status != "approved" {
+        return body_error(
+            StatusCode::CONFLICT,
+            "Operation must be approved before dispatch.",
+        );
+    }
+    let session = match state.engine.session.as_ref() {
+        Some(session) => session,
+        None => {
+            return body_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Framework session unavailable.",
+            );
+        }
+    };
+    match operations.transition(
+        &operation_id,
+        "dispatching",
+        None,
+        None,
+        None,
+        "dispatch started",
+    ) {
+        Ok(_) => {}
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+    match session
+        .execute_portscan(&operation.target, operation.port, operation.threads)
+        .await
+    {
+        Ok(result) => {
+            let framework_job_id = result
+                .get("job_id")
+                .and_then(|value| value.as_i64())
+                .map(|id| id.to_string())
+                .or_else(|| {
+                    result
+                        .get("job_id")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_owned)
+                });
+            let status = if framework_job_id.is_some() {
+                "running"
+            } else {
+                "completed"
+            };
+            match operations.transition(
+                &operation_id,
+                status,
+                framework_job_id.as_deref(),
+                Some(&result),
+                None,
+                "Framework dispatch result received",
+            ) {
+                Ok(Some(operation)) => Json(operation).into_response(),
+                Ok(None) => StatusCode::NOT_FOUND.into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            }
+        }
+        Err(_) => {
+            match operations.transition(
+                &operation_id,
+                "failed",
+                None,
+                None,
+                Some("Framework module dispatch failed."),
+                "dispatch failed",
+            ) {
+                Ok(Some(operation)) => (StatusCode::BAD_GATEWAY, Json(operation)).into_response(),
+                Ok(None) => StatusCode::NOT_FOUND.into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            }
+        }
+    }
+}
+
+pub async fn reconcile(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
+    let operations = match state.operations.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let session = match state.engine.session.as_ref() {
+        Some(session) => session,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let active = operations.list(&workspace_id).unwrap_or_default();
+    let live_jobs = match session.jobs().await {
+        Ok(jobs) => jobs,
+        Err(_) => {
+            return body_error(
+                StatusCode::BAD_GATEWAY,
+                "Framework job inventory unavailable.",
+            );
+        }
+    };
+    for operation in active {
+        if !matches!(operation.status.as_str(), "running" | "dispatching") {
+            continue;
+        }
+        if let Some(job_id) = operation.framework_job_id.as_deref() {
+            let present = live_jobs
+                .get(job_id)
+                .or_else(|| live_jobs.get(format!("job_{job_id}")))
+                .is_some();
+            if !present {
+                let _ = operations.transition(
+                    &operation.id,
+                    "completed",
+                    None,
+                    None,
+                    None,
+                    "job absent from reconciled Framework job inventory",
+                );
+            }
+        }
+    }
+    match operations.list(&workspace_id) {
+        Ok(operations) => Json(OperationListResponse { operations }).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+pub async fn cancel(
+    State(state): State<AppState>,
+    Path((workspace_id, operation_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    let operations = match state.operations.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let operation = match operations.get(&operation_id) {
+        Ok(Some(operation)) if operation.workspace_id == workspace_id => operation,
+        Ok(_) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !matches!(operation.status.as_str(), "awaiting_approval" | "approved") {
+        return body_error(
+            StatusCode::CONFLICT,
+            "Only an un-dispatched operation can be cancelled.",
+        );
+    }
+    match operations.transition(
+        &operation_id,
+        "cancelled",
+        None,
+        None,
+        None,
+        "operation cancelled before dispatch",
+    ) {
+        Ok(Some(operation)) => Json(operation).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cidr_scope_rejects_addresses_outside_allowlist() {
+        assert!(cidr_contains("10.20.0.0/24", "10.20.0.10"));
+        assert!(!cidr_contains("10.20.0.0/24", "10.20.1.10"));
+        assert!(!cidr_contains("invalid", "10.20.0.10"));
+    }
+}

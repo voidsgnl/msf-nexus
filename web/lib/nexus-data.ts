@@ -131,6 +131,31 @@ export interface TaskJob {
   workers: number;
 }
 
+export interface NexusOperation {
+  id: string;
+  workspace_id: string;
+  action: string;
+  target: string;
+  port: number;
+  threads: number;
+  status:
+    | 'awaiting_approval'
+    | 'approved'
+    | 'dispatching'
+    | 'running'
+    | 'completed'
+    | 'failed'
+    | 'cancel_requested'
+    | 'cancelled';
+  safe_mode: boolean;
+  approved: boolean;
+  framework_job_id: string | null;
+  result: unknown | null;
+  error: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface AlertItem {
   id: string;
   alertNumber: number;

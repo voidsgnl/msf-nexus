@@ -15,13 +15,15 @@ use msf_nexus_rpc::{
 };
 use secrecy::SecretString;
 
-use crate::state::{AppState, EngineRuntime, WorkspaceStore};
+use crate::state::{AppState, EngineRuntime, OperationStore, WorkspaceStore};
 
 /// Build the application state from server-side environment configuration.
 pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
     let database_path =
         env::var("NEXUS_DATABASE_PATH").unwrap_or_else(|_| ".nexus/nexus.db".to_owned());
     let workspaces = WorkspaceStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let operations = OperationStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
 
     let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
@@ -30,7 +32,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         let operator_auth = auth::OperatorAuth::from_env()?;
         return Ok(AppState::new(EngineRuntime::not_configured())
             .with_operator_auth(operator_auth)
-            .with_workspaces(Some(workspaces)));
+            .with_workspaces(Some(workspaces))
+            .with_operations(Some(operations)));
     }
 
     let config = RpcConfig::from_env()?;
@@ -38,7 +41,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         let operator_auth = auth::OperatorAuth::from_env()?;
         return Ok(AppState::new(EngineRuntime::unsupported_protocol())
             .with_operator_auth(operator_auth)
-            .with_workspaces(Some(workspaces)));
+            .with_workspaces(Some(workspaces))
+            .with_operations(Some(operations)));
     }
 
     let transport = MessagePackTransport::new(config)?;
@@ -96,7 +100,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
 
     Ok(AppState::new(engine)
         .with_operator_auth(operator_auth)
-        .with_workspaces(Some(workspaces)))
+        .with_workspaces(Some(workspaces))
+        .with_operations(Some(operations)))
 }
 
 pub fn router(state: AppState) -> axum::Router {

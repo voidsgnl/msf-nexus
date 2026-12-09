@@ -10,32 +10,29 @@ use crate::{
     types::RpcRequest,
 };
 
-fn inventory_call<'a, T: RpcTransport>(
+async fn inventory_call<'a, T: RpcTransport>(
     client: &'a RpcClient<T>,
     token: &'a SecretString,
     method: &'static str,
-) -> impl std::future::Future<Output = RpcResult<Value>> + 'a {
-    async move {
-        let request =
-            RpcRequest::new(method, Vec::new()).with_token(token.expose_secret().to_owned());
-        let response = client.call(request).await?;
+) -> RpcResult<Value> {
+    let request = RpcRequest::new(method, Vec::new()).with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
 
-        if response.value.get("error").and_then(Value::as_bool) == Some(true) {
-            let message = response
-                .value
-                .get("error_message")
-                .and_then(Value::as_str)
-                .unwrap_or("Framework rejected the inventory request.");
-            return Err(RpcError::Framework(message.to_owned()));
-        }
-        if !response.value.is_object() {
-            return Err(RpcError::Decode(
-                format!("{method} returned a non-object response.").into(),
-            ));
-        }
-
-        Ok(response.value)
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        let message = response
+            .value
+            .get("error_message")
+            .and_then(Value::as_str)
+            .unwrap_or("Framework rejected the inventory request.");
+        return Err(RpcError::Framework(message.to_owned()));
     }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode(format!(
+            "{method} returned a non-object response."
+        )));
+    }
+
+    Ok(response.value)
 }
 
 /// List active Framework sessions.

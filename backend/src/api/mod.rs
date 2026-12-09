@@ -3,6 +3,7 @@
 mod auth;
 mod engine;
 mod health;
+mod operations;
 mod workspaces;
 
 use axum::{
@@ -42,6 +43,30 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
         .route("/api/v1/engine/sessions", get(engine::sessions))
         .route("/api/v1/engine/jobs", get(engine::jobs))
+        .route(
+            "/api/v1/workspaces/{workspace_id}/operations",
+            get(operations::list).post(operations::create),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/operations/{operation_id}",
+            get(operations::get),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/operations/{operation_id}/approve",
+            post(operations::approve),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/operations/{operation_id}/dispatch",
+            post(operations::dispatch),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/operations/{operation_id}/cancel",
+            post(operations::cancel),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/operations/reconcile",
+            post(operations::reconcile),
+        )
         .route(
             "/api/v1/workspaces",
             get(workspaces::list).post(workspaces::create),

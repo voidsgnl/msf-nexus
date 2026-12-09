@@ -110,6 +110,25 @@ impl<T: RpcTransport> FrameworkSession<T> {
 
         methods::inventory::jobs(&self.client, &token).await
     }
+
+    /// Execute one allowlisted low-risk module operation.
+    pub async fn execute_portscan(
+        &self,
+        rhosts: &str,
+        rport: u16,
+        threads: u32,
+    ) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+
+        methods::module::execute_allowlisted(&self.client, &token, rhosts, rport, threads).await
+    }
 }
 
 #[cfg(test)]
