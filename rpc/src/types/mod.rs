@@ -20,7 +20,8 @@ impl RpcRequest {
     }
 
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
-        self.token = Some(SecretString::new(token.into().into()));
+        let token: String = token.into();
+        self.token = Some(SecretString::new(token.into()));
         self
     }
 }
@@ -28,4 +29,17 @@ impl RpcRequest {
 #[derive(Debug, Clone)]
 pub struct RpcResponse {
     pub value: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_debug_output_does_not_reveal_token() {
+        let request = RpcRequest::new("core.version", Vec::new())
+            .with_token("sensitive-framework-token");
+
+        assert!(!format!("{request:?}").contains("sensitive-framework-token"));
+    }
 }
