@@ -155,10 +155,9 @@ fn no_store(mut response: Response) -> Response {
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-cache, must-revalidate, private"),
     );
-    response.headers_mut().insert(
-        header::PRAGMA,
-        HeaderValue::from_static("no-cache"),
-    );
+    response
+        .headers_mut()
+        .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -173,9 +172,6 @@ mod tests {
             response.headers().get(header::CACHE_CONTROL).unwrap(),
             "no-store, no-cache, must-revalidate, private"
         );
-        assert_eq!(
-            response.headers().get(header::PRAGMA).unwrap(),
-            "no-cache"
-        );
+        assert_eq!(response.headers().get(header::PRAGMA).unwrap(), "no-cache");
     }
 }
