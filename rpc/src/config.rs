@@ -1,6 +1,7 @@
 //! Explicit, validated configuration for a Framework RPC endpoint.
 
 use std::time::Duration;
+
 use url::Url;
 
 use crate::errors::{RpcError, RpcResult};
@@ -60,12 +61,91 @@ impl RpcConfig {
             ));
         }
 
-        Ok(Self { endpoint, protocol, timeout })
+        Ok(Self {
+            endpoint,
+            protocol,
+            timeout,
+        })
     }
 }
 
 fn is_loopback(endpoint: &Url) -> bool {
-    endpoint
-        .host_str()
-        .is_some_and(|host| host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1")
+    endpoint.host_str().is_some_and(|host| {
+        host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1"
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(value: &str) -> Url {
+        Url::parse(value).expect("test URL should parse")
+    }
+
+    #[test]
+    fn accepts_https_endpoint_with_service_path() {
+        let result = RpcConfig::new(
+            parse("https://framework.example.test:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(10),
+        );
+
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn accepts_http_only_for_loopback() {
+        let result = RpcConfig::new(
+            parse("http://127.0.0.1:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(10),
+        );
+
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn rejects_remote_http_endpoint() {
+        let result = RpcConfig::new(
+            parse("http://framework.example.test:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(10),
+        );
+
+        assert!(matches!(result, Err(RpcError::Configuration(_))));
+    }
+
+    #[test]
+    fn rejects_credentials_in_endpoint() {
+        let result = RpcConfig::new(
+            parse("https://operator:secret@framework.example.test:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(10),
+        );
+
+        assert!(matches!(result, Err(RpcError::Configuration(_))));
+    }
+
+    #[test]
+    fn rejects_endpoint_without_service_path() {
+        let result = RpcConfig::new(
+            parse("https://framework.example.test:55553/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(10),
+        );
+
+        assert!(matches!(result, Err(RpcError::Configuration(_))));
+    }
+
+    #[test]
+    fn rejects_zero_timeout() {
+        let result = RpcConfig::new(
+            parse("https://framework.example.test:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::ZERO,
+        );
+
+        assert!(matches!(result, Err(RpcError::Configuration(_))));
+    }
 }
