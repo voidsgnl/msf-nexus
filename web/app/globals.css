@@ -43,7 +43,7 @@ html.dark {
   --nexus-surface-container-highest: #25364B;
   --nexus-on-surface: #E2E8F0;
   --nexus-surface-variant: #1D2D40;
-  --nexus-on-surface-variant: #A8B8CC;
+  --nexus-on-surface-variant: #B8C7D9;
   --nexus-outline: #64748B;
   --nexus-outline-variant: #2A3D54;
   --nexus-accent-rail: #38BDF8;
@@ -204,28 +204,28 @@ html.light {
   font-size: 14px;
   line-height: 20px;
   letter-spacing: 0px;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .text-body-sm {
   font-size: 13px;
   line-height: 18px;
   letter-spacing: 0px;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .text-label-md {
   font-size: 13px;
   line-height: 18px;
   letter-spacing: 0.1px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .text-label-sm {
   font-size: 12px;
   line-height: 16px;
   letter-spacing: 0.2px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .text-mono-md {
