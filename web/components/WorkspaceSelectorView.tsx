@@ -57,7 +57,7 @@ export function WorkspaceSelectorView() {
 
   const handleOpenWorkspace = (wsName: string) => {
     setWorkspace(wsName);
-    setStatusBanner(`Workspace context set to ${wsName}. Live workspace data will load when the RPC workspace integration is connected.`);
+    setStatusBanner(`Workspace context set to ${wsName}. Current sample hosts, sessions and findings are still shared across workspaces until scoped persistence is implemented.`);
     window.setTimeout(() => {
       router.push('/');
     }, 400);
@@ -241,6 +241,10 @@ export function WorkspaceSelectorView() {
             </form>
           </motion.section>
         )}
+
+        <p className="font-body text-body-sm text-dark-on-surface-variant">
+          Workspace records are saved in this browser. Sample host, session and finding data is not yet isolated per workspace; that will be enforced by the backend data layer.
+        </p>
 
         {/* Filter & Search Bar */}
         <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm">
