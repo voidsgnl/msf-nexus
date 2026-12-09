@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/logo.png" alt="MSF Nexus logo" width="420">
+  <img src="assets/branding/logo.png" alt="MSF Nexus" width="100%" style="max-width: 1000px; height: auto;">
 </p>
 
 <h1 align="center">MSF Nexus</h1>
@@ -22,15 +22,13 @@ The project is being developed as an integration with the actual Metasploit Fram
 
 ## Architecture
 
-The repository is divided into three primary components:
+MSF Nexus is built around three cooperating layers:
 
-| Component | Technology | Responsibility |
+| Layer | Technology | Responsibility |
 | --- | --- | --- |
-| `web/` | Next.js, React, TypeScript | Operator interface and application workflows |
-| `backend/` | Rust, Axum, Tokio | Application API, authentication, state and orchestration |
-| `rpc/` | Rust | MessagePack-based client for Metasploit Framework RPC |
-
-Supporting project resources are maintained in `docs/` and `assets/`.
+| Web application | Next.js, React, TypeScript | Operator interface and application workflows |
+| Backend services | Rust, Axum, Tokio | Application API, authentication, state and orchestration |
+| Framework integration | Rust, MessagePack | Communication with Metasploit Framework RPC |
 
 ## Implementation status
 
@@ -52,18 +50,6 @@ The following areas remain under development:
 
 A configured endpoint is not considered connected until the backend successfully communicates with the Framework. Interface elements that are not yet backed by verified operations should not be interpreted as live Framework functionality.
 
-## Repository structure
-
-```text
-.
-├── assets/
-│   └── branding/       # Project branding assets
-├── backend/            # Rust application API and orchestration
-├── docs/               # Architecture and implementation documentation
-├── rpc/                # Metasploit Framework RPC client
-└── web/                # Next.js operator interface
-```
-
 ## Security
 
 Security controls are being implemented alongside the application architecture.
@@ -75,7 +61,7 @@ Security controls are being implemented alongside the application architecture.
 
 ## Documentation
 
-For architecture details, implementation decisions, verification status and outstanding engineering work, see the [MSF Nexus implementation notes](docs/architecture/MSF_NEXUS_IMPLEMENTATION.md).
+For architecture details, implementation decisions, verification status and outstanding engineering work, see the [implementation notes](docs/architecture/MSF_NEXUS_IMPLEMENTATION.md).
 
 ## Project status
 
