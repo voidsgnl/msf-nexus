@@ -219,7 +219,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
 - `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend is not yet connected to that crate.
 - The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication. The backend currently exposes only `GET /healthz`; that endpoint reports API-process health, not Framework connectivity.
-- A GitHub Actions workflow now runs ESLint, TypeScript typechecking and the Next.js production build. The workflow is active, but no completed run/check result has been confirmed in this session.
+- The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
 ## 8. Implementation progress (2026-12-09)
 
@@ -232,6 +232,14 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added configuration unit tests for HTTPS, loopback HTTP, remote HTTP rejection, embedded credentials, missing service paths and zero timeouts.
 - Added a dedicated GitHub Actions workflow for Rust formatting, Clippy and crate tests. The first run exposed a token-wrapper type mismatch; that issue was corrected and a regression test was added. The follow-up workflow result has not yet been confirmed.
 - This is a foundation, not a live RPC integration. No concrete transport, authentication exchange, Framework method wrapper or connection has been implemented or verified yet.
+
+### Rust backend foundation added
+- Added a root-level `backend/` Rust application crate, separate from both `web/` and `rpc/`.
+- Added an Axum/Tokio HTTP server with environment-configurable bind address; it defaults to `127.0.0.1:8081`.
+- Added request tracing and a process-only `GET /healthz` endpoint.
+- Added a health-route test that verifies the response does not claim or imply Framework engine connectivity.
+- Added backend and RPC jobs to the Rust services GitHub Actions workflow. Both jobs passed formatting, Clippy and tests on commit `5201563`.
+- The backend is not yet connected to the RPC crate. It has no operator authentication, Framework login, engine status, database, workspace authorization or operation dispatch routes.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
