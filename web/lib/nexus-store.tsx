@@ -18,7 +18,7 @@ import {
   TaskEngineSettings,
   TaskJob,
   VulnerabilityFinding,
-  WorkspaceName,
+  WorkspaceId,
 } from './nexus-data';
 
 export interface ActivityEntry {
@@ -64,8 +64,8 @@ function emptyWorkspaceData(): WorkspaceData {
 interface NexusContextValue {
   themeMode: 'dark' | 'light';
   setThemeMode: (mode: 'dark' | 'light') => void;
-  workspace: WorkspaceName;
-  setWorkspace: (w: WorkspaceName) => void;
+  workspace: WorkspaceId | '';
+  setWorkspace: (w: WorkspaceId) => void;
   workspaces: WorkspaceRecord[];
   addWorkspace: (workspace: WorkspaceRecord) => void;
   operatorPreferences: OperatorPreferences;
@@ -107,6 +107,7 @@ interface NexusContextValue {
   resetTaskSettings: () => void;
   lastSyncedLabel: string;
   syncNow: () => void;
+  refreshFrameworkInventory: () => Promise<void>;
   vulnerabilities: VulnerabilityFinding[];
   updateVulnerabilityStatus: (id: string, status: VulnerabilityFinding['status']) => void;
   listeners: ListenerHandler[];
@@ -122,9 +123,21 @@ const NexusContext = createContext<NexusContextValue | null>(null);
 
 const STORAGE_KEY = 'metasploit_nexus_state_v3';
 
+function workspaceSlug(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'restored_workspace';
+}
+
+function workspaceId(): WorkspaceId {
+  return `ws-${crypto.randomUUID()}`;
+}
+
 export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
-  const [workspace, setWorkspace] = useState<WorkspaceName>('');
+  const [workspace, setWorkspace] = useState<WorkspaceId | ''>('');
   const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>([]);
   const [workspaceData, setWorkspaceData] = useState<Record<string, WorkspaceData>>({});
   const [operatorPreferences, setOperatorPreferences] = useState<OperatorPreferences>(DEFAULT_OPERATOR_PREFERENCES);
@@ -156,7 +169,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     alerts, activityLog, vulnerabilities, listeners, threatTags,
   ]);
 
-  const switchWorkspace = (nextWorkspace: WorkspaceName) => {
+  const switchWorkspace = (nextWorkspace: WorkspaceId) => {
     if (nextWorkspace === workspace) return;
     const currentData = currentWorkspaceData();
     const nextData = workspaceData[nextWorkspace] ?? emptyWorkspaceData();
@@ -194,34 +207,74 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         // Browser storage is restored after hydration to avoid server/client theme mismatches.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         if (parsed?.themeMode === 'light' || parsed?.themeMode === 'dark') setThemeMode(parsed.themeMode);
-        const selectedWorkspace = typeof parsed?.workspace === 'string'
+        const legacySelectedWorkspace = typeof parsed?.workspace === 'string'
           ? parsed.workspace
           : '';
         const restoredWorkspaces: WorkspaceRecord[] = Array.isArray(parsed?.workspaces)
-          ? parsed.workspaces.filter((item: unknown): item is WorkspaceRecord =>
-              typeof item === 'object' &&
-              item !== null &&
-              typeof (item as WorkspaceRecord).name === 'string' &&
-              typeof (item as WorkspaceRecord).cidr === 'string'
-            )
+          ? parsed.workspaces
+              .filter((item: unknown): item is Record<string, unknown> =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof (item as Record<string, unknown>).name === 'string' &&
+                typeof (item as Record<string, unknown>).cidr === 'string'
+              )
+              .map((item: Record<string, unknown>) => {
+                const name = item.name as string;
+                const slug = typeof item.slug === 'string'
+                  ? item.slug
+                  : workspaceSlug(name);
+                return {
+                  ...item,
+                  id: typeof item.id === 'string' && item.id.startsWith('ws-')
+                    ? item.id as WorkspaceId
+                    : workspaceId(),
+                  slug,
+                  name,
+                } as WorkspaceRecord;
+              })
           : [];
-        if (selectedWorkspace && !restoredWorkspaces.some((item) => item.name === selectedWorkspace)) {
-          restoredWorkspaces.push({
-            name: selectedWorkspace,
-            cidr: 'Scope not configured',
-            status: 'standby',
-            description: 'Restored selected workspace context. Define its scope before connecting an engine.',
-            hosts: 0,
-            sessions: 0,
-            findings: 0,
-            updatedLabel: 'Restored local record',
-          });
+        let selectedWorkspace: WorkspaceId | '' = '';
+        if (legacySelectedWorkspace) {
+          const matchingWorkspace =
+            restoredWorkspaces.find((item: WorkspaceRecord) =>
+              item.id === legacySelectedWorkspace || item.name === legacySelectedWorkspace
+            ) ??
+            (() => {
+              const restored: WorkspaceRecord = {
+                id: workspaceId(),
+                slug: workspaceSlug(legacySelectedWorkspace),
+                name: legacySelectedWorkspace,
+                cidr: 'Scope not configured',
+                status: 'standby',
+                description: 'Restored selected workspace context. Define its scope before connecting an engine.',
+                hosts: 0,
+                sessions: 0,
+                findings: 0,
+                updatedLabel: 'Restored local record',
+              };
+              restoredWorkspaces.push(restored);
+              return restored;
+            })();
+          selectedWorkspace = matchingWorkspace.id;
         }
         const restoredWorkspaceData = parsed?.workspaceData && typeof parsed.workspaceData === 'object'
           ? parsed.workspaceData as Record<string, WorkspaceData>
           : {};
-        setWorkspaceData((previous) => ({ ...previous, ...restoredWorkspaceData }));
-        const selectedData = restoredWorkspaceData[selectedWorkspace];
+        const migratedWorkspaceData: Record<string, WorkspaceData> = { ...restoredWorkspaceData };
+        for (const record of restoredWorkspaces) {
+          for (const legacyKey of [record.name, record.slug]) {
+            if (legacyKey && restoredWorkspaceData[legacyKey]) {
+              migratedWorkspaceData[record.id] = restoredWorkspaceData[legacyKey];
+            }
+          }
+          if (restoredWorkspaceData[record.id]) {
+            migratedWorkspaceData[record.id] = restoredWorkspaceData[record.id];
+          }
+        }
+        setWorkspaceData((previous) => ({ ...previous, ...migratedWorkspaceData }));
+        const selectedData = selectedWorkspace
+          ? migratedWorkspaceData[selectedWorkspace]
+          : undefined;
         if (selectedData && typeof selectedData === 'object') {
           setHosts(Array.isArray(selectedData.hosts) ? selectedData.hosts : []);
           setSelectedHostIp(typeof selectedData.selectedHostIp === 'string' ? selectedData.selectedHostIp : '');
@@ -265,6 +318,53 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!isHydrated) return;
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/workspaces', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as {
+          workspaces?: Array<{
+            id: string;
+            slug: string;
+            display_name: string;
+            cidr: string;
+            status: 'active' | 'standby' | 'archived';
+            description: string;
+          }>;
+        };
+        if (!active || !Array.isArray(payload.workspaces)) return;
+        const records: WorkspaceRecord[] = payload.workspaces.map((item) => ({
+          id: item.id as `ws-${string}`,
+          slug: item.slug,
+          name: item.display_name,
+          cidr: item.cidr,
+          status: item.status,
+          description: item.description,
+          hosts: 0,
+          sessions: 0,
+          findings: 0,
+          updatedLabel: 'Server-persisted record',
+        }));
+        setWorkspaces(records);
+        setWorkspace((current) => {
+          if (current && records.some((item) => item.id === current)) return current;
+          return records[0]?.id ?? '';
+        });
+      } catch {
+        // Keep browser-local records when the workspace service is unavailable.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isHydrated]);
+
+  useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'light');
     root.classList.add(themeMode);
@@ -285,7 +385,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const addWorkspace = (record: WorkspaceRecord) => {
     setWorkspaces((prev) => {
-      if (prev.some((item) => item.name === record.name)) return prev;
+      if (
+        prev.some((item) =>
+          item.id === record.id ||
+          item.slug.toLowerCase() === record.slug.toLowerCase()
+        )
+      ) return prev;
       return [record, ...prev];
     });
     setWorkspaceData((prev) => ({
@@ -434,7 +539,88 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   };
 
   const syncNow = () => {
-    setLastSyncedLabel('Refresh requested');
+    void refreshFrameworkInventory();
+  };
+
+  const refreshFrameworkInventory = async () => {
+    setLastSyncedLabel('Refreshing verified engine inventory...');
+    try {
+      const [sessionsResponse, jobsResponse] = await Promise.all([
+        fetch('/api/engine/sessions', { cache: 'no-store' }),
+        fetch('/api/engine/jobs', { cache: 'no-store' }),
+      ]);
+      if (!sessionsResponse.ok || !jobsResponse.ok) {
+        throw new Error('The Framework inventory could not be refreshed.');
+      }
+
+      const sessionPayload = await sessionsResponse.json() as {
+        items?: Record<string, Record<string, unknown>>;
+      };
+      const jobPayload = await jobsResponse.json() as {
+        items?: Record<string, unknown>;
+      };
+      const liveSessions: NexusSession[] = Object.entries(sessionPayload.items ?? {}).map(
+        ([id, item]) => {
+          const type = typeof item.type === 'string' ? item.type : 'unknown';
+          const platform = typeof item.platform === 'string' ? item.platform : 'Unknown';
+          const os = typeof item.os === 'string'
+            ? item.os
+            : typeof item.arch === 'string'
+              ? item.arch
+              : 'Unknown';
+          const host = typeof item.session_host === 'string'
+            ? item.session_host
+            : typeof item.tunnel_local === 'string'
+              ? item.tunnel_local.split(':')[0]
+              : 'Unknown';
+          const user = typeof item.username === 'string'
+            ? item.username
+            : typeof item.user === 'string'
+              ? item.user
+              : 'Unknown';
+          return {
+            id,
+            ip: host,
+            hostname: typeof item.desc === 'string' ? item.desc : `Session ${id}`,
+            platform,
+            os,
+            osShort: /win/i.test(platform) || /win/i.test(os) ? 'Win' : 'Linux',
+            sessionType: type,
+            user,
+            process: typeof item.process === 'string' ? item.process : 'Unknown',
+            routeShort: typeof item.tunnel_local === 'string' ? item.tunnel_local : 'Direct',
+            routeDetail: typeof item.tunnel_peer === 'string' ? item.tunnel_peer : '',
+            lastCheckIn: 'Observed from Framework',
+            status: 'Active',
+            kind: type.toLowerCase().includes('shell') ? 'Shell' : 'Interactive',
+          };
+        }
+      );
+      setSessions(liveSessions);
+      setSelectedSessionId(liveSessions[0]?.id ?? '');
+
+      const liveJobs: TaskJob[] = Object.entries(jobPayload.items ?? {}).map(
+        ([id, name], index) => ({
+          id: Number.isNaN(Number(id)) ? index + 1 : Number(id),
+          name: typeof name === 'string' ? name : `Framework Job ${id}`,
+          command: 'Observed Framework job',
+          scope: 'Connected engine',
+          priority: 'Normal',
+          progress: 0,
+          status: 'Running',
+          summary: 'Verified through job.list',
+          ipsScanned: '',
+          portsFound: '',
+          workers: 1,
+        })
+      );
+      setTasks(liveJobs);
+      setLastSyncedLabel(`Verified ${liveSessions.length} sessions and ${liveJobs.length} jobs`);
+    } catch (error) {
+      setLastSyncedLabel(
+        error instanceof Error ? error.message : 'Framework inventory refresh failed'
+      );
+    }
   };
 
   const updateVulnerabilityStatus = (id: string, status: VulnerabilityFinding['status']) => {
@@ -558,6 +744,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         resetTaskSettings,
         lastSyncedLabel,
         syncNow,
+        refreshFrameworkInventory,
         vulnerabilities,
         updateVulnerabilityStatus,
         listeners,

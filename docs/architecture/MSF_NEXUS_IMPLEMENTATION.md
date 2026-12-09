@@ -220,11 +220,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 ## 7. Current repository gaps to address first
 
 - The repository contains the Next.js application under `web/` and a new Rust application API under `backend/`. Database migrations, repositories and the worker are not implemented yet.
-- `web/lib/nexus-store.tsx` now persists the workspace registry and operator/notification preferences in browser local storage. Operational host/session/task/finding/listener/loot records remain sample fixtures held in memory.
+- `web/lib/nexus-store.tsx` temporarily persists the workspace registry and operator/notification preferences in browser local storage while the server-persisted workspace registry is introduced. Operational host/session/task/finding/listener/loot records remain sample fixtures held in memory.
 - Workspace slug is currently the UI-level local identifier. The database model must introduce an immutable UUID `workspace_id` and keep a unique human-readable slug separate.
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
 - `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend now uses that crate for the read-only engine status check.
-- The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication. The backend exposes `GET /healthz` for API-process health and `GET /api/v1/engine/status` for an observed, read-only Framework version check.
+- The Next.js login route proxies credentials to the Rust backend; the backend owns operator password verification and browser session issuance. The backend exposes `GET /healthz` for API-process health and authenticated read-only `GET /api/v1/engine/status`, `GET /api/v1/engine/sessions`, and `GET /api/v1/engine/jobs` routes.
 - The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
 ## 8. Implementation progress (2026-12-09)
@@ -246,7 +246,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added a path dependency on `rpc/`, shared backend state, and startup initialization from server-side RPC environment variables.
 - Added `GET /api/v1/engine/status`. When an existing `MSF_RPC_TOKEN` is configured, the route calls the real `core.version` RPC method and returns `connected` only after a successful response. Without configuration it reports `not_configured`; without a token it reports `unauthenticated`; unsupported JSON-RPC configuration is reported explicitly. RPC failure is reported as `unavailable`, without exposing raw error details.
 - Added route tests for process-only health, unconfigured engine state and unauthenticated engine state.
-- The backend now uses the RPC crate and includes a single-operator Argon2id login/session foundation. Durable sessions, workspace authorization, database-backed records and operation dispatch remain unimplemented. No live Framework instance has been configured or verified.
+- The backend now uses the RPC crate and includes a SQLite-backed single-operator login/session foundation and persistent workspaces. Live Framework inventory uses typed `session.list` and `job.list` wrappers; operation dispatch, workspace-scoped authorization, and audit persistence remain pending. No live Framework instance has been configured or verified.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.

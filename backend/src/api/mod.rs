@@ -3,6 +3,7 @@
 mod auth;
 mod engine;
 mod health;
+mod workspaces;
 
 use axum::{
     Router,
@@ -39,6 +40,12 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(health::health))
         .route("/api/v1/engine/status", get(engine::status))
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
+        .route("/api/v1/engine/sessions", get(engine::sessions))
+        .route("/api/v1/engine/jobs", get(engine::jobs))
+        .route(
+            "/api/v1/workspaces",
+            get(workspaces::list).post(workspaces::create),
+        )
         .merge(auth_routes)
         .layer(DefaultBodyLimit::max(16 * 1024))
         .with_state(state)

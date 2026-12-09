@@ -191,8 +191,12 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
 
   const isNotificationsActive = pathname.startsWith('/notifications');
   const workspaceOptions = useMemo(
-    () => workspaces.map((item) => ({ id: item.name, label: item.name })),
+    () => workspaces.map((item) => ({ id: item.id, label: item.name })),
     [workspaces]
+  );
+  const activeWorkspaceName = useMemo(
+    () => workspaces.find((item) => item.id === workspace)?.name ?? 'No workspace',
+    [workspaces, workspace]
   );
 
   return (
@@ -224,7 +228,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
             >
               <FolderOpen className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
               <span className="font-label text-label-md text-dark-on-surface">
-                Workspace: <span className="font-mono text-dark-primary">{workspace}</span>
+                Workspace: <span className="font-mono text-dark-primary">{activeWorkspaceName}</span>
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
             </button>

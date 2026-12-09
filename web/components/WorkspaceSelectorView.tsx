@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNexus } from '@/lib/nexus-store';
-import type { WorkspaceRecord, WorkspaceStatus } from '@/lib/nexus-data';
+import type { WorkspaceId, WorkspaceRecord, WorkspaceStatus } from '@/lib/nexus-data';
 
 type StatusFilter = 'all' | WorkspaceStatus;
 
@@ -55,15 +55,15 @@ export function WorkspaceSelectorView() {
     });
   }, [workspaces, searchQuery, statusFilter]);
 
-  const handleOpenWorkspace = (wsName: string) => {
-    setWorkspace(wsName);
-    setStatusBanner(`Workspace ${wsName} selected. Its local records are isolated from other workspaces.`);
+  const handleOpenWorkspace = (workspace: WorkspaceRecord) => {
+    setWorkspace(workspace.id);
+    setStatusBanner(`Workspace ${workspace.name} selected. Server-persisted scope is active.`);
     window.setTimeout(() => {
       router.push('/');
     }, 400);
   };
 
-  const handleCreateWorkspace = (e: React.FormEvent) => {
+  const handleCreateWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
     const slug = newSlug.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'new_audit_scope';
     const cidr = newCidr.trim();
@@ -72,29 +72,69 @@ export function WorkspaceSelectorView() {
       setStatusBanner('Enter a valid IPv4 CIDR range, for example 10.20.0.0/24.');
       return;
     }
-    if (workspaces.some((item) => item.name.toLowerCase() === slug)) {
+    if (workspaces.some((item) => item.slug.toLowerCase() === slug)) {
       setStatusBanner(`A workspace named ${slug} already exists.`);
       return;
     }
 
-    const created: WorkspaceRecord = {
-      name: slug,
-      cidr,
-      status: 'active',
-      description:
-        'Workspace scope record stored in this browser. Database persistence and engine connectivity are not configured.',
-      hosts: 0,
-      sessions: 0,
-      findings: 0,
-      updatedLabel: 'Just created',
-    };
+    try {
+      let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+      if (!csrfToken) {
+        const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+        if (!sessionResponse.ok) throw new Error('Could not validate the operator session.');
+        const session = await sessionResponse.json() as { csrf_token?: string };
+        csrfToken = session.csrf_token ?? null;
+      }
+      if (!csrfToken) throw new Error('The session CSRF token is unavailable.');
 
-    addWorkspace(created);
-    setWorkspace(slug);
-    setNewSlug('');
-    setNewCidr('');
-    setCreateOpen(false);
-    setStatusBanner(`Workspace ${slug} created and selected. It is saved in this browser; database persistence is not connected yet.`);
+      const response = await fetch('/api/workspaces', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        cache: 'no-store',
+        body: JSON.stringify({
+          slug,
+          cidr,
+          description: `Server-persisted workspace scope for ${slug}.`,
+        }),
+      });
+      const payload = await response.json() as {
+        id?: string;
+        slug?: string;
+        display_name?: string;
+        cidr?: string;
+        status?: WorkspaceRecord['status'];
+        description?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.id) {
+        throw new Error(payload.error ?? 'The workspace could not be created.');
+      }
+
+      const created: WorkspaceRecord = {
+        id: payload.id as `ws-${string}`,
+        slug: payload.slug ?? slug,
+        name: payload.display_name ?? payload.slug ?? slug,
+        cidr: payload.cidr ?? cidr,
+        status: payload.status ?? 'active',
+        description: payload.description ?? '',
+        hosts: 0,
+        sessions: 0,
+        findings: 0,
+        updatedLabel: 'Just created',
+      };
+
+      addWorkspace(created);
+      setWorkspace(created.id);
+      setNewSlug('');
+      setNewCidr('');
+      setCreateOpen(false);
+      setStatusBanner(`Workspace ${slug} created and selected. It is persisted by the Nexus backend.`);
+    } catch (error) {
+      setStatusBanner(error instanceof Error ? error.message : 'The workspace could not be created.');
+    }
   };
 
   return (
@@ -170,7 +210,7 @@ export function WorkspaceSelectorView() {
               Select Active Workspace
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Create a workspace for an assessment. Workspace records are currently stored in this browser.
+              Create a workspace for an assessment. Workspace records are persisted by the Nexus backend.
             </p>
           </div>
           <button
@@ -387,7 +427,7 @@ export function WorkspaceSelectorView() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleOpenWorkspace(ws.name)}
+                    onClick={() => handleOpenWorkspace(ws)}
                     className={`px-gutter-md py-1.5 rounded font-label text-label-sm cursor-pointer transition-colors ${
                       ws.isDefault
                         ? 'bg-dark-primary-container text-dark-on-primary-container font-medium hover:brightness-110'

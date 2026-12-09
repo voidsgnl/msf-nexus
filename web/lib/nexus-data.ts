@@ -1,7 +1,10 @@
+export type WorkspaceId = `ws-${string}`;
 export type WorkspaceName = string;
 export type WorkspaceStatus = 'active' | 'standby' | 'archived';
 
 export interface WorkspaceRecord {
+  id: WorkspaceId;
+  slug: string;
   name: WorkspaceName;
   cidr: string;
   status: WorkspaceStatus;

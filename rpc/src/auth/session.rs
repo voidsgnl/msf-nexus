@@ -82,6 +82,34 @@ impl<T: RpcTransport> FrameworkSession<T> {
 
         methods::core::version(&self.client, &token).await
     }
+
+    /// Retrieve the read-only Framework session inventory.
+    pub async fn sessions(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+
+        methods::inventory::sessions(&self.client, &token).await
+    }
+
+    /// Retrieve the read-only Framework job inventory.
+    pub async fn jobs(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+
+        methods::inventory::jobs(&self.client, &token).await
+    }
 }
 
 #[cfg(test)]

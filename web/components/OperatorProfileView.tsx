@@ -138,13 +138,13 @@ Browser-persisted workspace registry
 
           <div className="flex flex-col gap-gutter-xs">
             {workspaces.map((ws) => {
-              const active = workspace === ws.name;
+              const active = workspace === ws.id;
               return (
                 <button
                   key={ws.name}
                   type="button"
                   onClick={() => {
-                    setWorkspace(ws.name);
+                    setWorkspace(ws.id);
                     setSavedNotice(`Switched active workspace scope to ${ws.name}.`);
                     pushActivity({
                       tag: '[*]',

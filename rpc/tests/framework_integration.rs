@@ -46,6 +46,21 @@ async fn authenticates_reads_version_and_logs_out() {
         "Framework core.version must return an object"
     );
 
+    let sessions = session
+        .sessions()
+        .await
+        .expect("Framework session.list must succeed");
+    assert!(
+        sessions.is_object(),
+        "Framework session.list must return an object"
+    );
+
+    let jobs = session
+        .jobs()
+        .await
+        .expect("Framework job.list must succeed");
+    assert!(jobs.is_object(), "Framework job.list must return an object");
+
     session
         .logout()
         .await

@@ -4,8 +4,8 @@
 //! are random opaque values; only their SHA-256 digests are stored.
 
 use std::{
-    collections::HashMap,
     env,
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -15,6 +15,7 @@ use argon2::{
     password_hash::{PasswordHash, PasswordVerifier, SaltString},
 };
 use rand_core::OsRng;
+use rusqlite::{Connection, params};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -30,13 +31,13 @@ pub struct OperatorAuth {
     username: Arc<String>,
     password_hash: Arc<String>,
     cookie_secure: bool,
-    sessions: Arc<Mutex<HashMap<String, SessionRecord>>>,
+    sessions: Arc<Mutex<SessionStore>>,
     throttle: Arc<Mutex<LoginThrottle>>,
 }
 
-struct SessionRecord {
-    csrf_token: String,
-    expires_at: Instant,
+#[derive(Clone)]
+struct SessionStore {
+    connection: Arc<Mutex<Connection>>,
 }
 
 #[derive(Default)]
@@ -89,13 +90,18 @@ impl OperatorAuth {
             Err(_) => false,
         };
 
-        Self::with_password(username, password, cookie_secure).map(Some)
+        let database_path =
+            env::var("NEXUS_DATABASE_PATH").unwrap_or_else(|_| ".nexus/nexus.db".to_owned());
+        let sessions = SessionStore::open(Path::new(&database_path))
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        Self::with_password(username, password, cookie_secure, sessions).map(Some)
     }
 
     fn with_password(
         username: String,
         password: SecretString,
         cookie_secure: bool,
+        sessions: SessionStore,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         if username.trim().is_empty() {
             return Err("NEXUS_OPERATOR_USERNAME must not be empty".into());
@@ -113,7 +119,7 @@ impl OperatorAuth {
             username: Arc::new(username.trim().to_owned()),
             password_hash: Arc::new(password_hash),
             cookie_secure,
-            sessions: Arc::new(Mutex::new(HashMap::new())),
+            sessions: Arc::new(Mutex::new(sessions)),
             throttle: Arc::new(Mutex::new(LoginThrottle::default())),
         })
     }
@@ -162,15 +168,10 @@ impl OperatorAuth {
         let session_id = Uuid::new_v4().to_string() + &Uuid::new_v4().simple().to_string();
         let csrf_token = Uuid::new_v4().to_string() + &Uuid::new_v4().simple().to_string();
         let key = digest(&session_id);
-        let mut sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
-        prune_expired(&mut sessions);
-        sessions.insert(
-            key,
-            SessionRecord {
-                csrf_token: csrf_token.clone(),
-                expires_at: Instant::now() + SESSION_TTL,
-            },
-        );
+        let sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
+        sessions
+            .insert(&key, &csrf_token, SESSION_TTL)
+            .map_err(|_| AuthError::Internal)?;
 
         Ok((session_id, AuthenticatedSession { csrf_token }))
     }
@@ -178,12 +179,12 @@ impl OperatorAuth {
     pub fn validate(&self, session_id: Option<&str>) -> Result<AuthenticatedSession, AuthError> {
         let session_id = session_id.ok_or(AuthError::InvalidSession)?;
         let key = digest(session_id);
-        let mut sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
-        prune_expired(&mut sessions);
-        let session = sessions.get(&key).ok_or(AuthError::InvalidSession)?;
-        Ok(AuthenticatedSession {
-            csrf_token: session.csrf_token.clone(),
-        })
+        let sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
+        let csrf_token = sessions
+            .get(&key)
+            .map_err(|_| AuthError::Internal)?
+            .ok_or(AuthError::InvalidSession)?;
+        Ok(AuthenticatedSession { csrf_token })
     }
 
     pub fn validate_csrf(
@@ -204,8 +205,11 @@ impl OperatorAuth {
     pub fn logout(&self, session_id: Option<&str>) -> Result<(), AuthError> {
         let session_id = session_id.ok_or(AuthError::InvalidSession)?;
         let key = digest(session_id);
-        let mut sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
-        sessions.remove(&key).ok_or(AuthError::InvalidSession)?;
+        let sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
+        let removed = sessions.remove(&key).map_err(|_| AuthError::Internal)?;
+        if !removed {
+            return Err(AuthError::InvalidSession);
+        }
         Ok(())
     }
 
@@ -218,9 +222,105 @@ fn digest(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))
 }
 
-fn prune_expired(sessions: &mut HashMap<String, SessionRecord>) {
-    let now = Instant::now();
-    sessions.retain(|_, session| session.expires_at > now);
+impl SessionStore {
+    fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS operator_sessions (
+                session_digest TEXT PRIMARY KEY,
+                csrf_token TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            );",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    #[cfg(test)]
+    fn memory() -> rusqlite::Result<Self> {
+        let connection = Connection::open_in_memory()?;
+        connection.execute_batch(
+            "CREATE TABLE operator_sessions (
+                session_digest TEXT PRIMARY KEY,
+                csrf_token TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            );",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    fn insert(
+        &self,
+        session_digest: &str,
+        csrf_token: &str,
+        ttl: Duration,
+    ) -> rusqlite::Result<()> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let expires_at = now.saturating_add(ttl.as_secs());
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "session database lock poisoned",
+            )))
+        })?;
+        connection.execute(
+            "INSERT OR REPLACE INTO operator_sessions
+             (session_digest, csrf_token, expires_at)
+             VALUES (?1, ?2, ?3)",
+            params![session_digest, csrf_token, expires_at],
+        )?;
+        let _ = connection.execute(
+            "DELETE FROM operator_sessions WHERE expires_at <= ?1",
+            params![now],
+        );
+        Ok(())
+    }
+
+    fn get(&self, session_digest: &str) -> rusqlite::Result<Option<String>> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "session database lock poisoned",
+            )))
+        })?;
+        let result = connection.query_row(
+            "SELECT csrf_token FROM operator_sessions
+             WHERE session_digest = ?1 AND expires_at > ?2",
+            params![session_digest, now],
+            |row| row.get(0),
+        );
+        match result {
+            Ok(csrf) => Ok(Some(csrf)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn remove(&self, session_digest: &str) -> rusqlite::Result<bool> {
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "session database lock poisoned",
+            )))
+        })?;
+        Ok(connection.execute(
+            "DELETE FROM operator_sessions WHERE session_digest = ?1",
+            params![session_digest],
+        )? > 0)
+    }
 }
 
 /// Extract the opaque session cookie without logging or exposing its value.
@@ -261,7 +361,9 @@ mod tests {
             username: Arc::new("operator".to_owned()),
             password_hash: Arc::new(hash),
             cookie_secure: false,
-            sessions: Arc::new(Mutex::new(HashMap::new())),
+            sessions: Arc::new(Mutex::new(
+                SessionStore::memory().expect("memory session store"),
+            )),
             throttle: Arc::new(Mutex::new(LoginThrottle::default())),
         }
     }
@@ -303,6 +405,7 @@ mod tests {
             "operator".to_owned(),
             SecretString::new("correct-test-password".to_owned().into()),
             false,
+            SessionStore::memory().expect("memory session store"),
         )
         .expect("valid operator password should configure authentication");
 
@@ -316,6 +419,7 @@ mod tests {
             "operator".to_owned(),
             SecretString::new("short".to_owned().into()),
             false,
+            SessionStore::memory().expect("memory session store"),
         );
 
         assert!(result.is_err());
@@ -344,5 +448,24 @@ mod tests {
         let cookie = clear_session_cookie(false);
         assert!(cookie.contains("Max-Age=0"));
         assert!(cookie.contains("HttpOnly"));
+    }
+
+    #[test]
+    fn persisted_session_survives_store_reopen() {
+        let path = std::env::temp_dir().join(format!("msf-nexus-session-{}.db", Uuid::new_v4()));
+        let first = SessionStore::open(&path).expect("session store should open");
+        first
+            .insert("digest-one", "csrf-one", SESSION_TTL)
+            .expect("session should persist");
+
+        let reopened = SessionStore::open(&path).expect("session store should reopen");
+        assert_eq!(
+            reopened.get("digest-one").expect("session lookup"),
+            Some("csrf-one".to_owned())
+        );
+
+        assert!(reopened.remove("digest-one").expect("session logout"));
+        assert_eq!(reopened.get("digest-one").expect("session lookup"), None);
+        let _ = std::fs::remove_file(path);
     }
 }

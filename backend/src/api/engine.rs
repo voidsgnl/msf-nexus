@@ -20,6 +20,12 @@ pub struct EngineStatusResponse {
     version: Option<Value>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct EngineInventoryResponse {
+    inventory: &'static str,
+    items: Value,
+}
+
 fn status_response(status: &'static str, version: Option<Value>) -> EngineStatusResponse {
     EngineStatusResponse {
         service: "metasploit-framework",
@@ -119,6 +125,56 @@ pub async fn reconnect(
         Err(_) => {
             tracing::warn!("Framework RPC verification after recovery failed");
             Ok(Json(status_response("unavailable", None)))
+        }
+    }
+}
+
+pub async fn sessions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+
+    let Some(session) = state.engine.session.as_ref() else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+    if !session.is_authenticated().await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    match session.sessions().await {
+        Ok(items) => Ok(Json(EngineInventoryResponse {
+            inventory: "sessions",
+            items,
+        })),
+        Err(_) => {
+            tracing::warn!("Framework session inventory request failed");
+            Err(StatusCode::BAD_GATEWAY)
+        }
+    }
+}
+
+pub async fn jobs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+
+    let Some(session) = state.engine.session.as_ref() else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+    if !session.is_authenticated().await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    match session.jobs().await {
+        Ok(items) => Ok(Json(EngineInventoryResponse {
+            inventory: "jobs",
+            items,
+        })),
+        Err(_) => {
+            tracing::warn!("Framework job inventory request failed");
+            Err(StatusCode::BAD_GATEWAY)
         }
     }
 }
