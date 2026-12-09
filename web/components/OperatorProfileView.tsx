@@ -50,7 +50,7 @@ export function OperatorProfileView() {
             Operator &amp; Workspace Preferences
           </h1>
           <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Manage active engagement workspaces, operator console defaults, and guardrail posture.
+            Manage browser-persisted workspace scopes, operator console defaults, and guardrail posture.
           </p>
         </div>
         <div className="flex items-center gap-gutter-xs">
@@ -132,7 +132,7 @@ export function OperatorProfileView() {
               </h2>
             </div>
             <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-              Browser-persisted preferences
+Browser-persisted workspace registry
             </span>
           </header>
 
@@ -334,11 +334,11 @@ export function OperatorProfileView() {
             <button
               type="button"
               onClick={() => {
-                setSavedNotice(`Saved browser-persisted operator preferences for ${operatorAlias}.`);
+                setSavedNotice(`Operator preferences are saved automatically in this browser for ${operatorAlias}.`);
                 pushActivity({
                   tag: '[+]',
                   tone: 'success',
-                  text: `Saved local operator console preferences (${consoleDensity} density)`,
+                  text: `Updated browser-persisted operator console preferences (${consoleDensity} density)`,
                 });
               }}
               className="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap"
