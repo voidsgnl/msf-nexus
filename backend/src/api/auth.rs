@@ -27,7 +27,7 @@ struct LoginResponse {
 }
 
 pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>) -> Response {
-    if body.username.trim().is_empty() || body.password.is_empty() || body.password.len() > 1024 {
+    if body.username.trim().is_empty() || body.password.is_empty() || body.username.len() > 128 || body.password.len() > 1024 {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({"error": "Invalid credentials."})),
@@ -127,10 +127,6 @@ fn csrf_value(headers: &HeaderMap) -> Option<&str> {
 
 fn auth_error_response(error: AuthError) -> Response {
     let (status, message) = match error {
-        AuthError::Unavailable => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Authentication unavailable.",
-        ),
         AuthError::InvalidCredentials => {
             (StatusCode::UNAUTHORIZED, "Invalid username or password.")
         }
