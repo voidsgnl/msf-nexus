@@ -21,7 +21,7 @@ pub async fn health() -> (StatusCode, Json<HealthResponse>) {
 
 #[cfg(test)]
 mod tests {
-    use axum::{body::Body, http::Request};
+    use axum::{body::Body, http::{Request, StatusCode}};
     use tower::ServiceExt;
 
     use crate::router;
