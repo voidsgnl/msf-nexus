@@ -5,22 +5,11 @@ import {
   AlertItem,
   DEFAULT_NOTIFICATION_PREFERENCES,
   DEFAULT_OPERATOR_PREFERENCES,
-  INITIAL_WORKSPACES,
   NotificationPreferences,
   OperatorPreferences,
   WorkspaceRecord,
   CredentialRecord,
   DEFAULT_TASK_SETTINGS,
-  INITIAL_ACTIVITY_LOG,
-  INITIAL_ALERTS,
-  INITIAL_CREDENTIALS,
-  INITIAL_HOSTS,
-  INITIAL_LISTENERS,
-  INITIAL_LOOT_FILES,
-  INITIAL_MODULES,
-  INITIAL_SESSIONS,
-  INITIAL_TASKS,
-  INITIAL_VULNERABILITIES,
   ListenerHandler,
   LootArtifact,
   NexusModule,
@@ -131,57 +120,33 @@ interface NexusContextValue {
 
 const NexusContext = createContext<NexusContextValue | null>(null);
 
-const STORAGE_KEY = 'metasploit_nexus_state_v2';
-const LEGACY_STORAGE_KEY = 'metasploit_nexus_state_v1';
+const STORAGE_KEY = 'metasploit_nexus_state_v3';
 
 export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
-  const [workspace, setWorkspace] = useState<WorkspaceName>('internal_pentest_scope');
-  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(INITIAL_WORKSPACES);
-  const [workspaceData, setWorkspaceData] = useState<Record<string, WorkspaceData>>({
-    internal_pentest_scope: {
-      hosts: INITIAL_HOSTS,
-      selectedHostIp: '10.0.4.112',
-      sessions: INITIAL_SESSIONS,
-      selectedSessionId: '1',
-      credentials: INITIAL_CREDENTIALS,
-      lootFiles: INITIAL_LOOT_FILES,
-      tasks: INITIAL_TASKS,
-      alerts: INITIAL_ALERTS,
-      activityLog: INITIAL_ACTIVITY_LOG,
-      vulnerabilities: INITIAL_VULNERABILITIES,
-      listeners: INITIAL_LISTENERS,
-      threatTags: {
-        'CVE-2024-3400': ['patch-now', 'perimeter'],
-        'CVE-2024-21413': ['investigate'],
-        'ioc-1': ['block-egress'],
-      },
-    },
-  });
+  const [workspace, setWorkspace] = useState<WorkspaceName>('');
+  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>([]);
+  const [workspaceData, setWorkspaceData] = useState<Record<string, WorkspaceData>>({});
   const [operatorPreferences, setOperatorPreferences] = useState<OperatorPreferences>(DEFAULT_OPERATOR_PREFERENCES);
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [isHydrated, setIsHydrated] = useState(false);
   const [safeMode, setSafeMode] = useState<boolean>(true);
-  const [hosts, setHosts] = useState<TargetHost[]>(INITIAL_HOSTS);
-  const [selectedHostIp, setSelectedHostIp] = useState<string>('10.0.4.112');
-  const [modules] = useState<NexusModule[]>(INITIAL_MODULES);
+  const [hosts, setHosts] = useState<TargetHost[]>([]);
+  const [selectedHostIp, setSelectedHostIp] = useState<string>('');
+  const [modules] = useState<NexusModule[]>([]);
   const [selectedModuleId, setSelectedModuleId] = useState<string>('smb_ms17_010');
-  const [sessions, setSessions] = useState<NexusSession[]>(INITIAL_SESSIONS);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('1');
-  const [credentials, setCredentials] = useState<CredentialRecord[]>(INITIAL_CREDENTIALS);
-  const [lootFiles, setLootFiles] = useState<LootArtifact[]>(INITIAL_LOOT_FILES);
-  const [tasks, setTasks] = useState<TaskJob[]>(INITIAL_TASKS);
-  const [alerts, setAlerts] = useState<AlertItem[]>(INITIAL_ALERTS);
-  const [activityLog, setActivityLog] = useState<ActivityEntry[]>(INITIAL_ACTIVITY_LOG);
+  const [sessions, setSessions] = useState<NexusSession[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
+  const [credentials, setCredentials] = useState<CredentialRecord[]>([]);
+  const [lootFiles, setLootFiles] = useState<LootArtifact[]>([]);
+  const [tasks, setTasks] = useState<TaskJob[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
   const [taskSettings, setTaskSettings] = useState<TaskEngineSettings>(DEFAULT_TASK_SETTINGS);
-  const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityFinding[]>(INITIAL_VULNERABILITIES);
-  const [listeners, setListeners] = useState<ListenerHandler[]>(INITIAL_LISTENERS);
-  const [threatTags, setThreatTags] = useState<Record<string, string[]>>({
-    'CVE-2024-3400': ['patch-now', 'perimeter'],
-    'CVE-2024-21413': ['investigate'],
-    'ioc-1': ['block-egress'],
-  });
-  const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('Local sample data');
+  const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityFinding[]>([]);
+  const [listeners, setListeners] = useState<ListenerHandler[]>([]);
+  const [threatTags, setThreatTags] = useState<Record<string, string[]>>({});
+  const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('Not connected');
 
   const currentWorkspaceData = (): WorkspaceData => ({
     hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks,
@@ -217,7 +182,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   // Load browser-persisted UI preferences and workspace registry before writing state.
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         // Browser storage is restored after hydration to avoid server/client theme mismatches.
@@ -225,7 +190,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         if (parsed?.themeMode === 'light' || parsed?.themeMode === 'dark') setThemeMode(parsed.themeMode);
         const selectedWorkspace = typeof parsed?.workspace === 'string'
           ? parsed.workspace
-          : 'internal_pentest_scope';
+          : '';
         const restoredWorkspaces: WorkspaceRecord[] = Array.isArray(parsed?.workspaces)
           ? parsed.workspaces.filter((item: unknown): item is WorkspaceRecord =>
               typeof item === 'object' &&
@@ -233,8 +198,8 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
               typeof (item as WorkspaceRecord).name === 'string' &&
               typeof (item as WorkspaceRecord).cidr === 'string'
             )
-          : INITIAL_WORKSPACES;
-        if (!restoredWorkspaces.some((item) => item.name === selectedWorkspace)) {
+          : [];
+        if (selectedWorkspace && !restoredWorkspaces.some((item) => item.name === selectedWorkspace)) {
           restoredWorkspaces.push({
             name: selectedWorkspace,
             cidr: 'Scope not configured',
@@ -264,7 +229,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           setVulnerabilities(Array.isArray(selectedData.vulnerabilities) ? selectedData.vulnerabilities : []);
           setListeners(Array.isArray(selectedData.listeners) ? selectedData.listeners : []);
           setThreatTags(selectedData.threatTags && typeof selectedData.threatTags === 'object' ? selectedData.threatTags : {});
-        } else if (selectedWorkspace !== 'internal_pentest_scope') {
+        } else if (selectedWorkspace) {
           setHosts([]);
           setSelectedHostIp('');
           setSessions([]);
@@ -358,7 +323,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[!]',
       tone: 'warning',
-      text: `Marked sample session #${id} closed locally; no remote session was contacted.`,
+      text: `Session #${id} closed locally; no remote session was contacted.`,
     });
   };
 
@@ -367,16 +332,16 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[!]',
       tone: 'warning',
-      text: 'Marked all sample session records closed locally; no remote sessions were contacted.',
+      text: 'Marked all session records closed locally; no remote sessions were contacted.',
     });
   };
 
   const restoreSessions = () => {
-    setSessions(INITIAL_SESSIONS);
+    setSessions([]);
     pushActivity({
       tag: '[+]',
       tone: 'success',
-      text: 'Restored the sample session records for this demo workspace; no live sessions were created.',
+      text: 'No stored session records are available to restore.',
     });
   };
 
@@ -463,8 +428,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   };
 
   const syncNow = () => {
-    setLastSyncedLabel('Demo view refreshed');
-    window.setTimeout(() => setLastSyncedLabel('Local sample data'), 3000);
+    setLastSyncedLabel('Refresh requested');
   };
 
   const updateVulnerabilityStatus = (id: string, status: VulnerabilityFinding['status']) => {
@@ -485,7 +449,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     pushActivity({
       tag: '[+]',
       tone: 'success',
-      text: `Added a sample ${listener.protocol} listener record for ${listener.lhost}:${listener.lport}; no socket was opened.`,
+      text: `Added ${listener.protocol} listener configuration for ${listener.lhost}:${listener.lport}; no socket was opened.`,
     });
   };
 
