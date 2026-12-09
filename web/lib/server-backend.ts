@@ -1,5 +1,3 @@
-import 'server-only';
-
 const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8081';
 
 export function backendEndpoint(path: string): URL {
@@ -25,6 +23,6 @@ export function backendEndpoint(path: string): URL {
   return base;
 }
 
-export function noStoreHeaders(): HeadersInit {
+export function noStoreHeaders() {
   return { 'Cache-Control': 'no-store' };
 }
