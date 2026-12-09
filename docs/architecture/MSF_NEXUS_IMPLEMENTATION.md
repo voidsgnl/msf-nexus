@@ -1,0 +1,278 @@
+# MSF Nexus — Backend Architecture and Implementation Plan
+
+**Status:** Architecture baseline — no live engine implementation is implied by this document.  
+**Current application:** Next.js 15 / React 19 / TypeScript  
+**Target integration:** Metasploit Framework through its supported RPC interface  
+**Working branch:** `main`
+
+## 1. Architectural decisions
+
+### 1.1 Keep the existing web application
+
+The current Next.js application remains the operator interface and the server-side API boundary. Do not replace the Stitch-derived UI or move the product into a different frontend framework.
+
+The browser must never connect directly to Metasploit RPC. All RPC calls, credentials, tokens, authorization checks, validation, audit recording and response normalization belong on the server.
+
+### 1.2 Treat Metasploit as an external engine
+
+Nexus is an orchestration and operator interface around Metasploit Framework; it is not a fork of the Framework and must not modify its source tree.
+
+Nexus connects to an already-running Framework RPC service (for example, `msgrpc` or `msfrpcd`). It must not silently start arbitrary local processes or assume that the Framework is installed on the same host.
+
+### 1.3 Make the RPC protocol explicit
+
+Metasploit documents both HTTP/MessagePack and HTTP/JSON RPC variants. The current `web/app/api/auth/login/route.ts` sends a JSON object with `method` and `params`; that request must not be treated as universally compatible with every Framework RPC endpoint.
+
+Create a protocol adapter with an explicit configuration value:
+- `MSF_RPC_PROTOCOL=msgpack` for the MessagePack RPC interface.
+- `MSF_RPC_PROTOCOL=json` only when the configured endpoint is confirmed to expose the JSON-RPC interface.
+
+The adapter owns encoding, decoding, endpoint paths, authentication and error normalization. Do not scatter protocol details through route handlers.
+
+### 1.4 Nexus workspaces are application-level scopes
+
+A Nexus workspace owns its scope definition and the Nexus records associated with that assessment: targets, findings, task records, loot metadata, notes, and audit history.
+
+A Metasploit database workspace may be linked to a Nexus workspace, but the two are not interchangeable. Store the optional Framework workspace identifier separately. Every Nexus query and mutation involving assessment data must be scoped by the Nexus workspace ID.
+
+### 1.5 Separate requested work from engine execution
+
+A UI action creates a validated operation request. A server-side service checks authorization, scope and safety policy before calling the RPC adapter. Long-running operations become tracked jobs and are reconciled against Framework job/session state.
+
+Never mark a task as running or completed merely because the browser submitted a request. A successful RPC response, subsequent state observation, and persisted result are separate events.
+
+## 2. Proposed repository structure
+
+The existing `web/` directory remains the Next.js application. Add the following structure incrementally; do not create empty modules that are not yet used.
+
+```text
+msf-nexus/
+├── docs/
+│   └── architecture/
+│       └── MSF_NEXUS_IMPLEMENTATION.md
+├── database/
+│   ├── migrations/
+│   └── seeds/
+├── web/
+│   ├── app/
+│   │   └── api/
+│   │       ├── auth/
+│   │       │   ├── login/route.ts
+│   │       │   └── logout/route.ts
+│   │       ├── engine/
+│   │       │   ├── status/route.ts
+│   │       │   └── version/route.ts
+│   │       ├── workspaces/
+│   │       │   ├── route.ts
+│   │       │   └── [workspaceId]/route.ts
+│   │       ├── targets/
+│   │       │   └── route.ts
+│   │       ├── modules/
+│   │       │   ├── route.ts
+│   │       │   └── [moduleType]/[...modulePath]/route.ts
+│   │       ├── operations/
+│   │       │   ├── route.ts
+│   │       │   └── [operationId]/route.ts
+│   │       ├── jobs/
+│   │       │   ├── route.ts
+│   │       │   └── [jobId]/route.ts
+│   │       ├── sessions/
+│   │       │   ├── route.ts
+│   │       │   └── [sessionId]/route.ts
+│   │       ├── listeners/
+│   │       │   └── route.ts
+│   │       ├── loot/
+│   │       │   └── route.ts
+│   │       ├── findings/
+│   │       │   └── route.ts
+│   │       ├── notifications/
+│   │       │   └── preferences/route.ts
+│   │       └── operator/
+│   │           └── preferences/route.ts
+│   ├── lib/
+│   │   ├── client/                 # Browser-safe API client and UI types
+│   │   ├── server/
+│   │   │   ├── auth/               # Session validation and authorization
+│   │   │   ├── config/             # Validated server-only configuration
+│   │   │   ├── msf/
+│   │   │   │   ├── rpc-client.ts   # Protocol-neutral RPC interface
+│   │   │   │   ├── msgpack.ts      # MessagePack transport adapter
+│   │   │   │   ├── json-rpc.ts     # JSON-RPC adapter, if configured
+│   │   │   │   ├── methods/        # Typed Framework method wrappers
+│   │   │   │   └── errors.ts       # Normalized RPC errors
+│   │   │   ├── services/
+│   │   │   │   ├── engine.service.ts
+│   │   │   │   ├── workspace.service.ts
+│   │   │   │   ├── target.service.ts
+│   │   │   │   ├── module.service.ts
+│   │   │   │   ├── operation.service.ts
+│   │   │   │   ├── job.service.ts
+│   │   │   │   ├── session.service.ts
+│   │   │   │   ├── listener.service.ts
+│   │   │   │   └── loot.service.ts
+│   │   │   ├── policies/           # Scope, safe-mode and approval rules
+│   │   │   ├── repositories/       # Database access; no UI components
+│   │   │   ├── schemas/            # Request/response validation
+│   │   │   └── audit/              # Append-only operation and auth events
+│   │   └── shared/                 # Types safe to share between server/client
+│   └── components/                 # Existing UI retained
+├── worker/                         # Later: durable job polling/reconciliation
+│   ├── src/
+│   │   ├── consumers/
+│   │   ├── msf/
+│   │   └── index.ts
+│   └── package.json
+├── .env.example
+└── README.md
+```
+
+The worker is a later deployment component, not a prerequisite for the first read-only integration. Initially, the application can expose status and read operations through server routes. Introduce the worker when durable, long-running job execution and reconciliation are implemented.
+
+## 3. Core domain model
+
+Use stable IDs and explicit foreign keys. The first persistent schema should cover:
+
+| Entity | Purpose | Important relationships |
+|---|---|---|
+| `operators` | Nexus operator identity | owns preferences and audit events |
+| `operator_sessions` | Nexus login/session lifecycle | belongs to operator |
+| `workspaces` | Assessment scope and metadata | owns targets, tasks, findings, loot metadata |
+| `workspace_scopes` | Allowed CIDRs, hosts and exclusions | belongs to workspace |
+| `engine_connections` | RPC endpoint metadata and protocol | credentials remain in server secret storage |
+| `targets` | Discovered/registered hosts and services | belongs to workspace |
+| `modules_cache` | Cached Framework module metadata | keyed by engine and module path |
+| `operations` | Requested action and approval state | belongs to workspace and operator |
+| `jobs` | Framework job mapping and observed state | linked to operation and workspace |
+| `sessions` | Framework session metadata | linked to workspace and engine session ID |
+| `listeners` | Listener configuration and observed state | linked to workspace and Framework job |
+| `findings` | Vulnerability/posture findings | belongs to workspace and optional target |
+| `loot_items` | Loot metadata and protected storage reference | belongs to workspace and source session/operation |
+| `notifications` | Persisted event records | belongs to workspace and/or operator |
+| `operator_preferences` | Theme, console and profile preferences | belongs to operator |
+| `notification_preferences` | Notification rule configuration | belongs to operator |
+| `audit_events` | Append-only record of sensitive actions | records operator, workspace, operation and outcome |
+
+Do not store raw passwords, RPC credentials, or reusable tokens in ordinary workspace tables. Keep secrets in server-side environment/configuration or a dedicated secret store. Loot contents require separate access controls and protected storage; the database should store metadata and a storage reference, not casually expose file contents to the browser.
+
+## 4. UI-to-service mapping
+
+| Existing UI | Backend responsibility |
+|---|---|
+| Dashboard | aggregate workspace-scoped targets, findings, sessions, jobs and engine health |
+| Target Map | targets, services, scope checks, discovery operation requests |
+| Module Browser | module search/info/options; validated execution requests |
+| Recon | discovery job creation, status, results and evidence |
+| Task Manager | durable operation/job queue, status, cancellation and output |
+| Task Settings | persisted policy/configuration; apply only settings supported by the worker |
+| Session Manager | list, inspect, interact and close authorized Framework sessions |
+| Listeners | create/configure/observe/stop Framework handlers and their jobs |
+| Loot Vault | metadata, protected artifact retrieval and audit trail |
+| Vulnerabilities | findings, evidence, remediation state and source references |
+| Notifications | persisted event feed and operator notification preferences |
+| Operator Profile | persisted operator preferences and identity settings |
+| Workspace Selector | create, list, archive and switch Nexus workspaces |
+
+A UI label such as “Active”, “Verified”, “Listening”, or “Completed” must be driven by observed server/Framework state, not by a local button click.
+
+## 5. Security and operational rules
+
+1. Bind the RPC service to a trusted interface and protect it with TLS where traffic crosses a host boundary. Do not expose the Framework RPC port publicly.
+2. Treat Framework RPC credentials and tokens as highly privileged secrets. Never return them to the browser or write them to logs.
+3. Use an HTTP-only, Secure-in-production, SameSite cookie for the Nexus session. Add CSRF protection to state-changing routes and rate-limit authentication.
+4. Validate every request on the server. Client-side validation is for usability, not authorization.
+5. Enforce workspace scope on every target operation. Reject targets outside the workspace allowlist and apply exclusions before dispatch.
+6. Keep safe mode enabled by default. Start with read-only engine capabilities. Require explicit authorization and confirmation for state-changing or intrusive operations.
+7. Use an allowlist of supported Framework RPC methods. Do not expose a generic arbitrary RPC method proxy to the browser.
+8. Record who requested an operation, its workspace, validated scope, policy decision, RPC method, timestamps, result and failure. Never log secrets or sensitive loot contents.
+9. Normalize and sanitize command output before rendering it. Treat output from a remote target as untrusted text.
+10. Make cancellation and timeout behavior explicit. A browser disconnect must not be mistaken for a cancelled Framework job.
+
+## 6. Implementation sequence
+
+### Phase 0 — UI and domain contract
+- Preserve all current UI screens and intended controls.
+- Define canonical workspace IDs, workspace registry and scope model.
+- Replace the current three-value workspace type/casts with a stable workspace ID type.
+- Persist workspace records, operator preferences and notification preferences in shared state as a temporary local persistence layer; label it accurately until a database is connected.
+- Define shared domain types and API response envelopes.
+- Remove remaining UI-only actions that imply remote state changes.
+
+**Exit condition:** workspace switching is consistent across screens; preferences survive reload; no UI component invents Framework state.
+
+### Phase 1 — RPC connectivity (read-only)
+- Confirm the exact Framework version and RPC implementation used in the deployment.
+- Implement the selected MessagePack or JSON-RPC transport adapter and protocol-specific tests.
+- Add authenticated server-side RPC client with timeout, retry policy and token lifecycle handling.
+- Implement engine health and version endpoints using supported read methods.
+- Replace the login route with protocol-correct authentication and safe logout.
+- Display connection state from a real health check.
+
+**Exit condition:** an operator can authenticate, read engine version/status, and disconnect without exposing the RPC token to the browser.
+
+### Phase 2 — Workspace and discovery data
+- Add database migrations and repository layer.
+- Persist Nexus workspaces, CIDR allowlists, exclusions, targets, services and findings.
+- Implement workspace-scoped list/read APIs.
+- Add module catalogue search and module metadata retrieval.
+- Map Framework database workspace identifiers only when the Framework database integration is enabled.
+
+**Exit condition:** switching workspaces returns isolated, persisted records; read-only data matches the connected engine/database.
+
+### Phase 3 — Controlled operation lifecycle
+- Define operation request, approval, dispatch, job reconciliation and result models.
+- Implement safe-mode and scope-policy enforcement on the server.
+- Start with low-risk, explicitly authorized discovery/check operations.
+- Persist every request before dispatch and every state transition after dispatch.
+- Add worker-based polling/reconciliation for long-running jobs.
+
+**Exit condition:** tasks show truthful queued/running/completed/failed states based on observed engine state and persisted results.
+
+### Phase 4 — Sessions, listeners and loot
+- Implement session inventory and inspection.
+- Add session interaction and termination behind explicit policy checks.
+- Implement listener lifecycle using supported Framework handler/job methods.
+- Store loot metadata and artifacts in protected storage with per-workspace access checks.
+- Audit every access and state-changing action.
+
+**Exit condition:** the session, listener and loot screens reflect real Framework state and cannot cross workspace authorization boundaries.
+
+### Phase 5 — Findings, notifications and operator controls
+- Persist findings and their evidence/source provenance.
+- Reconcile notifications from actual engine/job/session events.
+- Persist notification and operator preferences.
+- Implement webhook integrations only after secret management, destination validation and delivery auditing exist.
+
+**Exit condition:** alert feeds and preferences survive reload and are driven by persisted events/configuration.
+
+### Phase 6 — Hardening and release
+- Add unit, integration and end-to-end tests.
+- Test RPC loss, token expiry, malformed responses, duplicate requests, worker restarts and partial failures.
+- Add structured logs, metrics, health checks and backup/restore procedures.
+- Document installation, Framework RPC setup, TLS, environment variables and recovery.
+
+**Exit condition:** reproducible deployment with documented operational and security controls.
+
+## 7. Current repository gaps to address first
+
+- The repository currently contains the Next.js application under `web/`; there is no dedicated backend service, database migration system, repository layer or worker yet.
+- `web/lib/nexus-store.tsx` persists only theme, selected workspace, safe mode, task settings and threat tags. The main operational records are still initialized from local sample data.
+- `WorkspaceSelectorView.tsx` keeps its workspace list in component state, so newly created entries do not survive navigation/reload.
+- `WorkspaceName` is a fixed three-value union while the workspace selector contains additional names; the current cast hides that mismatch.
+- Operator profile and notification rule controls are component-local and do not yet have durable persistence.
+- The current login route assumes a JSON request/response shape. The actual Framework RPC protocol must be confirmed and the correct adapter implemented before claiming successful Framework authentication.
+- No build, lint, typecheck or browser integration test is claimed by this architecture document.
+
+## 8. Immediate next implementation tasks
+
+1. Introduce a canonical `WorkspaceRecord` and stable `WorkspaceId` shared type.
+2. Move workspace registry and creation into `NexusProvider`; persist it locally until database persistence is added.
+3. Add operator and notification preference models to the shared store and persist them.
+4. Add API contract types and server-only configuration validation.
+5. Implement and test one RPC protocol adapter, selected only after confirming the target Framework RPC service configuration.
+6. Add read-only engine status/version routes before implementing module execution.
+
+## References
+
+- Rapid7, [Metasploit RPC API](https://docs.rapid7.com/metasploit/rpc-api/)
+- Rapid7, [Standard API Methods Reference](https://docs.rapid7.com/metasploit/standard-api-methods-reference/)
+- Rapid7, [How to use Metasploit MessagePack RPC](https://docs.metasploit.com/docs/using-metasploit/advanced/RPC/how-to-use-metasploit-messagepack-rpc.html)
