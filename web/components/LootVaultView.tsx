@@ -45,6 +45,27 @@ export function LootVaultView() {
   const selectedCred =
     credentials.find((c) => c.id === selectedCredId) || credentials[0];
 
+
+  if (!selectedCred && lootFiles.length === 0) {
+    return (
+      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
+        <div>
+          <h1 className="font-headline text-headline-lg text-dark-on-surface">Loot &amp; Credentials</h1>
+          <p className="font-body text-body-sm text-dark-on-surface-variant">
+            Collected artifacts and credentials reported by the connected Framework.
+          </p>
+        </div>
+        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <Lock className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
+          <h2 className="font-headline text-title-md text-dark-on-surface">No loot or credentials</h2>
+          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
+            No artifacts or credential records have been retrieved for this workspace.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   const handleExportCsv = () => {
     const header = 'Source Host,Account,Realm,Type,Value,Status\n';
     const rows = credentials
