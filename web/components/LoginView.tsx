@@ -117,8 +117,7 @@ export function LoginView() {
               Operator Sign In
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Authenticate to access the diagnostic workbench, active sessions, and workspace
-              telemetry.
+              Authenticate with the configured Metasploit RPC service to access the workbench and its available workspace data.
             </p>
           </div>
 
@@ -208,7 +207,7 @@ export function LoginView() {
       {/* Minimal Footer */}
       <footer className="w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-dark-on-surface-variant">
         <span>Authorized security assessment workbench · Audit logging enabled</span>
-        <span>PostgreSQL 16 · Node msfrpcd-01</span>
+        <span>Metasploit RPC · HTTPS endpoint configured server-side</span>
       </footer>
     </div>
   );
