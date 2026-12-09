@@ -13,7 +13,6 @@ export function LoginView() {
   const [operatorId, setOperatorId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [keepSession, setKeepSession] = useState(true);
   const [feedback, setFeedback] = useState<{ message: string; tone: 'error' | 'success' } | null>(
     null
   );
@@ -23,7 +22,7 @@ export function LoginView() {
     e.preventDefault();
     if (!operatorId.trim() || !password) {
       setFeedback({
-        message: 'Enter your Metasploit RPC username and password.',
+        message: 'Enter your Nexus operator username and password.',
         tone: 'error',
       });
       return;
@@ -35,9 +34,9 @@ export function LoginView() {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: operatorId.trim(), password, keepSession }),
+        body: JSON.stringify({ username: operatorId.trim(), password }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json()) as { error?: string; csrf_token?: string; authenticated?: boolean };
       if (!response.ok) {
         setFeedback({
           message: result.error ?? 'Metasploit RPC authentication failed.',
@@ -45,6 +44,11 @@ export function LoginView() {
         });
         return;
       }
+      if (!result.authenticated || !result.csrf_token) {
+        setFeedback({ message: 'The authentication service returned an invalid session response.', tone: 'error' });
+        return;
+      }
+      sessionStorage.setItem('nexus_csrf_token', result.csrf_token);
       setFeedback({ message: 'Authenticated. Loading available workspaces...', tone: 'success' });
       router.push('/workspaces');
     } catch {
@@ -117,7 +121,7 @@ export function LoginView() {
               Operator Sign In
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Authenticate with the configured Metasploit RPC service to access the workbench and its available workspace data.
+              Sign in with the Nexus operator account configured by the application administrator.
             </p>
           </div>
 
@@ -137,7 +141,7 @@ export function LoginView() {
           <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-sm" noValidate>
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-md text-dark-on-surface">
-                Operator ID or Email
+                Operator ID
               </span>
               <input
                 type="text"
@@ -147,7 +151,7 @@ export function LoginView() {
                   setOperatorId(e.target.value);
                   if (feedback) setFeedback(null);
                 }}
-                placeholder="Metasploit RPC username"
+                placeholder="Nexus operator username"
                 className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-2 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
               />
             </label>
@@ -163,7 +167,7 @@ export function LoginView() {
                     setPassword(e.target.value);
                     if (feedback) setFeedback(null);
                   }}
-                  placeholder="Enter Metasploit RPC password"
+                  placeholder="Enter Nexus operator password"
                   className="w-full rounded bg-dark-surface-container border border-dark-outline-variant pl-gutter-sm pr-10 py-2 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
                 />
                 <button
@@ -182,15 +186,7 @@ export function LoginView() {
             </label>
 
             <div className="flex items-center justify-between gap-gutter-sm pt-1">
-              <label className="flex items-center gap-2 font-body text-body-sm text-dark-on-surface cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={keepSession}
-                  onChange={(e) => setKeepSession(e.target.checked)}
-                  className="h-4 w-4 rounded bg-dark-surface-container border-dark-outline-variant accent-dark-primary-container focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
-                />
-                <span>Keep RPC session active (8h)</span>
-              </label>
+              <span className="font-body text-body-sm text-dark-on-surface-variant">Session duration: 8 hours</span>
             </div>
 
             <button
