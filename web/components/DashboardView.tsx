@@ -150,7 +150,6 @@ export function DashboardView() {
     credentials.length === 0 &&
     listeners.length === 0 &&
     vulnerabilities.length === 0 &&
-    activityLog.length === 0
   ) {
     return (
       <main className="flex-1 p-gutter-lg flex flex-col gap-gutter-md bg-dark-background min-w-0">
