@@ -30,10 +30,9 @@ read_config_value() {
   fi
 
   value="${value%$'\r'}"
-  value="${value#\"}"
-  value="${value%\"}"
-  value="${value#\'}"
-  value="${value%\'}"
+  if [[ "$value" == \"*\" || "$value" == \'*\' ]]; then
+    value="${value:1:${#value}-2}"
+  fi
   printf '%s' "$value"
 }
 
@@ -45,10 +44,10 @@ cleanup() {
   echo "[Nexus] Shutting down services..."
 
   if [[ -n "$WEB_PID" ]] && kill -0 "$WEB_PID" 2>/dev/null; then
-    kill -TERM "$WEB_PID" 2>/dev/null || true
+    kill -TERM -- "-$WEB_PID" 2>/dev/null || kill -TERM "$WEB_PID" 2>/dev/null || true
   fi
   if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
-    kill -TERM "$BACKEND_PID" 2>/dev/null || true
+    kill -TERM -- "-$BACKEND_PID" 2>/dev/null || kill -TERM "$BACKEND_PID" 2>/dev/null || true
   fi
 
   [[ -z "$WEB_PID" ]] || wait "$WEB_PID" 2>/dev/null || true
@@ -71,6 +70,7 @@ fi
 command -v cargo >/dev/null 2>&1 || { echo "[Nexus] Rust/Cargo is required." >&2; exit 1; }
 command -v bun >/dev/null 2>&1 || { echo "[Nexus] Bun is required for the web application." >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo "[Nexus] curl is required for startup health checks." >&2; exit 1; }
+command -v setsid >/dev/null 2>&1 || { echo "[Nexus] setsid is required for coordinated process shutdown." >&2; exit 1; }
 
 MSF_RPC_URL="$(read_config_value MSF_RPC_URL)"
 MSF_RPC_PROTOCOL="$(read_config_value MSF_RPC_PROTOCOL)"
@@ -120,7 +120,7 @@ echo "[2/3] Starting backend and authenticating with Metasploit Framework..."
 (
   export MSF_RPC_USERNAME="$RPC_USERNAME"
   export MSF_RPC_PASSWORD="$RPC_PASSWORD"
-  exec cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml"
+  exec setsid cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml"
 ) &
 BACKEND_PID=$!
 printf '%s\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
@@ -128,7 +128,7 @@ unset RPC_USERNAME RPC_PASSWORD
 
 BACKEND_URL="http://127.0.0.1:8081"
 READY=0
-for _ in $(seq 1 90); do
+for _ in $(seq 1 300); do
   if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
     echo "[Nexus] Backend exited before becoming ready. Check the RPC credentials, endpoint and backend output." >&2
     exit 1
@@ -141,7 +141,7 @@ for _ in $(seq 1 90); do
 done
 
 if [[ "$READY" -ne 1 ]]; then
-  echo "[Nexus] Backend did not become ready within 90 seconds." >&2
+  echo "[Nexus] Backend did not become ready within 300 seconds." >&2
   exit 1
 fi
 
@@ -156,7 +156,7 @@ fi
 
 (
   cd "$ROOT_DIR/web"
-  exec bun run dev --hostname 127.0.0.1
+  exec setsid bun run dev --hostname 127.0.0.1
 ) &
 WEB_PID=$!
 printf '%s\n' "$WEB_PID" > "$WEB_PID_FILE"
