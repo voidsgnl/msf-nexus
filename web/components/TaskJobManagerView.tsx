@@ -16,9 +16,9 @@ export function TaskJobManagerView() {
     setTaskSettings,
   } = useNexus();
 
-  const [selectedTaskId, setSelectedTaskId] = useState<number>(tasks[0]?.id || 401);
+  const [selectedTaskId, setSelectedTaskId] = useState<number>(tasks[0]?.id || 0);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [taskName, setTaskName] = useState('auxiliary/scanner/http/http_version');
+  const [taskName, setTaskName] = useState('');
   const [taskScope, setTaskScope] = useState('');
   const [taskPriority, setTaskPriority] = useState<'High' | 'Medium' | 'Normal' | 'Low'>('Normal');
   const [triggerSavedMsg, setTriggerSavedMsg] = useState<string | null>(null);
@@ -31,22 +31,9 @@ export function TaskJobManagerView() {
 
   const handleCreateTask = (e: React.FormEvent) => {
     e.preventDefault();
-    const id = addTask({
-      name: taskName.trim() || 'custom_scanner_job',
-      command: `use ${taskName.trim()}; set RHOSTS ${taskScope.trim()}; run`,
-      scope: taskScope.trim(),
-      priority: taskPriority,
-      progress: 0,
-      status: 'Queued',
-      summary: 'Task request is stored locally; no Framework job was created.',
-      ipsScanned: '0 / 0',
-      portsFound: '0 TCP',
-      workers: 0,
-    });
-    setSelectedTaskId(id);
     setStreamExtras((prev) => [
       ...prev,
-      `[DEMO] [Task #${id}] Added ${taskName.trim()} to the local queue for ${taskScope.trim()}; not executed`,
+      '[!] Task submission is unavailable until the Framework job API is connected.',
     ]);
     setNewTaskOpen(false);
   };
