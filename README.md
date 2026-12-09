@@ -70,7 +70,7 @@ The repository includes coordinated startup and shutdown scripts. The RPC integr
    bash ./start.sh
    ```
 
-5. At the Framework RPC startup stage, enter the Framework RPC username and password when prompted. The password is hidden while typing. These credentials are passed only to the backend process, are not written to `.env`, and are retained in server memory for session recovery.
+5. When the backend initializes the Framework RPC client, enter the Framework RPC username and password at its terminal prompts. The password is hidden while typing. Credentials are read directly by the backend, are not written to `.env` or passed to the web process, and are retained in server memory for session recovery.
 6. The backend authenticates with Framework and verifies the connection using `core.version` before the web application starts.
 
 Open `http://127.0.0.1:3000` after startup. Press `Ctrl+C` in the startup terminal or run `bash ./stop.sh` from another terminal to stop the coordinated services.
