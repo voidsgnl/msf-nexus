@@ -51,15 +51,12 @@ msf-nexus/
 │   └── architecture/
 │       └── MSF_NEXUS_IMPLEMENTATION.md
 ├── backend/                        # Rust application API and orchestration service
+│   ├── Cargo.toml
 │   └── src/
-│       ├── api/                    # Authenticated application endpoints
-│       ├── auth/                   # Nexus operator authentication/authorization
-│       ├── engine/                 # Engine lifecycle and operation coordination
-│       ├── events/                 # Internal events and state reconciliation
-│       ├── policies/               # Scope, safe-mode and approval enforcement
-│       ├── repositories/           # Database access
-│       ├── services/               # Application/domain services
-│       └── main.rs
+│       ├── api/                    # HTTP routes (health endpoint currently implemented)
+│       ├── config.rs               # Backend bind configuration
+│       ├── lib.rs                  # Router composition
+│       └── main.rs                 # Tokio/Axum process entry point
 ├── rpc/                            # Rust Metasploit Framework RPC crate
 │   ├── Cargo.toml
 │   └── src/
@@ -248,7 +245,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 ### Current limitations (deliberate and visible)
 - Browser local storage is temporary single-browser persistence, not database persistence or multi-operator synchronization.
 - Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation; therefore the Phase 0 exit condition is not yet fully met.
-- No live Framework RPC connection, module execution, listener lifecycle, or worker dispatch has been implemented.
+- No live Framework RPC connection, module execution, listener lifecycle, or worker dispatch has been implemented. The backend `/healthz` endpoint reports only that the API process is responding; it deliberately does not report Framework connection state.
 - The login route still needs replacement with a protocol-correct RPC adapter. Do not configure it as a working Framework login until that work is complete.
 
 ## 9. Immediate next implementation tasks
@@ -256,10 +253,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
 2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
 3. Confirm the target Framework version and RPC service/endpoint, then run a controlled connection test against that actual instance. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
-4. Build the Rust `backend/` service around the RPC crate: authenticated application API, operator authorization, scope policy, audit events and service orchestration.
-5. Replace the current direct JSON login request with a backend-mediated MessagePack authentication flow. Keep Framework credentials and tokens server-side.
-6. Add read-only engine status/version API routes and connect the dashboard's engine state to observed Framework responses.
-7. Add integration tests for authentication against a real Framework service, token expiry, RPC timeout, malformed responses, workspace isolation and session handling.
+4. Connect the Rust `backend/` service to the `rpc/` crate through an application-owned engine service, keeping Framework credentials and tokens server-side.
+5. Implement Nexus operator authentication, secure session cookies, CSRF protection, authorization and audit logging before exposing state-changing API routes.
+6. Add a read-only engine status/version API route that calls the configured Framework instance and reports only observed responses.
+7. Replace the current direct JSON login request in Next.js with a backend-mediated MessagePack authentication flow.
+8. Add database migrations, workspace-scoped repositories and integration tests for real Framework authentication, token expiry, RPC timeout, malformed responses, workspace isolation and session handling.
 
 ## References
 
