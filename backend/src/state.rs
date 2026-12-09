@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use msf_nexus_rpc::{
-    auth::session::FrameworkSession, client::RpcClient, errors::RpcError,
+    auth::session::FrameworkSession,
+    client::RpcClient,
+    errors::RpcError,
     transport::msgpack::MessagePackTransport,
 };
 use secrecy::{ExposeSecret, SecretString};
