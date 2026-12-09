@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+RUN_DIR="$ROOT_DIR/.run"
+SUPERVISOR_PID_FILE="$RUN_DIR/supervisor.pid"
+BACKEND_PID_FILE="$RUN_DIR/backend.pid"
+WEB_PID_FILE="$RUN_DIR/web.pid"
+
+BACKEND_PID=""
+WEB_PID=""
+
+read_config_value() {
+  local key="$1"
+  local value="${!key:-}"
+
+  if [[ -z "$value" && -f "$ROOT_DIR/.env" ]]; then
+    value="$(awk -v key="$key" '
+      index($0, "=") > 0 {
+        name = substr($0, 1, index($0, "=") - 1)
+        if (name == key) {
+          value = substr($0, index($0, "=") + 1)
+          sub(/^[[:space:]]+/, "", value)
+          sub(/[[:space:]]+$/, "", value)
+          print value
+          exit
+        }
+      }
+    ' "$ROOT_DIR/.env")"
+  fi
+
+  value="${value%$'\r'}"
+  value="${value#\"}"
+  value="${value%\"}"
+  value="${value#\'}"
+  value="${value%\'}"
+  printf '%s' "$value"
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+
+  echo
+  echo "[Nexus] Shutting down services..."
+
+  if [[ -n "$WEB_PID" ]] && kill -0 "$WEB_PID" 2>/dev/null; then
+    kill -TERM "$WEB_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
+    kill -TERM "$BACKEND_PID" 2>/dev/null || true
+  fi
+
+  [[ -z "$WEB_PID" ]] || wait "$WEB_PID" 2>/dev/null || true
+  [[ -z "$BACKEND_PID" ]] || wait "$BACKEND_PID" 2>/dev/null || true
+
+  rm -f "$SUPERVISOR_PID_FILE" "$BACKEND_PID_FILE" "$WEB_PID_FILE"
+  rmdir "$RUN_DIR" 2>/dev/null || true
+  echo "[Nexus] All services stopped."
+  exit "$status"
+}
+
+if [[ -f "$SUPERVISOR_PID_FILE" ]]; then
+  old_pid="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
+  if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
+    echo "[Nexus] MSF Nexus is already running (PID $old_pid)." >&2
+    exit 1
+  fi
+fi
+
+command -v cargo >/dev/null 2>&1 || { echo "[Nexus] Rust/Cargo is required." >&2; exit 1; }
+command -v bun >/dev/null 2>&1 || { echo "[Nexus] Bun is required for the web application." >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || { echo "[Nexus] curl is required for startup health checks." >&2; exit 1; }
+
+MSF_RPC_URL="$(read_config_value MSF_RPC_URL)"
+MSF_RPC_PROTOCOL="$(read_config_value MSF_RPC_PROTOCOL)"
+MSF_RPC_PROTOCOL="${MSF_RPC_PROTOCOL:-msgpack}"
+
+if [[ -z "$MSF_RPC_URL" ]]; then
+  echo "[Nexus] MSF_RPC_URL is missing. Configure it in the root .env file first." >&2
+  exit 1
+fi
+
+if [[ "$MSF_RPC_PROTOCOL" != "msgpack" ]]; then
+  echo "[Nexus] This startup flow currently requires MSF_RPC_PROTOCOL=msgpack." >&2
+  exit 1
+fi
+
+export MSF_RPC_URL MSF_RPC_PROTOCOL
+cd "$ROOT_DIR"
+
+echo
+echo "  MSF NEXUS — STARTUP"
+echo "  -------------------"
+echo "[1/3] Framework RPC authentication"
+echo "      The RPC client is a Rust library hosted by the backend; it is not a separate daemon."
+echo "      Credentials are used only in process memory and are not written to .env."
+echo
+
+while [[ -z "${RPC_USERNAME:-}" ]]; do
+  read -r -p "Framework RPC username: " RPC_USERNAME
+done
+
+while [[ -z "${RPC_PASSWORD:-}" ]]; do
+  read -r -s -p "Framework RPC password: " RPC_PASSWORD
+  echo
+  if [[ -z "$RPC_PASSWORD" ]]; then
+    echo "Password cannot be empty."
+  fi
+done
+
+mkdir -p "$RUN_DIR"
+printf '%s\n' "$$" > "$SUPERVISOR_PID_FILE"
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo
+echo "[2/3] Starting backend and authenticating with Metasploit Framework..."
+(
+  export MSF_RPC_USERNAME="$RPC_USERNAME"
+  export MSF_RPC_PASSWORD="$RPC_PASSWORD"
+  exec cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml"
+) &
+BACKEND_PID=$!
+printf '%s\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
+unset RPC_USERNAME RPC_PASSWORD
+
+BACKEND_URL="http://127.0.0.1:8081"
+READY=0
+for _ in $(seq 1 90); do
+  if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+    echo "[Nexus] Backend exited before becoming ready. Check the RPC credentials, endpoint and backend output." >&2
+    exit 1
+  fi
+  if curl --silent --fail "$BACKEND_URL/healthz" >/dev/null; then
+    READY=1
+    break
+  fi
+  sleep 1
+done
+
+if [[ "$READY" -ne 1 ]]; then
+  echo "[Nexus] Backend did not become ready within 90 seconds." >&2
+  exit 1
+fi
+
+echo "[Nexus] Backend is ready; Framework RPC authentication and version verification succeeded."
+echo
+echo "[3/3] Starting web application..."
+
+if [[ ! -d "$ROOT_DIR/web/node_modules" ]]; then
+  echo "[Nexus] Installing web dependencies from bun.lock..."
+  (cd "$ROOT_DIR/web" && bun install --frozen-lockfile)
+fi
+
+(
+  cd "$ROOT_DIR/web"
+  exec bun run dev -- --hostname 127.0.0.1
+) &
+WEB_PID=$!
+printf '%s\n' "$WEB_PID" > "$WEB_PID_FILE"
+
+echo
+echo "[Nexus] MSF Nexus is running."
+echo "        Web:     http://127.0.0.1:3000"
+echo "        Backend: $BACKEND_URL"
+echo "        Stop:    bash ./stop.sh"
+echo "        Press Ctrl+C here to stop all services."
+echo
+
+set +e
+wait -n "$BACKEND_PID" "$WEB_PID"
+SERVICE_STATUS=$?
+set -e
+echo "[Nexus] A service exited (status $SERVICE_STATUS); stopping the remaining services."
+exit "$SERVICE_STATUS"
