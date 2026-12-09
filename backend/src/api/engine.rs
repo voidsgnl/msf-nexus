@@ -67,18 +67,21 @@ pub async fn status(
         EngineMode::UnsupportedProtocol => status_response("unsupported_protocol", None),
         EngineMode::Configured => match &state.engine.session {
             None => status_response("unauthenticated", None),
-            Some(session) if !session.is_authenticated().await => {
-                status_response("unauthenticated", None)
-            }
-            Some(session) => match session.version().await {
-                Ok(version) => status_response("connected", Some(version)),
-                Err(_) => {
-                    // Do not serialize raw RPC errors: they may contain
-                    // endpoint or remote-service details.
-                    tracing::warn!("Framework RPC version check failed");
-                    status_response("unavailable", None)
+            Some(session) => {
+                if !session.is_authenticated().await {
+                    status_response("unauthenticated", None)
+                } else {
+                    match session.version().await {
+                        Ok(version) => status_response("connected", Some(version)),
+                        Err(_) => {
+                            // Do not serialize raw RPC errors: they may contain
+                            // endpoint or remote-service details.
+                            tracing::warn!("Framework RPC version check failed");
+                            status_response("unavailable", None)
+                        }
+                    }
                 }
-            },
+            }
         },
     };
 
