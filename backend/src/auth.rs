@@ -221,7 +221,57 @@ pub fn clear_session_cookie(secure: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    use argon2::{PasswordHasher, password_hash::SaltString};
+    use rand_core::OsRng;
+
     use super::*;
+
+    fn test_auth() -> OperatorAuth {
+        let salt = SaltString::generate(&mut OsRng);
+        let hash = Argon2::default()
+            .hash_password(b"correct-test-password", &salt)
+            .expect("test password hash should be generated")
+            .to_string();
+
+        OperatorAuth {
+            username: Arc::new("operator".to_owned()),
+            password_hash: Arc::new(hash),
+            cookie_secure: false,
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+            throttle: Arc::new(Mutex::new(LoginThrottle::default())),
+        }
+    }
+
+    #[test]
+    fn operator_login_creates_csrf_protected_revocable_session() {
+        let auth = test_auth();
+        let (session_id, session) = auth
+            .login("operator", "correct-test-password")
+            .expect("valid operator credentials should authenticate");
+
+        assert!(auth.validate(Some(&session_id)).is_ok());
+        assert!(
+            auth.validate_csrf(Some(&session_id), Some("wrong-csrf-token"))
+                .is_err()
+        );
+        assert!(
+            auth.validate_csrf(Some(&session_id), Some(&session.csrf_token))
+                .is_ok()
+        );
+
+        auth.logout(Some(&session_id))
+            .expect("active session should be revocable");
+        assert!(auth.validate(Some(&session_id)).is_err());
+    }
+
+    #[test]
+    fn invalid_operator_credentials_are_rejected() {
+        let auth = test_auth();
+        assert!(matches!(
+            auth.login("operator", "incorrect-password"),
+            Err(AuthError::InvalidCredentials)
+        ));
+    }
 
     #[test]
     fn cookie_parser_extracts_only_the_session_cookie() {
