@@ -24,19 +24,7 @@ export function ScanReconView() {
   const [hostSearch, setHostSearch] = useState('');
   const [osFilter, setOsFilter] = useState<'Any' | 'Win' | 'Linux' | 'IoT'>('Any');
   const [sortBy, setSortBy] = useState<'Last Seen' | 'Confidence' | 'IP'>('Last Seen');
-  const [reconLogs, setReconLogs] = useState<string[]>([
-    '[DEMO] Sample scan output from a previous example. No scan is currently running.',
-    '[SAMPLE] Nmap: Starting Nmap 7.92 against an example scope',
-    '[*] Nmap: Nmap scan report for 10.0.4.102 (10.0.4.102)',
-    '[*] Nmap: PORT     STATE SERVICE  VERSION',
-    '[*] Nmap: 22/tcp   open  ssh      OpenSSH 8.3p1 Ubuntu (Ubuntu Linux)',
-    '[*] Nmap: 80/tcp   open  http     Apache httpd 2.4.41 ((Ubuntu))',
-    '[*] Nmap: 443/tcp  open  ssl/http Apache httpd 2.4.41 ((Ubuntu))',
-    '[*] Nmap: Nmap scan report for 10.0.4.112 (10.0.4.112)',
-    '[*] Nmap: 445/tcp  open  microsoft-ds Windows Server 2019 Standard 17763',
-    '[*] Nmap: 3389/tcp open  ms-wbt-server Microsoft Terminal Services',
-    '[SAMPLE] db_nmap: Example progress 68.4% (142 of 256 IPs scanned). Not a live scan.',
-  ]);
+  const [reconLogs, setReconLogs] = useState<string[]>([]));
 
   const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset) || SCAN_PRESETS[0];
 
