@@ -25,8 +25,8 @@ export function ScanReconView() {
   const [osFilter, setOsFilter] = useState<'Any' | 'Win' | 'Linux' | 'IoT'>('Any');
   const [sortBy, setSortBy] = useState<'Last Seen' | 'Confidence' | 'IP'>('Last Seen');
   const [reconLogs, setReconLogs] = useState<string[]>([
-    'msf6 auxiliary(scanner/discovery/udp_sweep) > db_nmap -sV -O -p- 10.0.4.0/24',
-    '[*] Nmap: Starting Nmap 7.92 ( https://nmap.org ) at 2026-12-08 21:26 CAT',
+    '[DEMO] Sample scan output from a previous example. No scan is currently running.',
+    '[SAMPLE] Nmap: Starting Nmap 7.92 against an example scope',
     '[*] Nmap: Nmap scan report for 10.0.4.102 (10.0.4.102)',
     '[*] Nmap: PORT     STATE SERVICE  VERSION',
     '[*] Nmap: 22/tcp   open  ssh      OpenSSH 8.3p1 Ubuntu (Ubuntu Linux)',
@@ -35,7 +35,7 @@ export function ScanReconView() {
     '[*] Nmap: Nmap scan report for 10.0.4.112 (10.0.4.112)',
     '[*] Nmap: 445/tcp  open  microsoft-ds Windows Server 2019 Standard 17763',
     '[*] Nmap: 3389/tcp open  ms-wbt-server Microsoft Terminal Services',
-    '[+] db_nmap: Scan progress 68.4% completed (142 of 256 IPs scanned)...',
+    '[SAMPLE] db_nmap: Example progress 68.4% (142 of 256 IPs scanned). Not a live scan.',
   ]);
 
   const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset) || SCAN_PRESETS[0];
