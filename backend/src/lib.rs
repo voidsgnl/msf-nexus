@@ -41,9 +41,29 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
         .filter(|value| !value.is_empty())
         .map(|value| SecretString::new(value.into()));
 
+    let username = env::var("MSF_RPC_USERNAME").ok();
+    let password = env::var("MSF_RPC_PASSWORD").ok();
+    let credentials = match (username, password) {
+        (Some(username), Some(password)) if !username.trim().is_empty() && !password.is_empty() => {
+            Some((username.trim().to_owned(), SecretString::new(password.into())))
+        }
+        (None, None) => None,
+        _ => {
+            return Err(
+                "MSF_RPC_USERNAME and MSF_RPC_PASSWORD must both be configured and non-empty"
+                    .into(),
+            );
+        }
+    };
+
     let operator_auth = auth::OperatorAuth::from_env()?;
 
-    Ok(AppState::new(EngineRuntime::configured(client, token)).with_operator_auth(operator_auth))
+    Ok(AppState::new(EngineRuntime::configured_with_credentials(
+        client,
+        token,
+        credentials,
+    ))
+    .with_operator_auth(operator_auth))
 }
 
 pub fn router(state: AppState) -> axum::Router {
