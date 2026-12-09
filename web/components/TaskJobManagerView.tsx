@@ -19,7 +19,7 @@ export function TaskJobManagerView() {
   const [selectedTaskId, setSelectedTaskId] = useState<number>(tasks[0]?.id || 401);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [taskName, setTaskName] = useState('auxiliary/scanner/http/http_version');
-  const [taskScope, setTaskScope] = useState('10.0.4.0/24');
+  const [taskScope, setTaskScope] = useState('');
   const [taskPriority, setTaskPriority] = useState<'High' | 'Medium' | 'Normal' | 'Low'>('Normal');
   const [triggerSavedMsg, setTriggerSavedMsg] = useState<string | null>(null);
   const [streamExtras, setStreamExtras] = useState<string[]>([]);
@@ -34,11 +34,11 @@ export function TaskJobManagerView() {
     const id = addTask({
       name: taskName.trim() || 'custom_scanner_job',
       command: `use ${taskName.trim()}; set RHOSTS ${taskScope.trim()}; run`,
-      scope: taskScope.trim() || '10.0.4.0/24',
+      scope: taskScope.trim(),
       priority: taskPriority,
       progress: 0,
       status: 'Queued',
-      summary: 'Local demo task queued. No engine job was created.',
+      summary: 'Task request is stored locally; no Framework job was created.',
       ipsScanned: '0 / 0',
       portsFound: '0 TCP',
       workers: 0,
@@ -239,7 +239,7 @@ export function TaskJobManagerView() {
                                   }}
                                   className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary cursor-pointer whitespace-nowrap"
                                 >
-                                  {t.status === 'Running' ? 'Mark paused' : 'Resume demo'}
+                                  {t.status === 'Running' ? 'Mark paused' : 'Resume task'}
                                 </button>
                               )}
                               <button
