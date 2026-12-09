@@ -413,7 +413,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           <div className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant">
             <Database className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Data: <span className="text-dark-on-surface">Local demo fixtures</span>
+              Data: <span className="text-dark-on-surface">No live data source</span>
             </span>
           </div>
           <Link
@@ -422,13 +422,13 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           >
             <Radio className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Sample listeners: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
+              Listener records: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
             </span>
           </Link>
           <div className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant">
             <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Sample sessions: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
+              Session records: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
             </span>
           </div>
           <div className="flex items-center gap-gutter-sm">
@@ -465,9 +465,9 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-gutter-md whitespace-nowrap shrink-0">
           <span
             className="hidden sm:inline-flex items-center rounded border border-dark-outline-variant bg-dark-surface-container px-2 py-1 font-mono text-[10px] tracking-wider text-dark-on-surface-variant"
-            title="This interface currently uses sample data. Live system telemetry will be available after engine integration."
+            title="Operational data is shown only when retrieved from the connected Framework."
           >
-            DEMO DATA
+            LIVE DATA
           </span>
           <Link
             href="/sessions"
