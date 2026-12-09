@@ -94,7 +94,11 @@ mod tests {
 
         assert_eq!(payload["service"], "metasploit-framework");
         assert_eq!(payload["status"], "not_configured");
-        assert!(payload.get("version").is_some_and(serde_json::Value::is_null));
+        assert!(
+            payload
+                .get("version")
+                .is_some_and(serde_json::Value::is_null)
+        );
     }
 
     #[tokio::test]
