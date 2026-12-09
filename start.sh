@@ -67,8 +67,26 @@ if [[ -f "$SUPERVISOR_PID_FILE" ]]; then
   fi
 fi
 
-command -v cargo >/dev/null 2>&1 || { echo "[Nexus] Rust/Cargo is required." >&2; exit 1; }
-command -v bun >/dev/null 2>&1 || { echo "[Nexus] Bun is required for the web application." >&2; exit 1; }
+command -v cargo >/dev/null 2>&1 || { echo "[Nexus] Rust/Cargo is required. Install Rust from https://rustup.rs/." >&2; exit 1; }
+
+# Bun may be installed correctly but missing from PATH when this script is
+# launched from a desktop terminal, file manager, or non-login shell.
+BUN_BIN="$(command -v bun || true)"
+if [[ -z "$BUN_BIN" ]]; then
+  for candidate in "$HOME/.bun/bin/bun" /usr/local/bin/bun /usr/bin/bun; do
+    if [[ -x "$candidate" ]]; then
+      BUN_BIN="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -z "$BUN_BIN" ]]; then
+  echo "[Nexus] Bun is not installed or could not be found." >&2
+  echo "[Nexus] Install it with: curl -fsSL https://bun.sh/install | bash" >&2
+  echo "[Nexus] Then open a new terminal and run ./start.sh again." >&2
+  exit 1
+fi
+
 command -v curl >/dev/null 2>&1 || { echo "[Nexus] curl is required for startup health checks." >&2; exit 1; }
 command -v setsid >/dev/null 2>&1 || { echo "[Nexus] setsid is required for coordinated process shutdown." >&2; exit 1; }
 
@@ -155,12 +173,12 @@ echo "[3/3] Starting web application..."
 
 if [[ ! -d "$ROOT_DIR/web/node_modules" ]]; then
   echo "[Nexus] Installing web dependencies from bun.lock..."
-  (cd "$ROOT_DIR/web" && bun install --frozen-lockfile)
+  (cd "$ROOT_DIR/web" && "$BUN_BIN" install --frozen-lockfile)
 fi
 
 (
   cd "$ROOT_DIR/web"
-  exec setsid bun run dev --hostname 127.0.0.1
+  exec setsid "$BUN_BIN" run dev --hostname 127.0.0.1
 ) &
 WEB_PID=$!
 printf '%s\n' "$WEB_PID" > "$WEB_PID_FILE"
