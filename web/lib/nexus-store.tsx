@@ -373,6 +373,112 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   }, [isHydrated]);
 
   useEffect(() => {
+    if (!isHydrated) return;
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/preferences', { cache: 'no-store' });
+        if (!active || !response.ok) return;
+        const payload = await response.json() as {
+          alias?: string;
+          role?: string;
+          console_density?: string;
+        };
+        setOperatorPreferences((current) => ({
+          alias: payload.alias ?? current.alias,
+          role: payload.role ?? current.role,
+          consoleDensity:
+            payload.console_density === 'comfortable' ? 'comfortable' : 'compact',
+        }));
+      } catch {
+        // Keep browser-local preferences as the fallback.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated || !workspace) return;
+    let active = true;
+    void (async () => {
+      try {
+        const [findingResponse, notificationResponse] = await Promise.all([
+          fetch(`/api/findings/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
+          fetch(`/api/notifications/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
+        ]);
+        if (active && findingResponse.ok) {
+          const payload = await findingResponse.json() as {
+            findings?: Array<{
+              id: string;
+              cve: string;
+              title: string;
+              severity: 'Critical' | 'High' | 'Medium';
+              host_ip: string;
+              hostname: string;
+              service: string;
+              port: number;
+              cvss: string;
+              module_path: string;
+              status: 'Confirmed' | 'Investigating' | 'Mitigated';
+              summary: string;
+            }>;
+          };
+          if (Array.isArray(payload.findings)) {
+            setVulnerabilities(payload.findings.map((finding) => ({
+              id: finding.id,
+              cve: finding.cve,
+              title: finding.title,
+              severity: finding.severity,
+              hostIp: finding.host_ip,
+              hostname: finding.hostname,
+              service: finding.service,
+              port: finding.port,
+              cvss: finding.cvss,
+              modulePath: finding.module_path,
+              status: finding.status,
+              summary: finding.summary,
+            })));
+          }
+        }
+        if (active && notificationResponse.ok) {
+          const payload = await notificationResponse.json() as {
+            notifications?: Array<{
+              id: string;
+              category: 'session' | 'finding' | 'scan' | 'warning';
+              severity: AlertItem['severity'];
+              title: string;
+              subtitle: string;
+              read: boolean;
+            }>;
+          };
+          if (Array.isArray(payload.notifications)) {
+            setAlerts(payload.notifications.map((notification, index) => ({
+              id: notification.id,
+              alertNumber: index + 1,
+              category: notification.category,
+              severity: notification.severity,
+              title: notification.title,
+              subtitle: notification.subtitle,
+              timestamp: 'Server-persisted',
+              host: '',
+              user: 'Operator',
+              read: notification.read,
+              actionPrimary: 'Inspect',
+            })));
+          }
+        }
+      } catch {
+        // Keep local records when domain services are unavailable.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isHydrated, workspace]);
+
+  useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'light');
     root.classList.add(themeMode);
@@ -408,7 +514,37 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateOperatorPreferences = (patch: Partial<OperatorPreferences>) => {
-    setOperatorPreferences((prev) => ({ ...prev, ...patch }));
+    setOperatorPreferences((prev) => {
+      const next = { ...prev, ...patch };
+      void (async () => {
+        try {
+          let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+          if (!csrfToken) {
+            const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+            if (!sessionResponse.ok) return;
+            const session = await sessionResponse.json() as { csrf_token?: string };
+            csrfToken = session.csrf_token ?? null;
+          }
+          if (!csrfToken) return;
+          await fetch('/api/preferences', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': csrfToken,
+            },
+            body: JSON.stringify({
+              alias: next.alias,
+              role: next.role,
+              console_density: next.consoleDensity,
+            }),
+            cache: 'no-store',
+          });
+        } catch {
+          // Keep the in-memory preference usable if the server is unavailable.
+        }
+      })();
+      return next;
+    });
   };
 
   const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) => {
@@ -535,6 +671,27 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const markAllAlertsRead = () => {
     setAlerts((prev) => prev.map((a) => ({ ...a, read: true })));
+    if (workspace) {
+      void (async () => {
+        try {
+          let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+          if (!csrfToken) {
+            const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+            if (!sessionResponse.ok) return;
+            const session = await sessionResponse.json() as { csrf_token?: string };
+            csrfToken = session.csrf_token ?? null;
+          }
+          if (!csrfToken) return;
+          await fetch(`/api/notifications/${encodeURIComponent(workspace)}`, {
+            method: 'POST',
+            headers: { 'X-CSRF-Token': csrfToken },
+            cache: 'no-store',
+          });
+        } catch {
+          // The local read state remains usable.
+        }
+      })();
+    }
   };
 
   const dismissAlert = (id: string) => {
@@ -715,6 +872,34 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const updateVulnerabilityStatus = (id: string, status: VulnerabilityFinding['status']) => {
     setVulnerabilities((prev) => prev.map((v) => (v.id === id ? { ...v, status } : v)));
+    if (workspace) {
+      void (async () => {
+        try {
+          let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+          if (!csrfToken) {
+            const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+            if (!sessionResponse.ok) return;
+            const session = await sessionResponse.json() as { csrf_token?: string };
+            csrfToken = session.csrf_token ?? null;
+          }
+          if (!csrfToken) return;
+          await fetch(
+            `/api/findings/${encodeURIComponent(workspace)}/${encodeURIComponent(id)}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken,
+              },
+              body: JSON.stringify({ status }),
+              cache: 'no-store',
+            }
+          );
+        } catch {
+          // The local status remains usable if the server is unavailable.
+        }
+      })();
+    }
     pushActivity({
       tag: status === 'Mitigated' ? '[+]' : '[*]',
       tone: status === 'Mitigated' ? 'success' : 'primary',

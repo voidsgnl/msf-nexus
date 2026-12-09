@@ -1,6 +1,7 @@
 //! HTTP API composition.
 
 mod auth;
+mod domain;
 mod engine;
 mod health;
 mod listeners;
@@ -84,6 +85,26 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/listeners",
             get(listeners::list).post(listeners::create),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/findings",
+            get(domain::list_findings),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/findings/{finding_id}",
+            post(domain::update_finding),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/notifications",
+            get(domain::list_notifications),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/notifications/read",
+            post(domain::mark_notifications_read),
+        )
+        .route(
+            "/api/v1/preferences",
+            get(domain::preferences).post(domain::update_preferences),
         )
         .merge(auth_routes)
         .layer(DefaultBodyLimit::max(16 * 1024))

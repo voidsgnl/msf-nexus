@@ -13,6 +13,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use secrecy::{ExposeSecret, SecretString};
 
 use crate::auth::OperatorAuth;
+use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -23,6 +24,9 @@ pub struct AppState {
     pub loot: Option<LootStore>,
     pub audit: Option<AuditStore>,
     pub listeners: Option<ListenerStore>,
+    pub findings: Option<FindingStore>,
+    pub notifications: Option<NotificationStore>,
+    pub preferences: Option<PreferenceStore>,
 }
 
 impl AppState {
@@ -35,6 +39,9 @@ impl AppState {
             loot: None,
             audit: None,
             listeners: None,
+            findings: None,
+            notifications: None,
+            preferences: None,
         }
     }
 
@@ -65,6 +72,21 @@ impl AppState {
 
     pub fn with_listeners(mut self, listeners: Option<ListenerStore>) -> Self {
         self.listeners = listeners;
+        self
+    }
+
+    pub fn with_findings(mut self, findings: Option<FindingStore>) -> Self {
+        self.findings = findings;
+        self
+    }
+
+    pub fn with_notifications(mut self, notifications: Option<NotificationStore>) -> Self {
+        self.notifications = notifications;
+        self
+    }
+
+    pub fn with_preferences(mut self, preferences: Option<PreferenceStore>) -> Self {
+        self.preferences = preferences;
         self
     }
 }

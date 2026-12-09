@@ -6,8 +6,8 @@
 pub mod api;
 pub mod auth;
 pub mod config;
-pub mod state;
 pub mod domain;
+pub mod state;
 
 use std::{env, sync::Arc};
 
@@ -16,6 +16,7 @@ use msf_nexus_rpc::{
 };
 use secrecy::SecretString;
 
+use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 use crate::state::{
     AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, WorkspaceStore,
 };
@@ -34,6 +35,12 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let listeners = ListenerStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let findings = FindingStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let notifications = NotificationStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let preferences = PreferenceStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
 
     let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
 
@@ -45,7 +52,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_operations(Some(operations))
             .with_loot(Some(loot))
             .with_audit(Some(audit))
-            .with_listeners(Some(listeners)));
+            .with_listeners(Some(listeners))
+            .with_findings(Some(findings))
+            .with_notifications(Some(notifications))
+            .with_preferences(Some(preferences)));
     }
 
     let config = RpcConfig::from_env()?;
@@ -57,7 +67,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_operations(Some(operations))
             .with_loot(Some(loot))
             .with_audit(Some(audit))
-            .with_listeners(Some(listeners)));
+            .with_listeners(Some(listeners))
+            .with_findings(Some(findings))
+            .with_notifications(Some(notifications))
+            .with_preferences(Some(preferences)));
     }
 
     let transport = MessagePackTransport::new(config)?;
@@ -119,7 +132,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .with_operations(Some(operations))
         .with_loot(Some(loot))
         .with_audit(Some(audit))
-        .with_listeners(Some(listeners)))
+        .with_listeners(Some(listeners))
+        .with_findings(Some(findings))
+        .with_notifications(Some(notifications))
+        .with_preferences(Some(preferences)))
 }
 
 pub fn router(state: AppState) -> axum::Router {
