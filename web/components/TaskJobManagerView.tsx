@@ -267,7 +267,7 @@ export function TaskJobManagerView() {
             </div>
           </section>
 
-          {/* Sample Output */}
+          {/* Worker Output */}
           <section className="flex-1 min-h-[210px] rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden">
             <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center gap-1.5">
               <Terminal className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
@@ -278,12 +278,9 @@ export function TaskJobManagerView() {
               </span>
             </header>
             <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm text-dark-on-surface-variant space-y-0.5 overflow-y-auto whitespace-pre">
-              <div>[DEMO] Sample task output below is fixture data, not a live worker stream.</div>
-              <div>[SAMPLE] [Task #401] Nmap: PORT     STATE SERVICE        VERSION</div>
-              <div>[SAMPLE] [Task #401] Nmap: 80/tcp   open  http           Microsoft IIS 10.0</div>
-              <div>[SAMPLE] [Task #401] Nmap: 445/tcp  open  microsoft-ds   Windows Server 2019 Standard 17763</div>
-              <div>[SAMPLE] [Task #401] Nmap: 3389/tcp open  ms-wbt-server  Microsoft Terminal Services</div>
-              <div>[SAMPLE] [Task #401] db_nmap: Example output only; no scan has run.</div>
+              {streamExtras.length === 0 && (
+                <div className="text-dark-on-surface-variant">No worker output received.</div>
+              )}
               {streamExtras.map((line, idx) => (
                 <div
                   key={`${idx}-${line.slice(0, 12)}`}
