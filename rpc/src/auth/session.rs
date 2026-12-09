@@ -1,0 +1,169 @@
+//! In-memory Framework RPC token lifecycle.
+//!
+//! Tokens are held behind an async lock, are never exposed through accessors,
+//! and are cleared locally before a logout request is sent.
+
+use std::sync::Arc;
+
+use secrecy::SecretString;
+use serde_json::Value;
+use tokio::sync::RwLock;
+
+use crate::{
+    client::RpcClient,
+    errors::{RpcError, RpcResult},
+    methods,
+    transport::RpcTransport,
+};
+
+pub struct FrameworkSession<T: RpcTransport> {
+    client: Arc<RpcClient<T>>,
+    token: RwLock<Option<SecretString>>,
+}
+
+impl<T: RpcTransport> FrameworkSession<T> {
+    pub fn new(client: Arc<RpcClient<T>>) -> Self {
+        Self {
+            client,
+            token: RwLock::new(None),
+        }
+    }
+
+    /// Initialize a session from a token provisioned by trusted server config.
+    pub fn with_existing_token(
+        client: Arc<RpcClient<T>>,
+        token: SecretString,
+    ) -> Self {
+        Self {
+            client,
+            token: RwLock::new(Some(token)),
+        }
+    }
+
+    pub async fn is_authenticated(&self) -> bool {
+        self.token.read().await.is_some()
+    }
+
+    /// Authenticate to Framework and retain its token only in server memory.
+    pub async fn login(
+        &self,
+        username: impl Into<String>,
+        password: impl Into<String>,
+    ) -> RpcResult<()> {
+        let token = methods::auth::login(&self.client, username, password).await?;
+        *self.token.write().await = Some(token);
+        Ok(())
+    }
+
+    /// Clear the local token even if the remote logout request fails.
+    pub async fn logout(&self) -> RpcResult<()> {
+        let token = self
+            .token
+            .write()
+            .await
+            .take()
+            .ok_or(RpcError::Authentication)?;
+
+        methods::auth::logout(&self.client, &token).await
+    }
+
+    /// Retrieve version metadata using the retained Framework token.
+    pub async fn version(&self) -> RpcResult<Value> {
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+
+        methods::core::version(&self.client, &token).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use serde_json::json;
+
+    use crate::{
+        config::RpcProtocol,
+        errors::{RpcError, RpcResult},
+        transport::RpcTransport,
+        types::{RpcRequest, RpcResponse},
+    };
+
+    use super::*;
+
+    struct FakeTransport {
+        methods: Mutex<Vec<String>>,
+    }
+
+    impl FakeTransport {
+        fn new() -> Self {
+            Self {
+                methods: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl RpcTransport for FakeTransport {
+        fn protocol(&self) -> RpcProtocol {
+            RpcProtocol::MessagePack
+        }
+
+        async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
+            self.methods.lock().unwrap().push(request.method.clone());
+
+            let value = match request.method.as_str() {
+                "auth.login" => json!({
+                    "result": "success",
+                    "token": "fake-framework-token"
+                }),
+                "core.version" => json!({
+                    "version": "6.4.0",
+                    "ruby": "3.2.0"
+                }),
+                "auth.logout" => json!({ "result": "success" }),
+                _ => return Err(RpcError::Protocol("Unexpected test RPC method.".into())),
+            };
+
+            Ok(RpcResponse { value })
+        }
+    }
+
+    #[tokio::test]
+    async fn login_version_and_logout_follow_token_lifecycle() {
+        let transport = Arc::new(FakeTransport::new());
+        let client = Arc::new(RpcClient::new(transport.clone()));
+        let session = FrameworkSession::new(client);
+
+        assert!(!session.is_authenticated().await);
+        assert!(matches!(session.version().await, Err(RpcError::Authentication)));
+
+        session.login("operator", "test-password").await.unwrap();
+        assert!(session.is_authenticated().await);
+
+        let version = session.version().await.unwrap();
+        assert_eq!(version["version"], "6.4.0");
+
+        session.logout().await.unwrap();
+        assert!(!session.is_authenticated().await);
+        assert!(matches!(session.version().await, Err(RpcError::Authentication)));
+
+        assert_eq!(
+            *transport.methods.lock().unwrap(),
+            vec!["auth.login", "core.version", "auth.logout"]
+        );
+    }
+
+    #[tokio::test]
+    async fn logout_without_a_session_is_rejected() {
+        let transport = Arc::new(FakeTransport::new());
+        let client = Arc::new(RpcClient::new(transport));
+        let session = FrameworkSession::new(client);
+
+        assert!(matches!(session.logout().await, Err(RpcError::Authentication)));
+    }
+}
