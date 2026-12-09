@@ -233,7 +233,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added endpoint validation: HTTPS is required remotely; HTTP is permitted only for loopback development; credentials, query strings and fragments are rejected; a service path and non-zero timeout are required.
 - RPC request tokens use a secret wrapper so ordinary debug formatting does not reveal token values.
 - Added configuration unit tests for HTTPS, loopback HTTP, remote HTTP rejection, embedded credentials, missing service paths and zero timeouts.
-- Added a dedicated GitHub Actions workflow for Rust formatting, Clippy and crate tests. The workflow has been committed; its first completed run has not yet been verified.
+- Added a dedicated GitHub Actions workflow for Rust formatting, Clippy and crate tests. The first run exposed a token-wrapper type mismatch; that issue was corrected and a regression test was added. The follow-up workflow result has not yet been confirmed.
 - This is a foundation, not a live RPC integration. No concrete transport, authentication exchange, Framework method wrapper or connection has been implemented or verified yet.
 
 ### Completed in the UI foundation
