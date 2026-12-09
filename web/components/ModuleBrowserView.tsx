@@ -5,7 +5,7 @@ import { Code2, Copy, Play, Search, ShieldCheck, SlidersHorizontal, X } from 'lu
 import { useNexus } from '@/lib/nexus-store';
 
 export function ModuleBrowserView() {
-  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp, pushActivity } =
+  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp } =
     useNexus();
 
   const [filterText, setFilterText] = useState('');
