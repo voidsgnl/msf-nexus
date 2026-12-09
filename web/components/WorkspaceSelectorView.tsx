@@ -15,21 +15,9 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNexus } from '@/lib/nexus-store';
-import { WorkspaceRecord, WorkspaceStatus } from '@/lib/nexus-data';
+import type { WorkspaceRecord, WorkspaceStatus } from '@/lib/nexus-data';
 
 type StatusFilter = 'all' | WorkspaceStatus;
-
-interface WorkspaceCardItem {
-  name: string;
-  cidr: string;
-  status: WorkspaceStatus;
-  description: string;
-  hosts: number;
-  sessions: number;
-  findings: number;
-  updatedLabel: string;
-  isDefault?: boolean;
-}
 
 function statusBadgeStyle(status: WorkspaceStatus): string {
   if (status === 'active') {
@@ -77,8 +65,17 @@ export function WorkspaceSelectorView() {
 
   const handleCreateWorkspace = (e: React.FormEvent) => {
     e.preventDefault();
-    const slug = newSlug.trim().replace(/\s+/g, '_') || 'new_audit_scope';
-    const cidr = newCidr.trim() || '10.30.0.0/24';
+    const slug = newSlug.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'new_audit_scope';
+    const cidr = newCidr.trim();
+    const ipv4Cidr = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\/(?:[0-9]|[12]\d|3[0-2])$/;
+    if (!cidr || !ipv4Cidr.test(cidr)) {
+      setStatusBanner('Enter a valid IPv4 CIDR range, for example 10.20.0.0/24.');
+      return;
+    }
+    if (workspaces.some((item) => item.name.toLowerCase() === slug)) {
+      setStatusBanner(`A workspace named ${slug} already exists.`);
+      return;
+    }
 
     const created: WorkspaceRecord = {
       name: slug,
@@ -93,10 +90,11 @@ export function WorkspaceSelectorView() {
     };
 
     addWorkspace(created);
+    setWorkspace(slug);
     setNewSlug('');
     setNewCidr('');
     setCreateOpen(false);
-    setStatusBanner(`Workspace ${slug} added to the local workspace list. Backend persistence is not connected yet.`);
+    setStatusBanner(`Workspace ${slug} created and selected. It is saved in this browser; database persistence is not connected yet.`);
   };
 
   return (
