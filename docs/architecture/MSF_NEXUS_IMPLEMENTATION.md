@@ -255,11 +255,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
 2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
-3. Confirm the target Framework version and RPC service/endpoint. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
-4. Implement the MessagePack transport in the root Rust crate, including binary request/response handling, timeout behavior and protocol-level tests. Add JSON-RPC only if the deployment actually uses that separate interface.
-5. Establish the Rust backend API boundary and replace the current direct JSON login request with a backend-mediated, protocol-correct authentication flow. Keep RPC credentials/tokens server-side.
-6. Add read-only engine status/version services and connect the dashboard's engine state to observed Framework responses.
-7. Add integration tests for workspace isolation, auth failure, RPC timeout, malformed responses and token/session handling.
+3. Confirm the target Framework version and RPC service/endpoint, then run a controlled connection test against that actual instance. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
+4. Build the Rust `backend/` service around the RPC crate: authenticated application API, operator authorization, scope policy, audit events and service orchestration.
+5. Replace the current direct JSON login request with a backend-mediated MessagePack authentication flow. Keep Framework credentials and tokens server-side.
+6. Add read-only engine status/version API routes and connect the dashboard's engine state to observed Framework responses.
+7. Add integration tests for authentication against a real Framework service, token expiry, RPC timeout, malformed responses, workspace isolation and session handling.
 
 ## References
 
