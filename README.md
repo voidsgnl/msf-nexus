@@ -63,15 +63,15 @@ The repository includes coordinated startup and shutdown scripts. The RPC integr
 
 1. Copy `.env.example` to `.env`.
 2. Configure `MSF_RPC_URL` and set `MSF_RPC_PROTOCOL=msgpack` for the standard Metasploit MessagePack RPC service.
-3. Configure the Nexus operator username and Argon2id password hash in `.env`.
-4. Start all services from the repository root:
+3. Set `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` in `.env` using the credentials printed when the Framework RPC service starts. Alternatively, provide an existing `MSF_RPC_TOKEN`.
+4. Configure the Nexus operator username and Argon2id password hash in `.env` when operator authentication is enabled.
+5. Start all services from the repository root:
 
    ```bash
    bash ./start.sh
    ```
 
-5. The startup supervisor requests the Framework RPC username and password before launching the backend. Password input is hidden. Credentials are passed to the backend through a private process pipe—not command-line arguments, environment variables or `.env`—and are retained in backend memory for session recovery.
-6. The backend authenticates with Framework and verifies the connection using `core.version` before the web application starts.
+6. The backend loads Framework RPC credentials from the root `.env` file, authenticates with Framework and verifies the connection using `core.version` before the web application starts. Credentials remain server-side and must never be committed.
 
 Open `http://127.0.0.1:3000` after startup. Press `Ctrl+C` in the startup terminal or run `bash ./stop.sh` from another terminal to stop the coordinated services.
 
