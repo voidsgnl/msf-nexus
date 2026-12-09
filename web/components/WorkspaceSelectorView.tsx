@@ -126,7 +126,7 @@ export function WorkspaceSelectorView() {
               OP
             </span>
             <span className="font-mono text-mono-sm text-dark-on-surface">
-              operator@nexus.local
+              Operator
             </span>
           </div>
 
@@ -170,7 +170,7 @@ export function WorkspaceSelectorView() {
               Select Active Workspace
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Choose a local demo workspace. Workspace switching is not yet connected to a backend.
+              Create a workspace for an assessment. Workspace records are currently stored in this browser.
             </p>
           </div>
           <button
@@ -243,7 +243,7 @@ export function WorkspaceSelectorView() {
         )}
 
         <p className="font-body text-body-sm text-dark-on-surface-variant">
-          Workspace records are saved in this browser. Sample host, session and finding data is not yet isolated per workspace; that will be enforced by the backend data layer.
+          Each workspace starts empty. Hosts, sessions, findings and other operational records appear only after they are added or retrieved from a connected Framework instance.
         </p>
 
         {/* Filter & Search Bar */}
