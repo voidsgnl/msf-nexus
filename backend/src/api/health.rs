@@ -1,6 +1,6 @@
 //! Process health endpoint. This reports the API process only, not Framework state.
 
-use axum::{http::StatusCode, Json};
+use axum::{Json, http::StatusCode};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -21,7 +21,10 @@ pub async fn health() -> (StatusCode, Json<HealthResponse>) {
 
 #[cfg(test)]
 mod tests {
-    use axum::{body::Body, http::{Request, StatusCode}};
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
     use tower::ServiceExt;
 
     use crate::router;
