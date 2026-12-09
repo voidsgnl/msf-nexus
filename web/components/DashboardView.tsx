@@ -144,6 +144,45 @@ export function DashboardView() {
   const sshKeyCount = credentials.filter((credential) => credential.type === 'SSH Key').length;
   const apiTokenCount = credentials.filter((credential) => credential.type === 'API Token').length;
 
+  if (
+    hosts.length === 0 &&
+    sessions.length === 0 &&
+    credentials.length === 0 &&
+    listeners.length === 0 &&
+    vulnerabilities.length === 0 &&
+    activityLog.length === 0
+  ) {
+    return (
+      <main className="flex-1 p-gutter-lg flex flex-col gap-gutter-md bg-dark-background min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="font-headline text-headline-lg text-dark-on-surface">Dashboard</h1>
+          <span className="font-mono text-mono-sm text-dark-on-surface-variant">No operational records</span>
+        </div>
+        <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-lg flex flex-col items-center text-center gap-3 min-h-72 justify-center">
+          <Network className="w-9 h-9 text-dark-on-surface-variant" aria-hidden="true" />
+          <h2 className="font-headline text-title-lg text-dark-on-surface">Workspace is clean</h2>
+          <p className="max-w-xl font-body text-body-sm text-dark-on-surface-variant">
+            No hosts, sessions, credentials, findings, listeners or activity records are loaded. Nexus does not create example operational data.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-body-sm">
+            <span className={`font-mono ${engineStatusClass}`}>Framework: {engineStatusLabel}</span>
+            {csrfToken && (
+              <button
+                type="button"
+                onClick={reconnectFramework}
+                disabled={reconnecting}
+                className="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm disabled:opacity-50"
+              >
+                {reconnecting ? 'Reconnecting…' : 'Reconnect Framework'}
+              </button>
+            )}
+          </div>
+          {engineMessage && <p role="status" className="font-body text-body-sm text-dark-on-surface-variant">{engineMessage}</p>}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="flex-1 p-gutter-lg flex flex-col gap-gutter-md bg-dark-background min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -152,11 +191,11 @@ export function DashboardView() {
           <button
             type="button"
             onClick={syncNow}
-            aria-label="Refresh local demo view"
+            aria-label="Refresh dashboard data"
             className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-primary transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Demo data: {lastSyncedLabel}</span>
+            <span>Last refresh: {lastSyncedLabel}</span>
           </button>
           <button
             type="button"
@@ -229,11 +268,11 @@ export function DashboardView() {
                 <span className="font-label text-label-md">Active Sessions</span>
               </div>
               <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-                {activeSessions.length} Sample Records
+                {activeSessions.length} Sessions
               </div>
             </div>
             <span className="px-2 py-0.5 rounded-full bg-success-container/70 border border-success/40 text-on-success-container font-label text-label-sm whitespace-nowrap shrink-0">
-              Sample session records
+              Session records
             </span>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -256,7 +295,7 @@ export function DashboardView() {
               <span className="font-label text-label-md">Exposure Summary</span>
             </div>
             <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-              {vulnerabilities.length} Sample Findings
+              {vulnerabilities.length} Findings
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -281,7 +320,7 @@ export function DashboardView() {
               <span className="font-label text-label-md">Loot &amp; Credentials</span>
             </div>
             <div className="font-headline text-[24px] leading-7 font-bold text-dark-on-surface tabular-nums">
-              {credentials.length} Sample Records
+              {credentials.length} Records
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -302,7 +341,7 @@ export function DashboardView() {
           <header className="flex items-center justify-between gap-2 pb-1 border-b border-dark-outline-variant/60">
             <div className="flex items-center gap-gutter-xs">
               <Activity className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Sample Recon Activity</h2>
+              <h2 className="font-headline text-title-sm text-dark-on-surface">Recon Activity</h2>
             </div>
             <Link href="/recon" className="font-label text-label-sm text-dark-primary hover:underline whitespace-nowrap shrink-0">
               Open Recon
@@ -574,7 +613,7 @@ export function DashboardView() {
           <header className="flex items-center justify-between pb-1 border-b border-dark-outline-variant/60">
             <div className="flex items-center gap-gutter-xs">
               <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Sample Sessions</h2>
+              <h2 className="font-headline text-title-sm text-dark-on-surface">Active Sessions</h2>
             </div>
             <Link
               href="/sessions"
@@ -647,14 +686,14 @@ export function DashboardView() {
             <div className="flex items-center gap-gutter-xs">
               <History className="w-4 h-4 text-dark-primary" aria-hidden="true" />
               <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Recent Demo Activity &amp; Task Fixtures
+                Recent Activity &amp; Tasks
               </h2>
             </div>
             <Link href="/tasks" className="font-label text-label-sm text-dark-primary hover:underline whitespace-nowrap shrink-0">
               View Job Queue
             </Link>
           </header>
-          <div className="font-label text-label-sm text-dark-on-surface">Local sample activity records</div>
+          <div className="font-label text-label-sm text-dark-on-surface">Workspace activity records</div>
           <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-gutter-sm font-mono text-mono-sm space-y-2 flex-1">
             {activityLog.slice(0, 6).map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-2">
@@ -690,7 +729,7 @@ export function DashboardView() {
                 <Database className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
                 <span>Database</span>
               </span>
-              <span className="text-success font-mono text-mono-sm">Local demo state</span>
+              <span className="text-success font-mono text-mono-sm">Local workspace state</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
