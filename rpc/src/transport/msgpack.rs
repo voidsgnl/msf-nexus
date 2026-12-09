@@ -36,7 +36,9 @@ impl MessagePackTransport {
             .connect_timeout(config.timeout.min(std::time::Duration::from_secs(10)))
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|_| RpcError::Configuration("Could not initialize the RPC HTTP client.".into()))?;
+            .map_err(|_| {
+                RpcError::Configuration("Could not initialize the RPC HTTP client.".into())
+            })?;
 
         Ok(Self { config, http })
     }
@@ -47,7 +49,9 @@ impl MessagePackTransport {
         }
 
         if request.params.len() > 256 {
-            return Err(RpcError::Protocol("RPC request contains too many parameters.".into()));
+            return Err(RpcError::Protocol(
+                "RPC request contains too many parameters.".into(),
+            ));
         }
 
         let mut values = Vec::with_capacity(request.params.len() + 2);
@@ -62,11 +66,13 @@ impl MessagePackTransport {
         }
 
         values.extend(request.params.into_iter().map(RpcParam::into_value));
-        let encoded =
-            rmp_serde::to_vec(&values).map_err(|_| RpcError::Protocol("Could not encode RPC request.".into()))?;
+        let encoded = rmp_serde::to_vec(&values)
+            .map_err(|_| RpcError::Protocol("Could not encode RPC request.".into()))?;
 
         if encoded.len() > MAX_REQUEST_BYTES {
-            return Err(RpcError::Protocol("RPC request exceeded the 1 MiB limit.".into()));
+            return Err(RpcError::Protocol(
+                "RPC request exceeded the 1 MiB limit.".into(),
+            ));
         }
 
         Ok(encoded)
@@ -85,7 +91,9 @@ impl MessagePackTransport {
             .content_length()
             .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
         {
-            return Err(RpcError::Protocol("Framework RPC response exceeded the 16 MiB limit.".into()));
+            return Err(RpcError::Protocol(
+                "Framework RPC response exceeded the 16 MiB limit.".into(),
+            ));
         }
 
         let content_type = response
@@ -106,11 +114,9 @@ impl MessagePackTransport {
 
         // Read incrementally so chunked responses cannot bypass the size limit.
         let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| RpcError::Transport("Failed while reading Framework RPC response.".into()))?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|_| {
+            RpcError::Transport("Failed while reading Framework RPC response.".into())
+        })? {
             if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
                 return Err(RpcError::Protocol(
                     "Framework RPC response exceeded the 16 MiB limit.".into(),
@@ -119,8 +125,9 @@ impl MessagePackTransport {
             body.extend_from_slice(&chunk);
         }
 
-        let value = rmp_serde::from_slice::<Value>(&body)
-            .map_err(|_| RpcError::Decode("Framework RPC returned invalid MessagePack data.".into()))?;
+        let value = rmp_serde::from_slice::<Value>(&body).map_err(|_| {
+            RpcError::Decode("Framework RPC returned invalid MessagePack data.".into())
+        })?;
 
         Ok(RpcResponse { value })
     }
@@ -229,10 +236,7 @@ mod tests {
 
     #[test]
     fn refuses_requests_with_excessive_parameter_counts() {
-        let request = RpcRequest::new(
-            "auth.login",
-            (0..257).map(|_| Value::Null.into()).collect(),
-        );
+        let request = RpcRequest::new("auth.login", (0..257).map(|_| Value::Null.into()).collect());
 
         assert!(matches!(
             MessagePackTransport::encode_request(request),
