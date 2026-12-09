@@ -1,7 +1,7 @@
 //! MSF Nexus application backend.
- //!
- //! The backend is the only application-facing boundary to the RPC crate.
- //! Framework credentials and RPC tokens must remain server-side.
+//!
+//! The backend is the only application-facing boundary to the RPC crate.
+//! Framework credentials and RPC tokens must remain server-side.
 
 pub mod api;
 pub mod config;
@@ -9,11 +9,7 @@ pub mod state;
 
 use std::{env, sync::Arc};
 
-use msf_nexus_rpc::{
-    RpcConfig, RpcProtocol,
-    client::RpcClient,
-    transport::msgpack::MessagePackTransport,
-};
+use msf_nexus_rpc::{RpcConfig, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport};
 use secrecy::SecretString;
 
 use crate::state::{AppState, EngineRuntime};
