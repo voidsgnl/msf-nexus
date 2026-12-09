@@ -166,8 +166,11 @@ mod tests {
 
     #[test]
     fn encodes_authenticated_call_with_token_before_arguments() {
-        let request = RpcRequest::new("core.version", vec![Value::String("extra-argument".into()).into()])
-            .with_token("framework-token");
+        let request = RpcRequest::new(
+            "core.version",
+            vec![Value::String("extra-argument".into()).into()],
+        )
+        .with_token("framework-token");
 
         let encoded = MessagePackTransport::encode_request(request).unwrap();
         let decoded: Vec<Value> = rmp_serde::from_slice(&encoded).unwrap();
