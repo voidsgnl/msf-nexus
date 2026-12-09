@@ -44,7 +44,7 @@ const PAYLOAD_PRESETS: { label: string; payload: string; protocol: ListenerHandl
   },
 ];
 
-const INITIAL_PIVOT_ROUTES = [];
+const INITIAL_PIVOT_ROUTES: Array<{ id: string; subnet: string; status: string; gatewaySession: string; iface: string }> = [];
 
 export function ListenersView() {
   const { listeners, addListener, toggleListenerStatus, removeListener, sessions, pushActivity } =
