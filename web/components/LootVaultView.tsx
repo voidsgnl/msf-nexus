@@ -11,7 +11,7 @@ export function LootVaultView() {
     lootFiles,
   } = useNexus();
 
-  const [selectedCredId, setSelectedCredId] = useState<string>(credentials[0]?.id || 'cred-1');
+  const [selectedCredId, setSelectedCredId] = useState<string>(credentials[0]?.id || '');
   const [filterText, setFilterText] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -19,11 +19,11 @@ export function LootVaultView() {
   const [sprayScope, setSprayScope] = useState('');
   const [sprayProto, setSprayProto] = useState('SMB / WinRM (psexec)');
   const [importOpen, setImportOpen] = useState(false);
-  const [importHost, setImportHost] = useState('10.0.4.12 (Linux-DB-01)');
-  const [importAccount, setImportAccount] = useState('postgres');
-  const [importRealm, setImportRealm] = useState('LOCALHOST');
+  const [importHost, setImportHost] = useState('');
+  const [importAccount, setImportAccount] = useState('');
+  const [importRealm, setImportRealm] = useState('');
   const [importType, setImportType] = useState<'NTLM Hash' | 'SHA-512 Hash' | 'SSH Key' | 'API Token'>('API Token');
-  const [importVal, setImportVal] = useState('tok_live_98f3a1c0...44e1');
+  const [importVal, setImportVal] = useState('');
 
   const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
 
@@ -175,7 +175,7 @@ export function LootVaultView() {
           <div className="flex items-center justify-between gap-2 mt-0.5">
             <span className="font-label text-label-sm text-dark-on-surface-variant">{credentials.filter((c) => c.type === 'NTLM Hash').length} NTLM, {credentials.filter((c) => c.type === 'SHA-512 Hash').length} SHA-512</span>
             <span className="px-1.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-[10px]">
-              Demo Records
+              Records
             </span>
           </div>
         </article>
