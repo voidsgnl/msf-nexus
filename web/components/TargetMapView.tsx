@@ -68,9 +68,9 @@ export function TargetMapView() {
   const [collapsedSubnets, setCollapsedSubnets] = useState<Record<string, boolean>>({});
   const [treeCollapsed, setTreeCollapsed] = useState(false);
   const [addTargetOpen, setAddTargetOpen] = useState(false);
-  const [newIp, setNewIp] = useState('10.0.4.145');
-  const [newHostname, setNewHostname] = useState('API-GW-02');
-  const [newSubnet, setNewSubnet] = useState('10.0.4.0/24');
+  const [newIp, setNewIp] = useState('');
+  const [newHostname, setNewHostname] = useState('');
+  const [newSubnet, setNewSubnet] = useState('');
   const [newOs, setNewOs] = useState<'Linux' | 'Win' | 'IoT'>('Linux');
 
   // Topology controls
@@ -82,10 +82,10 @@ export function TargetMapView() {
 
   // Module Configuration panel
   const [activeTab, setActiveTab] = useState<'options' | 'modules' | 'advanced' | 'dependencies'>('options');
-  const [rhosts, setRhosts] = useState(`${selectedHost.ip} (Selected target)`);
-  const [rport, setRport] = useState('445 (SMB)');
+  const [rhosts, setRhosts] = useState(selectedHost ? `${selectedHost.ip} (Selected target)` : '');
+  const [rport, setRport] = useState('');
   const [payloadSession, setPayloadSession] = useState('windows/x64/session/reverse_tcp');
-  const [lhost, setLhost] = useState('10.0.4.5 (tun0)');
+  const [lhost, setLhost] = useState('');
   const [lport, setLport] = useState('4444');
   const [threadsVal, setThreadsVal] = useState('4');
 
@@ -216,6 +216,26 @@ export function TargetMapView() {
     setCopiedConsole(true);
     window.setTimeout(() => setCopiedConsole(false), 1500);
   };
+
+  if (!selectedHost || !selectedModule) {
+    return (
+      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
+        <div>
+          <h1 className="font-headline text-headline-lg text-dark-on-surface">Target Map</h1>
+          <p className="font-body text-body-sm text-dark-on-surface-variant">
+            Network topology and target intelligence from the active workspace.
+          </p>
+        </div>
+        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <Network className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
+          <h2 className="font-headline text-title-md text-dark-on-surface">No target data available</h2>
+          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
+            This workspace has no target or module records. Target topology will appear when data is retrieved from the connected Framework.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="flex-1 p-gutter-sm grid grid-cols-12 gap-gutter-sm bg-dark-background min-w-0">
