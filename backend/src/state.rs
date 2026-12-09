@@ -3,9 +3,7 @@
 use std::sync::Arc;
 
 use msf_nexus_rpc::{
-    auth::session::FrameworkSession,
-    client::RpcClient,
-    transport::msgpack::MessagePackTransport,
+    auth::session::FrameworkSession, client::RpcClient, transport::msgpack::MessagePackTransport,
 };
 use secrecy::SecretString;
 
@@ -52,9 +50,8 @@ impl EngineRuntime {
         client: Arc<RpcClient<MessagePackTransport>>,
         token: Option<SecretString>,
     ) -> Self {
-        let session = token.map(|token| {
-            Arc::new(FrameworkSession::with_existing_token(client, token))
-        });
+        let session =
+            token.map(|token| Arc::new(FrameworkSession::with_existing_token(client, token)));
 
         Self {
             mode: EngineMode::Configured,
