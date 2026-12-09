@@ -962,40 +962,16 @@ export function TargetMapView() {
                   <button
                     type="button"
                     onClick={() => {
-                      const ip = rhosts.trim().split(' ')[0] || selectedHost.ip;
-                      const port = Number(rport.split(' ')[0]);
-                      if (!ip || !Number.isInteger(port) || port < 1 || port > 65535) {
-                        appendConsole({ htmlType: 'warn', prefix: '[!]', text: 'Enter a target and a valid port (1–65535) before queueing this demo request.' });
-                        return;
-                      }
-                      const taskId = addTask({
-                        name: selectedModule.path,
-                        command: `use ${selectedModule.path}; set RHOSTS ${ip}; set RPORT ${port}; run`,
-                        scope: ip,
-                        priority: 'Normal',
-                        progress: 0,
-                        status: 'Queued',
-                        summary: 'Demo request queued locally; awaiting Metasploit engine integration.',
-                        ipsScanned: '—',
-                        portsFound: '—',
-                        workers: 1,
-                      });
                       appendConsole({
                         htmlType: 'warn',
-                        prefix: '[DEMO]',
-                        text: `Request #${taskId} queued for ${selectedModule.name} on ${ip}:${port}. No module was executed and no network traffic was sent.`,
-                      });
-                      appendScannerLog(`Demo request #${taskId} queued for ${selectedModule.name}; not executed`);
-                      pushActivity({
-                        tag: '[*]',
-                        tone: 'primary',
-                        text: `Demo request #${taskId} queued for ${selectedModule.name}; no engine connected.`,
+                        prefix: '[!]',
+                        text: 'Module checks cannot be queued until the Framework job API is connected. No operation was performed.',
                       });
                     }}
                     className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm hover:brightness-110 cursor-pointer whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Queue Demo Check</span>
+                    <span>Request Check</span>
                   </button>
                 </div>
               </div>
