@@ -13,7 +13,7 @@ const SCAN_PRESETS = [
 ];
 
 export function ScanReconView() {
-  const { hosts, tasks, addTask, safeMode, taskSettings } = useNexus();
+  const { hosts, tasks, safeMode, taskSettings } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('');
   const [selectedPreset, setSelectedPreset] = useState('');
