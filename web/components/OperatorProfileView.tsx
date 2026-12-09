@@ -138,18 +138,18 @@ export function OperatorProfileView() {
 
           <div className="flex flex-col gap-gutter-xs">
             {workspaces.map((ws) => {
-              const active = workspace === ws.id;
+              const active = workspace === ws.name;
               return (
                 <button
-                  key={ws.id}
+                  key={ws.name}
                   type="button"
                   onClick={() => {
-                    setWorkspace(ws.id);
-                    setSavedNotice(`Switched active workspace scope to ${ws.title}.`);
+                    setWorkspace(ws.name);
+                    setSavedNotice(`Switched active workspace scope to ${ws.name}.`);
                     pushActivity({
                       tag: '[*]',
                       tone: 'primary',
-                      text: `Switched active workspace to ${ws.title}`,
+                      text: `Switched active workspace to ${ws.name}`,
                     });
                   }}
                   className={`w-full text-left rounded p-gutter-sm border transition-colors cursor-pointer flex items-start justify-between gap-3 ${
@@ -160,13 +160,13 @@ export function OperatorProfileView() {
                 >
                   <div className="min-w-0">
                     <div className="font-mono text-mono-md text-dark-primary font-medium">
-                      {ws.title}
+                      {ws.name}
                     </div>
                     <div className="font-body text-body-sm text-dark-on-surface-variant mt-0.5">
-                      {ws.desc}
+                      {ws.description}
                     </div>
                     <div className="font-mono text-mono-sm text-dark-on-surface mt-1">
-                      CIDR Scope: {ws.scope}
+                      CIDR Scope: {ws.cidr}
                     </div>
                   </div>
                   <span
@@ -198,7 +198,7 @@ export function OperatorProfileView() {
             <input
               type="text"
               value={operatorAlias}
-              onChange={(e) => setOperatorAlias(e.target.value)}
+              onChange={(e) => updateOperatorPreferences({ alias: e.target.value })}
               className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface focus:border-dark-primary outline-none"
             />
           </label>
@@ -208,7 +208,7 @@ export function OperatorProfileView() {
             <input
               type="text"
               value={operatorRole}
-              onChange={(e) => setOperatorRole(e.target.value)}
+              onChange={(e) => updateOperatorPreferences({ role: e.target.value })}
               className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface focus:border-dark-primary outline-none"
             />
           </label>
@@ -301,7 +301,7 @@ export function OperatorProfileView() {
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => updateOperatorPreferences({ consoleDensity: mode })
+                  onClick={() => updateOperatorPreferences({ consoleDensity: mode })}
                   className={`px-2 py-0.5 rounded-sm font-label text-label-sm capitalize cursor-pointer ${
                     consoleDensity === mode
                       ? 'bg-dark-primary-container text-dark-on-primary-container'
