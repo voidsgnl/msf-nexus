@@ -30,10 +30,7 @@ impl<T: RpcTransport> FrameworkSession<T> {
     }
 
     /// Initialize a session from a token provisioned by trusted server config.
-    pub fn with_existing_token(
-        client: Arc<RpcClient<T>>,
-        token: SecretString,
-    ) -> Self {
+    pub fn with_existing_token(client: Arc<RpcClient<T>>, token: SecretString) -> Self {
         Self {
             client,
             token: RwLock::new(Some(token)),
@@ -140,7 +137,10 @@ mod tests {
         let session = FrameworkSession::new(client);
 
         assert!(!session.is_authenticated().await);
-        assert!(matches!(session.version().await, Err(RpcError::Authentication)));
+        assert!(matches!(
+            session.version().await,
+            Err(RpcError::Authentication)
+        ));
 
         session.login("operator", "test-password").await.unwrap();
         assert!(session.is_authenticated().await);
@@ -164,6 +164,9 @@ mod tests {
         let client = Arc::new(RpcClient::new(transport));
         let session = FrameworkSession::new(client);
 
-        assert!(matches!(session.logout().await, Err(RpcError::Authentication)));
+        assert!(matches!(
+            session.logout().await,
+            Err(RpcError::Authentication)
+        ));
     }
 }
