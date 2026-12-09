@@ -341,8 +341,8 @@ export function DashboardView() {
               {
                 name: 'HTTP Banner Grab',
                 scope: '(192.168.50.0/24)',
-                status: '100% Complete',
-                statusTone: 'text-success',
+                status: 'Sample result',
+                statusTone: 'text-dark-on-surface-variant',
                 detail: '8 web services',
               },
               {
