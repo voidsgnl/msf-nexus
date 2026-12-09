@@ -182,6 +182,9 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   // Load browser-persisted UI preferences and workspace registry before writing state.
   useEffect(() => {
     try {
+      // Discard pre-cleanup browser snapshots so old fixture records cannot reappear.
+      window.localStorage.removeItem('metasploit_nexus_state_v1');
+      window.localStorage.removeItem('metasploit_nexus_state_v2');
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
