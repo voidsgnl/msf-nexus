@@ -7,14 +7,25 @@ use msf_nexus_rpc::{
 };
 use secrecy::SecretString;
 
+use crate::auth::OperatorAuth;
+
 #[derive(Clone)]
 pub struct AppState {
     pub engine: EngineRuntime,
+    pub operator_auth: Option<OperatorAuth>,
 }
 
 impl AppState {
     pub fn new(engine: EngineRuntime) -> Self {
-        Self { engine }
+        Self {
+            engine,
+            operator_auth: None,
+        }
+    }
+
+    pub fn with_operator_auth(mut self, operator_auth: Option<OperatorAuth>) -> Self {
+        self.operator_auth = operator_auth;
+        self
     }
 }
 
