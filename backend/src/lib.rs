@@ -15,8 +15,7 @@ use std::{
 };
 
 use msf_nexus_rpc::{
-    RpcConfig, RpcError, RpcProtocol, client::RpcClient,
-    transport::msgpack::MessagePackTransport,
+    RpcConfig, RpcError, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport,
 };
 use secrecy::SecretString;
 
@@ -85,9 +84,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             RpcError::Transport(_) => {
                 "Framework RPC endpoint could not be reached. Check the configured URL and service."
             }
-            _ => {
-                "Framework RPC authentication or core.version verification failed."
-            }
+            _ => "Framework RPC authentication or core.version verification failed.",
         };
         return Err(std::io::Error::other(message).into());
     }
