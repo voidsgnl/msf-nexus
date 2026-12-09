@@ -25,14 +25,14 @@ pub async fn status(State(state): State<AppState>) -> Json<EngineStatusResponse>
             status: "unsupported_protocol",
             version: None,
         },
-        EngineMode::Configured => match (&state.engine.client, &state.engine.token) {
-            (_, None) => EngineStatusResponse {
+        EngineMode::Configured => match &state.engine.session {
+            None => EngineStatusResponse {
                 service: "metasploit-framework",
                 status: "unauthenticated",
                 version: None,
             },
-            (Some(client), Some(token)) => {
-                match msf_nexus_rpc::services::engine::version(client, token).await {
+            Some(session) => {
+                match session.version().await {
                     Ok(version) => EngineStatusResponse {
                         service: "metasploit-framework",
                         status: "connected",
@@ -50,11 +50,6 @@ pub async fn status(State(state): State<AppState>) -> Json<EngineStatusResponse>
                     }
                 }
             }
-            (None, Some(_)) => EngineStatusResponse {
-                service: "metasploit-framework",
-                status: "unavailable",
-                version: None,
-            },
         },
     };
 
@@ -71,7 +66,7 @@ mod tests {
 
     use crate::{
         router,
-        state::{AppState, EngineRuntime},
+        state::{AppState, EngineMode, EngineRuntime},
     };
 
     #[tokio::test]
@@ -104,9 +99,8 @@ mod tests {
     #[tokio::test]
     async fn engine_status_reports_unauthenticated_without_a_token() {
         let runtime = EngineRuntime {
-            mode: crate::state::EngineMode::Configured,
-            client: None,
-            token: None,
+            mode: EngineMode::Configured,
+            session: None,
         };
         let response = router(AppState::new(runtime))
             .oneshot(
