@@ -57,7 +57,7 @@ export function ListenersView() {
   const [formLhost, setFormLhost] = useState('');
   const [formLport, setFormLport] = useState('8443');
   const [formProtocol, setFormProtocol] = useState<ListenerHandler['protocol']>('HTTPS');
-  const [handlerOutput, setHandlerOutput] = useState<string[]>([]));
+  const [handlerOutput, setHandlerOutput] = useState<string[]>([]);
 
   const activeListeners = useMemo(
     () => listeners.filter((l) => l.status === 'Listening').length,
