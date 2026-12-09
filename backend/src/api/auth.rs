@@ -120,7 +120,9 @@ fn cookie_value(headers: &HeaderMap) -> Option<String> {
 }
 
 fn csrf_value(headers: &HeaderMap) -> Option<&str> {
-    headers.get("x-csrf-token").and_then(|value| value.to_str().ok())
+    headers
+        .get("x-csrf-token")
+        .and_then(|value| value.to_str().ok())
 }
 
 fn auth_error_response(error: AuthError) -> Response {
