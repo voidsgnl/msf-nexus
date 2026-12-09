@@ -12,7 +12,11 @@ pub struct RpcRequest {
 
 impl RpcRequest {
     pub fn new(method: impl Into<String>, params: Vec<Value>) -> Self {
-        Self { method: method.into(), token: None, params }
+        Self {
+            method: method.into(),
+            token: None,
+            params,
+        }
     }
 
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
