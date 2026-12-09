@@ -71,12 +71,16 @@ export function ListenersView() {
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formLhost.trim()) {
+      setHandlerOutput((prev) => [...prev, '[!] Enter a bind address before saving this listener configuration.']);
+      return;
+    }
     const parsedPort = Math.max(1, Math.min(65535, Number(formLport) || 4444));
     const trimmedName = formName.trim() || `${formProtocol} Handler :${parsedPort}`;
     addListener({
       name: trimmedName,
       payload: formPayload,
-      lhost: formLhost.trim() || '10.0.4.5',
+      lhost: formLhost.trim(),
       lport: parsedPort,
       protocol: formProtocol,
       status: 'Listening',
@@ -84,9 +88,9 @@ export function ListenersView() {
     setHandlerOutput((prev) => [
       ...prev,
       `msf6 exploit(multi/handler) > set PAYLOAD ${formPayload}`,
-      `msf6 exploit(multi/handler) > set LHOST ${formLhost.trim() || '10.0.4.5'}`,
+      `msf6 exploit(multi/handler) > set LHOST ${formLhost.trim()}`,
       `msf6 exploit(multi/handler) > set LPORT ${parsedPort}`,
-      `[DEMO] Listener configuration added locally for ${formLhost.trim() || '10.0.4.5'}:${parsedPort}. No socket was opened.`,
+      `[LOCAL] Listener configuration saved in this browser for ${formLhost.trim()}:${parsedPort}. No socket was opened.`,
     ]);
     setShowCreateForm(false);
   };
@@ -128,7 +132,7 @@ export function ListenersView() {
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
             <Radio className="w-4 h-4 text-success" aria-hidden="true" />
             <span>
-              Demo Listener Records: <strong className="text-success">{activeListeners}</strong> / {listeners.length}
+              Listener Configurations: <strong className="text-success">{activeListeners}</strong> / {listeners.length}
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
@@ -462,14 +466,14 @@ export function ListenersView() {
                   addListener({
                     name: preset.label,
                     payload: preset.payload,
-                    lhost: '10.0.4.5',
+                    lhost: formLhost.trim(),
                     lport: preset.defaultPort,
                     protocol: preset.protocol,
                     status: 'Listening',
                   });
                   setHandlerOutput((prev) => [
                     ...prev,
-                    `[+] Quick-started ${preset.protocol} handler on 10.0.4.5:${preset.defaultPort}`,
+                    `[LOCAL] Selected ${preset.protocol} handler preset. Configure an LHOST before saving.`,
                   ]);
                 }}
                 className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant p-2 hover:border-dark-primary transition-colors cursor-pointer flex items-center justify-between gap-2"
@@ -479,7 +483,7 @@ export function ListenersView() {
                     {preset.label}
                   </div>
                   <div className="font-mono text-mono-sm text-dark-on-surface-variant truncate">
-                    10.0.4.5:{preset.defaultPort} · {preset.payload}
+                    LHOST required · {preset.defaultPort} · {preset.payload}
                   </div>
                 </div>
                 <CheckCircle2 className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />
@@ -495,7 +499,7 @@ export function ListenersView() {
           <span className="font-mono text-mono-md text-dark-on-surface">
             msfconsole (Handler Output)
           </span>
-          <span className="font-mono text-mono-sm text-success">demo configuration only</span>
+          <span className="font-mono text-mono-sm text-success">Local configuration only</span>
         </header>
         <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm space-y-0.5 overflow-y-auto">
           {handlerOutput.map((line, i) => (
