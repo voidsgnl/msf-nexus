@@ -27,7 +27,10 @@ mod tests {
     };
     use tower::ServiceExt;
 
-    use crate::{router, state::{AppState, EngineRuntime}};
+    use crate::{
+        router,
+        state::{AppState, EngineRuntime},
+    };
 
     #[tokio::test]
     async fn health_endpoint_reports_api_process_only() {
