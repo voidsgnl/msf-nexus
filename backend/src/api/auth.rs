@@ -47,7 +47,7 @@ pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>
             .into_response();
     };
 
-    match auth.login(body.username.trim(), &body.password) {
+    let response = match auth.login(body.username.trim(), &body.password) {
         Ok((session_id, session)) => {
             let mut response = Json(LoginResponse {
                 authenticated: true,
@@ -65,7 +65,8 @@ pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>
             }
         }
         Err(error) => auth_error_response(error),
-    }
+    };
+    no_store(response)
 }
 
 pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -77,14 +78,15 @@ pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Respo
             .into_response();
     };
 
-    match auth.validate(cookie_value(&headers).as_deref()) {
+    let response = match auth.validate(cookie_value(&headers).as_deref()) {
         Ok(session) => Json(LoginResponse {
             authenticated: true,
             csrf_token: session.csrf_token,
         })
         .into_response(),
         Err(error) => auth_error_response(error),
-    }
+    };
+    no_store(response)
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -110,9 +112,9 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
     match HeaderValue::from_str(&cookie) {
         Ok(value) => {
             response.headers_mut().insert(header::SET_COOKIE, value);
-            response
+            no_store(response)
         }
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(_) => no_store(StatusCode::INTERNAL_SERVER_ERROR.into_response()),
     }
 }
 
@@ -145,5 +147,16 @@ fn auth_error_response(error: AuthError) -> Response {
             "Authentication operation failed.",
         ),
     };
-    (status, Json(json!({"error": message}))).into_response()
+    no_store((status, Json(json!({"error": message}))).into_response())
+}
+
+fn no_store(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate, private"),
+    );
+    response
+        .headers_mut()
+        .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+    response
 }
