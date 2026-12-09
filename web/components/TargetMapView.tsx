@@ -93,22 +93,8 @@ export function TargetMapView() {
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [consoleInput, setConsoleInput] = useState('');
   const [copiedConsole, setCopiedConsole] = useState(false);
-  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([
-    { id: '0', htmlType: 'warn', prefix: '[DEMO]', text: 'Sample console transcript. No Metasploit engine is connected and no hosts have been contacted.' },
-    { id: '1', htmlType: 'prompt', prefix: 'msf6 auxiliary(scanner/smb/smb_ms17_010) >', text: 'run' },
-    { id: '2', htmlType: 'info', prefix: '[SAMPLE]', text: '10.0.4.112:445 - Example SMB dialect check output.' },
-    { id: '3', htmlType: 'info', prefix: '[SAMPLE]', text: '10.0.4.112:445 - Example OS fingerprint: Windows Server 2019 Standard 17763.' },
-    { id: '4', htmlType: 'info', prefix: '[SAMPLE]', text: '10.0.4.112:445 - Example service record for port 445.' },
-    { id: '5', htmlType: 'info', prefix: '[SAMPLE]', text: 'Example session record #3 (10.0.4.5:4444 -> 10.0.4.112). No session exists on a remote host.' },
-  ]);
-  const [scannerLogs, setScannerLogs] = useState<string[]>([
-    '[DEMO] Sample activity timeline — not live scanner output.',
-    '[SAMPLE] Scanner task record for subnet 10.0.4.0/24.',
-    '[SAMPLE] Example service record for 10.0.4.112:445.',
-    '[SAMPLE] Example workspace state event.',
-    '[SAMPLE] Example session #3 heartbeat event.',
-    '[SAMPLE] Example loot index event (4 items).',
-  ]);
+  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]));
+  const [scannerLogs, setScannerLogs] = useState<string[]>([]));
 
   const consoleEndRef = useRef<HTMLDivElement>(null);
 
