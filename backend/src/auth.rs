@@ -64,11 +64,12 @@ impl OperatorAuth {
         let username = env::var("NEXUS_OPERATOR_USERNAME").ok();
         let password_hash = env::var("NEXUS_OPERATOR_PASSWORD_HASH").ok();
 
-        let (Some(username), Some(password_hash)) = (username, password_hash) else {
-            if username.is_some() || password_hash.is_some() {
+        let (username, password_hash) = match (username, password_hash) {
+            (Some(username), Some(password_hash)) => (username, password_hash),
+            (None, None) => return Ok(None),
+            _ => {
                 return Err("NEXUS_OPERATOR_USERNAME and NEXUS_OPERATOR_PASSWORD_HASH must be configured together".into());
             }
-            return Ok(None);
         };
 
         if username.trim().is_empty() {
