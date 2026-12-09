@@ -5,7 +5,7 @@ import { Code2, Copy, Play, Search, ShieldCheck, SlidersHorizontal, X } from 'lu
 import { useNexus } from '@/lib/nexus-store';
 
 export function ModuleBrowserView() {
-  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp, addTask, pushActivity } =
+  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp, pushActivity } =
     useNexus();
 
   const [filterText, setFilterText] = useState('');
@@ -13,7 +13,7 @@ export function ModuleBrowserView() {
   const [platformFilter, setPlatformFilter] = useState('All');
   const [rankFilter, setRankFilter] = useState('All');
   const [disclosedFilter, setDisclosedFilter] = useState('All Time');
-  const [targetProfile, setTargetProfile] = useState('0 - Windows Server 2012/2016/2019 (x64)');
+  const [targetProfile, setTargetProfile] = useState('');
   const [rhostsVal, setRhostsVal] = useState(selectedHostIp || '');
   const [rportVal, setRportVal] = useState('445');
   const [threadsVal, setThreadsVal] = useState('4');
@@ -55,45 +55,15 @@ export function ModuleBrowserView() {
   const handleCheckTarget = () => {
     setConsoleOut((prev) => [
       ...prev,
-      `[*] Demo check requested for ${rhostsVal}:${rportVal} using ${selectedModule.name} (${targetProfile}).`,
-      `[!] DEMO ONLY: no network check was performed because the Metasploit engine is not connected.`,
+      '[!] Target checks are unavailable until the Framework module-check RPC operation is connected.',
     ]);
   };
 
   const handleRunModule = () => {
-    const port = Number(rportVal);
-    const threads = Number(threadsVal);
-    if (!rhostsVal.trim() || !Number.isInteger(port) || port < 1 || port > 65535) {
-      setConsoleOut((prev) => [...prev, '[!] Enter a target and a valid port (1–65535) before queueing this demo task.']);
-      return;
-    }
-    if (!Number.isInteger(threads) || threads < 1 || threads > 64) {
-      setConsoleOut((prev) => [...prev, '[!] Threads must be a whole number between 1 and 64.']);
-      return;
-    }
-
-    const taskId = addTask({
-      name: selectedModule.path,
-      command: `use ${selectedModule.path}; set RHOSTS ${rhostsVal}; set RPORT ${port}; run`,
-      scope: rhostsVal,
-      priority: 'Normal',
-      progress: 0,
-      status: 'Queued',
-      summary: 'Demo request queued locally; awaiting Metasploit engine integration.',
-      ipsScanned: '—',
-      portsFound: '—',
-      workers: threads,
-    });
     setConsoleOut((prev) => [
       ...prev,
-      `[*] Demo request #${taskId} queued: ${selectedModule.path} → ${rhostsVal}:${port}.`,
-      '[!] DEMO ONLY: no module was executed and no network traffic was sent.',
+      '[!] Module execution is unavailable until the backend Framework job API is connected.',
     ]);
-    pushActivity({
-      tag: '[*]',
-      tone: 'primary',
-      text: `Demo request for ${selectedModule.path} queued on ${rhostsVal}; no engine connected.`,
-    });
   };
 
   if (!selectedModule) {
