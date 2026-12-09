@@ -154,6 +154,26 @@ export function SessionManagerView() {
     setTermInput('');
   };
 
+  if (!currentSession) {
+    return (
+      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
+        <div>
+          <h1 className="font-headline text-headline-lg text-dark-on-surface">Session Manager</h1>
+          <p className="font-body text-body-sm text-dark-on-surface-variant">
+            Manage authenticated sessions established by the connected Metasploit Framework.
+          </p>
+        </div>
+        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <Terminal className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
+          <h2 className="font-headline text-title-md text-dark-on-surface">No active sessions</h2>
+          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
+            Session details will appear here when the Framework reports active sessions. No example sessions are loaded.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
       <div>
