@@ -138,11 +138,34 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed?.themeMode === 'light' || parsed?.themeMode === 'dark') setThemeMode(parsed.themeMode);
-        if (typeof parsed?.workspace === 'string') setWorkspace(parsed.workspace);
+        const selectedWorkspace = typeof parsed?.workspace === 'string'
+          ? parsed.workspace
+          : 'internal_pentest_scope';
+        const restoredWorkspaces: WorkspaceRecord[] = Array.isArray(parsed?.workspaces)
+          ? parsed.workspaces.filter((item: unknown): item is WorkspaceRecord =>
+              typeof item === 'object' &&
+              item !== null &&
+              typeof (item as WorkspaceRecord).name === 'string' &&
+              typeof (item as WorkspaceRecord).cidr === 'string'
+            )
+          : INITIAL_WORKSPACES;
+        if (!restoredWorkspaces.some((item) => item.name === selectedWorkspace)) {
+          restoredWorkspaces.push({
+            name: selectedWorkspace,
+            cidr: 'Scope not configured',
+            status: 'standby',
+            description: 'Restored selected workspace context. Define its scope before connecting an engine.',
+            hosts: 0,
+            sessions: 0,
+            findings: 0,
+            updatedLabel: 'Restored local record',
+          });
+        }
+        setWorkspace(selectedWorkspace);
+        setWorkspaces(restoredWorkspaces);
         if (typeof parsed?.safeMode === 'boolean') setSafeMode(parsed.safeMode);
         if (parsed?.taskSettings) setTaskSettings(parsed.taskSettings);
         if (parsed?.threatTags && typeof parsed.threatTags === 'object') setThreatTags(parsed.threatTags);
-        if (Array.isArray(parsed?.workspaces)) setWorkspaces(parsed.workspaces);
         if (parsed?.operatorPreferences) setOperatorPreferences({ ...DEFAULT_OPERATOR_PREFERENCES, ...parsed.operatorPreferences });
         if (parsed?.notificationPreferences) setNotificationPreferences({ ...DEFAULT_NOTIFICATION_PREFERENCES, ...parsed.notificationPreferences });
       }
