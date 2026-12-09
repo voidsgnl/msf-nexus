@@ -262,7 +262,24 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - The current login route assumes a JSON request/response shape. The actual Framework RPC protocol must be confirmed and the correct adapter implemented before claiming successful Framework authentication.
 - No build, lint, typecheck or browser integration test is claimed by this architecture document.
 
-## 8. Immediate next implementation tasks
+## 8. Implementation progress (2026-12-09)
+
+### Completed in the UI foundation
+- Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
+- Workspace creation validates IPv4 CIDR input, rejects duplicate workspace names, selects the new workspace and persists the record in browser local storage.
+- Selected workspace, registry, operator display preferences, terminal density, notification rule toggles, theme and existing UI preferences are persisted together.
+- Fixed hydration ordering so the initial default state is not written over existing local storage before it is read.
+- Restores a previously selected workspace into the registry if older local state contains its name but no corresponding workspace record.
+- Increased the shared typography scale and improved secondary-text/border contrast while retaining the dark slate-blue and cyan visual language.
+- Added a GitHub Actions workflow to run the web lint and production build on pushes and pull requests affecting the web application.
+
+### Current limitations (deliberate and visible)
+- Browser local storage is temporary single-browser persistence, not database persistence or multi-operator synchronization.
+- Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation.
+- No live Framework RPC connection, module execution, listener lifecycle, or worker dispatch has been implemented.
+- The login route still needs replacement with a protocol-correct RPC adapter. Do not configure it as a working Framework login until that work is complete.
+
+## 9. Immediate next implementation tasks
 
 1. Introduce a canonical `WorkspaceRecord` and stable `WorkspaceId` shared type.
 2. Move workspace registry and creation into `NexusProvider`; persist it locally until database persistence is added.
