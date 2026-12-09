@@ -156,7 +156,7 @@ fi
 
 (
   cd "$ROOT_DIR/web"
-  exec bun run dev -- --hostname 127.0.0.1
+  exec bun run dev --hostname 127.0.0.1
 ) &
 WEB_PID=$!
 printf '%s\n' "$WEB_PID" > "$WEB_PID_FILE"
