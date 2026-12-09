@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   Moon,
   Network,
   Radar,
@@ -67,12 +68,41 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   const [wsOpen, setWsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [authActionError, setAuthActionError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeSessionCount = useMemo(
     () => sessions.filter((s) => s.status !== 'Closed').length,
     [sessions]
   );
+
+  const handleLogout = async () => {
+    setAuthActionError(null);
+    try {
+      let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+      if (!csrfToken) {
+        const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+        if (!sessionResponse.ok) throw new Error('Could not validate the operator session.');
+        const session = (await sessionResponse.json()) as { csrf_token?: string };
+        csrfToken = session.csrf_token ?? null;
+      }
+      if (!csrfToken) throw new Error('The session CSRF token is unavailable.');
+
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': csrfToken },
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('The backend could not revoke the operator session.');
+
+      sessionStorage.removeItem('nexus_csrf_token');
+      router.replace('/login');
+    } catch (error) {
+      setAuthActionError(
+        error instanceof Error ? error.message : 'Unable to sign out. Check the authentication service.'
+      );
+    }
+  };
 
   const unreadAlertsCount = useMemo(
     () => alerts.filter((a) => !a.read).length,
@@ -352,9 +382,24 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
             >
               OP
             </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="w-7 h-7 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-error hover:bg-dark-surface-container-high transition-colors"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </header>
+
+      {authActionError && (
+        <div role="alert" className="px-gutter-md py-2 bg-dark-error-container text-dark-on-error-container text-body-sm">
+          {authActionError}
+        </div>
+      )}
 
       {/* Telemetry Sub-Bar */}
       <div className="h-9 px-gutter-md bg-dark-surface border-b border-dark-outline-variant flex items-center justify-between gap-gutter-md shrink-0 overflow-x-auto">
