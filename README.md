@@ -4,43 +4,41 @@
 
 <h1 align="center">MSF Nexus</h1>
 
-<p align="center">
-  A unified operational interface for Metasploit Framework.
-</p>
+<p align="center"><strong>A unified operational interface for Metasploit Framework.</strong></p>
 
 <p align="center">
-  <strong>Active development</strong> · Next.js · Rust · Metasploit RPC
+  <strong>ACTIVE DEVELOPMENT</strong> &nbsp;·&nbsp; Next.js &nbsp;·&nbsp; Rust &nbsp;·&nbsp; Metasploit RPC
 </p>
 
 ---
 
 ## Overview
 
-MSF Nexus is a web-based application designed to provide a unified interface for working with the Metasploit Framework. It combines an operator-facing web application with a Rust backend and a dedicated Framework RPC client.
+**MSF Nexus** is a web-based application designed to provide a unified interface for working with the **Metasploit Framework**. It combines an operator-facing web application with a Rust backend and a dedicated Framework RPC client.
 
-The project is being developed as an integration with the actual Metasploit Framework. The interface defines the intended operator workflows; each workflow becomes operational as its corresponding backend and Framework integration is implemented and verified.
+The project is being developed as an integration with the **actual Metasploit Framework**. The interface defines the intended operator workflows; each workflow becomes operational as its corresponding backend and Framework integration is implemented and verified.
 
 ## Architecture
 
-MSF Nexus is built around three cooperating layers:
+MSF Nexus is built around **three cooperating layers**:
 
-| Layer | Technology | Responsibility |
-| --- | --- | --- |
-| Web application | Next.js, React, TypeScript | Operator interface and application workflows |
-| Backend services | Rust, Axum, Tokio | Application API, authentication, state and orchestration |
-| Framework integration | Rust, MessagePack | Communication with Metasploit Framework RPC |
+| **Layer** | **Technology** | **Responsibility** |
+|:---|:---|:---|
+| **Web application** | Next.js, React, TypeScript | Operator interface and application workflows |
+| **Backend services** | Rust, Axum, Tokio | Application API, authentication, state and orchestration |
+| **Framework integration** | Rust, MessagePack | Communication with Metasploit Framework RPC |
 
 ## Implementation status
 
-The project is under active development. The following foundations are currently implemented:
+**Implemented foundations**
 
-- **Operator authentication:** Argon2id password verification, server-managed sessions, HttpOnly session cookies and CSRF-protected logout.
-- **Protected application routes:** Backend-validated sessions are required to access protected application areas.
-- **Framework RPC foundation:** MessagePack transport and typed authentication and version-query operations.
-- **Engine status endpoint:** Reports the Framework connection state based on an actual RPC version response when a Framework endpoint and token are configured.
-- **Reporting integrity:** Reports distinguish local browser state from verified live Framework data.
+- **Operator authentication** — Argon2id password verification, server-managed sessions, HttpOnly session cookies and CSRF-protected logout.
+- **Protected application routes** — Backend-validated sessions are required to access protected application areas.
+- **Framework RPC foundation** — MessagePack transport and typed authentication and version-query operations.
+- **Engine status endpoint** — Reports the Framework connection state based on an actual RPC version response when a Framework endpoint and token are configured.
+- **Reporting integrity** — Reports distinguish local browser state from verified live Framework data.
 
-The following areas remain under development:
+**In progress**
 
 - Persistent session storage and session lifecycle management.
 - Multi-operator accounts, roles and workspace-level authorization.
@@ -48,21 +46,21 @@ The following areas remain under development:
 - A complete operator workflow for configuring and managing Framework connections.
 - End-to-end verification against a dedicated Metasploit Framework RPC instance.
 
-A configured endpoint is not considered connected until the backend successfully communicates with the Framework. Interface elements that are not yet backed by verified operations should not be interpreted as live Framework functionality.
+> **Connection status is evidence-based:** a configured endpoint is not considered connected until the backend successfully communicates with the Framework. Interface elements that are not yet backed by verified operations must not be interpreted as live Framework functionality.
 
 ## Security
 
 Security controls are being implemented alongside the application architecture.
 
-- The backend currently binds to loopback interfaces only.
-- Framework RPC credentials and tokens are handled server-side and must never be exposed to the browser.
-- Environment files containing secrets must remain local and must not be committed.
-- Network deployment should remain disabled until durable sessions, authorization, audit logging and production deployment controls are complete.
+- **Loopback-only backend:** the backend currently binds to loopback interfaces.
+- **Server-side secrets:** Framework RPC credentials and tokens must never be exposed to the browser.
+- **Environment protection:** files containing secrets must remain local and must not be committed.
+- **Deployment restriction:** network deployment should remain disabled until durable sessions, authorization, audit logging and production deployment controls are complete.
 
 ## Documentation
 
-For architecture details, implementation decisions, verification status and outstanding engineering work, see the [implementation notes](docs/architecture/MSF_NEXUS_IMPLEMENTATION.md).
+For architecture details, implementation decisions, verification status and outstanding engineering work, see the **[implementation notes](docs/architecture/MSF_NEXUS_IMPLEMENTATION.md)**.
 
 ## Project status
 
-MSF Nexus is not yet a production-ready replacement for the Metasploit console. It is an actively developed application whose interface, backend services and Framework integration are being built and validated incrementally.
+**MSF Nexus is under active development.** It is not yet a production-ready replacement for the Metasploit console. Its interface, backend services and Framework integration are being built and validated incrementally.
