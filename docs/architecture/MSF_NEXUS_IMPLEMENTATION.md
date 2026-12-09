@@ -163,7 +163,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Implement the selected MessagePack or JSON-RPC transport adapter and protocol-specific tests.
 - Implemented the server-side MessagePack RPC client with bounded request/response handling and timeouts.
 - Implemented server-side Framework token storage, login/logout and a read-only `core.version` probe.
-- The backend prompts for Framework RPC credentials during RPC initialization, with password echo disabled. Credentials are read directly into backend memory and are never written to `.env` or passed to the web process.
+- The root startup supervisor prompts for Framework RPC credentials with password echo disabled, then hands them to the backend through a private stdin pipe. They are not placed in command-line arguments, environment variables or `.env`, and are never passed to the web process.
 - Backend startup authenticates with Framework and verifies `core.version` before opening the API listener. The web process starts only after the backend health endpoint is ready.
 - The RPC crate is a library embedded in the backend process, not a separate daemon. The startup script coordinates the RPC integration, backend and web processes as one application.
 - Implemented authenticated engine status and explicit session recovery at `POST /api/v1/engine/reconnect`; recovery uses optional paired `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` server-side settings, then verifies the new token with `core.version`.
