@@ -30,7 +30,8 @@ The repository is organized into three main areas:
 - Rust backend: API foundation and engine status integration.
 - Framework RPC: MessagePack transport, authentication primitives and session lifecycle.
 - Real Framework integration: opt-in test available; requires a dedicated Framework RPC instance.
-- Operator authentication and persistent session storage: in progress.
+- Operator authentication: Argon2id-backed login, HttpOnly session cookies, CSRF-protected logout and protected application routes are implemented.
+- Persistent session storage, multi-operator authorization and audit persistence: in progress.
 
 The UI is intended to represent the actual application workflows. Individual features should be considered operational only when their backend integration has been implemented and verified.
 
