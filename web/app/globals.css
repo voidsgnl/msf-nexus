@@ -14,7 +14,7 @@ html.dark {
   --nexus-warning-container: #3B2606;
   --nexus-on-warning-container: #FCD34D;
 
-  --nexus-primary: #8ED5FF;
+  --nexus-primary: #7DD3FC;
   --nexus-on-primary: #00354A;
   --nexus-primary-container: #38BDF8;
   --nexus-on-primary-container: #002B3D;
@@ -43,9 +43,9 @@ html.dark {
   --nexus-surface-container-highest: #25364B;
   --nexus-on-surface: #E2E8F0;
   --nexus-surface-variant: #1D2D40;
-  --nexus-on-surface-variant: #94A3B8;
+  --nexus-on-surface-variant: #A8B8CC;
   --nexus-outline: #64748B;
-  --nexus-outline-variant: #1F3044;
+  --nexus-outline-variant: #2A3D54;
   --nexus-accent-rail: #38BDF8;
   --nexus-scroll-thumb: #243448;
   --nexus-scroll-thumb-hover: #3E484F;
@@ -62,7 +62,7 @@ html.light {
   --nexus-warning-container: #FEF3C7;
   --nexus-on-warning-container: #92400E;
 
-  --nexus-primary: #0284C7;
+  --nexus-primary: #0369A1;
   --nexus-on-primary: #FFFFFF;
   --nexus-primary-container: #0284C7;
   --nexus-on-primary-container: #FFFFFF;
@@ -91,9 +91,9 @@ html.light {
   --nexus-surface-container-highest: #CBD5E1;
   --nexus-on-surface: #0F172A;
   --nexus-surface-variant: #E2E8F0;
-  --nexus-on-surface-variant: #475569;
+  --nexus-on-surface-variant: #334155;
   --nexus-outline: #64748B;
-  --nexus-outline-variant: #CBD5E1;
+  --nexus-outline-variant: #B8C6D6;
   --nexus-accent-rail: #0284C7;
   --nexus-scroll-thumb: #CBD5E1;
   --nexus-scroll-thumb-hover: #94A3B8;
