@@ -50,7 +50,6 @@ pub struct AuthenticatedSession {
 
 #[derive(Debug)]
 pub enum AuthError {
-    Unavailable,
     InvalidCredentials,
     RateLimited,
     InvalidSession,
@@ -78,9 +77,12 @@ impl OperatorAuth {
         PasswordHash::new(&password_hash)
             .map_err(|_| "NEXUS_OPERATOR_PASSWORD_HASH must be a valid Argon2 PHC string")?;
 
-        let cookie_secure = env::var("NEXUS_COOKIE_SECURE")
-            .map(|value| value.eq_ignore_ascii_case("true"))
-            .unwrap_or(false);
+        let cookie_secure = match env::var("NEXUS_COOKIE_SECURE") {
+            Ok(value) if value.eq_ignore_ascii_case("true") => true,
+            Ok(value) if value.eq_ignore_ascii_case("false") => false,
+            Ok(_) => return Err("NEXUS_COOKIE_SECURE must be true or false".into()),
+            Err(_) => false,
+        };
 
         Ok(Some(Self {
             username: Arc::new(username),
