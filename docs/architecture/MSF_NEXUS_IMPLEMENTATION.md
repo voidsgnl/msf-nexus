@@ -240,7 +240,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added a path dependency on `rpc/`, shared backend state, and startup initialization from server-side RPC environment variables.
 - Added `GET /api/v1/engine/status`. When an existing `MSF_RPC_TOKEN` is configured, the route calls the real `core.version` RPC method and returns `connected` only after a successful response. Without configuration it reports `not_configured`; without a token it reports `unauthenticated`; unsupported JSON-RPC configuration is reported explicitly. RPC failure is reported as `unavailable`, without exposing raw error details.
 - Added route tests for process-only health, unconfigured engine state and unauthenticated engine state.
-- The backend now uses the RPC crate, but it does not yet implement a Nexus operator login/session flow, secure token issuance, database, workspace authorization or operation dispatch. No live Framework instance has been configured or verified.
+- The backend now uses the RPC crate and includes a single-operator Argon2id login/session foundation. Durable sessions, workspace authorization, database-backed records and operation dispatch remain unimplemented. No live Framework instance has been configured or verified.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
@@ -276,7 +276,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Backend-to-RPC integration (in progress)
 - Added the msf-nexus-rpc crate as a local path dependency of the Rust backend.
-- Backend startup now builds a MessagePack transport and typed RPC client from MSF_RPC_URL, MSF_RPC_PROTOCOL and MSF_RPC_TIMEOUT_MS. The unauthenticated API is restricted to loopback interfaces. It reads an optional existing Framework token from MSF_RPC_TOKEN; the value remains in server-side memory and is never returned by an API route.
+- Backend startup now builds a MessagePack transport and typed RPC client from MSF_RPC_URL, MSF_RPC_PROTOCOL and MSF_RPC_TIMEOUT_MS. The backend process remains restricted to loopback interfaces. The health endpoint is process-only; engine status requires a valid Nexus operator session. It reads an optional existing Framework token from MSF_RPC_TOKEN; the value remains in server-side memory and is never returned by an API route.
 - Added GET /api/v1/engine/status as a read-only live check. The route calls core.version through the RPC crate and reports connected only after a successful Framework response. It distinguishes not_configured, unsupported_protocol, unauthenticated and unavailable states.
 - The route deliberately does not accept arbitrary RPC method names, does not expose raw RPC errors, and does not provide a browser-facing Framework token.
 - A valid MSF_RPC_TOKEN must currently be provisioned server-side. Nexus operator login is a separate Argon2id-backed identity and browser session; it does not yet provision or authenticate a Framework RPC session. No live Framework instance has been tested yet.
