@@ -50,83 +50,45 @@ msf-nexus/
 ├── docs/
 │   └── architecture/
 │       └── MSF_NEXUS_IMPLEMENTATION.md
+├── backend/                        # Rust application API and orchestration service
+│   └── src/
+│       ├── api/                    # Authenticated application endpoints
+│       ├── auth/                   # Nexus operator authentication/authorization
+│       ├── engine/                 # Engine lifecycle and operation coordination
+│       ├── events/                 # Internal events and state reconciliation
+│       ├── policies/               # Scope, safe-mode and approval enforcement
+│       ├── repositories/           # Database access
+│       ├── services/               # Application/domain services
+│       └── main.rs
+├── rpc/                            # Rust Metasploit Framework RPC crate
+│   ├── Cargo.toml
+│   └── src/
+│       ├── auth/                   # Framework authentication and token lifecycle
+│       ├── client/                 # Protocol-neutral RPC client
+│       ├── config.rs               # Endpoint/protocol/timeout validation
+│       ├── errors.rs               # Normalized transport/protocol errors
+│       ├── methods/                # Typed Framework method groups
+│       ├── services/               # Engine health/version and composed RPC services
+│       ├── transport/              # MessagePack and optional JSON-RPC adapters
+│       ├── types/                  # Protocol-neutral request/response types
+│       └── lib.rs
 ├── database/
 │   ├── migrations/
 │   └── seeds/
-├── web/
-│   ├── app/
-│   │   └── api/
-│   │       ├── auth/
-│   │       │   ├── login/route.ts
-│   │       │   └── logout/route.ts
-│   │       ├── engine/
-│   │       │   ├── status/route.ts
-│   │       │   └── version/route.ts
-│   │       ├── workspaces/
-│   │       │   ├── route.ts
-│   │       │   └── [workspaceId]/route.ts
-│   │       ├── targets/
-│   │       │   └── route.ts
-│   │       ├── modules/
-│   │       │   ├── route.ts
-│   │       │   └── [moduleType]/[...modulePath]/route.ts
-│   │       ├── operations/
-│   │       │   ├── route.ts
-│   │       │   └── [operationId]/route.ts
-│   │       ├── jobs/
-│   │       │   ├── route.ts
-│   │       │   └── [jobId]/route.ts
-│   │       ├── sessions/
-│   │       │   ├── route.ts
-│   │       │   └── [sessionId]/route.ts
-│   │       ├── listeners/
-│   │       │   └── route.ts
-│   │       ├── loot/
-│   │       │   └── route.ts
-│   │       ├── findings/
-│   │       │   └── route.ts
-│   │       ├── notifications/
-│   │       │   └── preferences/route.ts
-│   │       └── operator/
-│   │           └── preferences/route.ts
-│   ├── lib/
-│   │   ├── client/                 # Browser-safe API client and UI types
-│   │   ├── server/
-│   │   │   ├── auth/               # Session validation and authorization
-│   │   │   ├── config/             # Validated server-only configuration
-│   │   │   ├── msf/
-│   │   │   │   ├── rpc-client.ts   # Protocol-neutral RPC interface
-│   │   │   │   ├── msgpack.ts      # MessagePack transport adapter
-│   │   │   │   ├── json-rpc.ts     # JSON-RPC adapter, if configured
-│   │   │   │   ├── methods/        # Typed Framework method wrappers
-│   │   │   │   └── errors.ts       # Normalized RPC errors
-│   │   │   ├── services/
-│   │   │   │   ├── engine.service.ts
-│   │   │   │   ├── workspace.service.ts
-│   │   │   │   ├── target.service.ts
-│   │   │   │   ├── module.service.ts
-│   │   │   │   ├── operation.service.ts
-│   │   │   │   ├── job.service.ts
-│   │   │   │   ├── session.service.ts
-│   │   │   │   ├── listener.service.ts
-│   │   │   │   └── loot.service.ts
-│   │   │   ├── policies/           # Scope, safe-mode and approval rules
-│   │   │   ├── repositories/       # Database access; no UI components
-│   │   │   ├── schemas/            # Request/response validation
-│   │   │   └── audit/              # Append-only operation and auth events
-│   │   └── shared/                 # Types safe to share between server/client
-│   └── components/                 # Existing UI retained
+├── web/                            # Existing Next.js operator interface
+│   ├── app/                        # UI routes and temporary API bridge
+│   ├── components/                 # Existing Stitch-derived UI retained
+│   └── lib/                        # Browser-safe UI state and API client
 ├── worker/                         # Later: durable job polling/reconciliation
-│   ├── src/
-│   │   ├── consumers/
-│   │   ├── msf/
-│   │   └── index.ts
-│   └── package.json
+│   └── src/
+│       ├── consumers/
+│       ├── msf/
+│       └── main.rs
 ├── .env.example
 └── README.md
 ```
 
-The worker is a later deployment component, not a prerequisite for the first read-only integration. Initially, the application can expose status and read operations through server routes. Introduce the worker when durable, long-running job execution and reconciliation are implemented.
+The Rust `backend/` is the application service and owns authorization, policies, orchestration, persistence and API contracts. The Rust `rpc/` crate is a focused integration library used by that backend; it does not own application authorization or workspace policy. The existing Next.js application remains the operator UI and may temporarily bridge browser requests to the backend during migration. The worker is a later deployment component, introduced when durable, long-running job execution and reconciliation are implemented.
 
 ## 3. Core domain model
 
@@ -258,11 +220,19 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - `web/lib/nexus-store.tsx` now persists the workspace registry and operator/notification preferences in browser local storage. Operational host/session/task/finding/listener/loot records remain sample fixtures held in memory.
 - Workspace slug is currently the UI-level local identifier. The database model must introduce an immutable UUID `workspace_id` and keep a unique human-readable slug separate.
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
-- `web/lib/shared/api-contracts.ts` defines initial API envelopes and DTOs; `web/lib/server/config/msf-rpc.ts` validates server-only RPC endpoint, protocol and timeout configuration. The RPC transport and routes are not implemented yet.
-- The current login route still assumes a JSON request/response shape and must be replaced with the selected protocol adapter before claiming successful Framework authentication.
+- `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate now owns the RPC configuration and protocol boundary; its initial client/transport contracts exist, but concrete wire transports and Framework method calls are not implemented yet. The previous TypeScript RPC configuration file is transitional and must not become a second source of truth.
+- The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication.
 - A GitHub Actions workflow now runs ESLint, TypeScript typechecking and the Next.js production build. The workflow is active, but no completed run/check result has been confirmed in this session.
 
 ## 8. Implementation progress (2026-12-09)
+
+### RPC foundation added
+- Added a root-level Rust crate at `rpc/`, independent of the Next.js `web/` directory.
+- Established modules for configuration, protocol-neutral client, transport contract, authentication, method groups, services, shared types and normalized errors.
+- Added explicit MessagePack and JSON-RPC protocol selection. The implementation must not guess or silently fall back between protocols.
+- Added endpoint validation: HTTPS is required remotely; HTTP is permitted only for loopback development; credentials, query strings and fragments are rejected; a service path and non-zero timeout are required.
+- RPC request tokens use a secret wrapper so ordinary debug formatting does not reveal token values.
+- This is a compiling-oriented foundation, not a live RPC integration. No concrete transport, authentication exchange, Framework method wrapper or connection has been implemented or verified yet.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
@@ -283,10 +253,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
 2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
-3. Confirm the target Framework RPC service, version, endpoint and protocol. The default `msfrpcd`/ `msgrpc` Framework interface documented by Rapid7 uses MessagePack; JSON-RPC is a separate implementation.
-4. Implement the selected transport adapter with protocol-level tests and replace the current login route. Keep RPC credentials/tokens server-side.
-5. Add read-only engine status/version routes and connect the dashboard's engine state to those routes.
-6. Add integration tests for workspace isolation, auth failure, RPC timeout, malformed responses and token/session handling.
+3. Confirm the target Framework version and RPC service/endpoint. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
+4. Implement the MessagePack transport in the root Rust crate, including binary request/response handling, timeout behavior and protocol-level tests. Add JSON-RPC only if the deployment actually uses that separate interface.
+5. Establish the Rust backend API boundary and replace the current direct JSON login request with a backend-mediated, protocol-correct authentication flow. Keep RPC credentials/tokens server-side.
+6. Add read-only engine status/version services and connect the dashboard's engine state to observed Framework responses.
+7. Add integration tests for workspace isolation, auth failure, RPC timeout, malformed responses and token/session handling.
 
 ## References
 
