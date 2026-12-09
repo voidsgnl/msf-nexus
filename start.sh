@@ -98,9 +98,23 @@ echo
 echo "  MSF NEXUS — STARTUP"
 echo "  -------------------"
 echo "[1/3] Framework RPC authentication"
-echo "      The RPC client runs inside the backend and will prompt for credentials securely."
-echo "      The password is hidden while typing and is not written to .env."
+echo "      Enter the credentials for the already-running Metasploit Framework RPC service."
+echo "      The password is hidden while typing and is never written to .env."
 echo
+
+RPC_USERNAME=""
+RPC_PASSWORD=""
+while [[ -z "$RPC_USERNAME" ]]; do
+  read -r -p "Framework RPC username: " RPC_USERNAME
+done
+
+while [[ -z "$RPC_PASSWORD" ]]; do
+  read -r -s -p "Framework RPC password: " RPC_PASSWORD
+  echo
+  if [[ -z "$RPC_PASSWORD" ]]; then
+    echo "Password cannot be empty."
+  fi
+done
 
 mkdir -p "$RUN_DIR"
 printf '%s\n' "$$" > "$SUPERVISOR_PID_FILE"
@@ -109,12 +123,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo
-echo "[2/3] Starting backend; its RPC initialization will request Framework credentials..."
-(
-  exec setsid cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml"
-) &
+echo "[2/3] Starting backend and initializing its Framework RPC session..."
+printf '%s\n%s\n' "$RPC_USERNAME" "$RPC_PASSWORD" |
+  MSF_RPC_CREDENTIALS_STDIN=1 setsid cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml" &
 BACKEND_PID=$!
 printf '%s\n' "$BACKEND_PID" > "$BACKEND_PID_FILE"
+unset RPC_USERNAME RPC_PASSWORD
 
 BACKEND_URL="http://$NEXUS_BACKEND_BIND"
 READY=0
