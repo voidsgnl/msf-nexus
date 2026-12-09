@@ -46,22 +46,28 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .filter(|value| !value.is_empty())
         .map(|value| SecretString::new(value.into()));
 
-    let username = env::var("MSF_RPC_USERNAME").ok();
-    let password = env::var("MSF_RPC_PASSWORD").ok();
-    let credentials = match (username, password) {
-        (Some(username), Some(password)) if !username.trim().is_empty() && !password.is_empty() => {
-            Some((
-                username.trim().to_owned(),
-                SecretString::new(password.into()),
-            ))
-        }
-        (None, None) if token.is_some() => None,
-        (None, None) => Some(prompt_framework_credentials().await?),
-        _ => {
-            return Err(
-                "MSF_RPC_USERNAME and MSF_RPC_PASSWORD must both be configured and non-empty"
-                    .into(),
-            );
+    let credentials = if env::var_os("MSF_RPC_CREDENTIALS_STDIN").is_some() {
+        Some(prompt_framework_credentials().await?)
+    } else {
+        let username = env::var("MSF_RPC_USERNAME").ok();
+        let password = env::var("MSF_RPC_PASSWORD").ok();
+        match (username, password) {
+            (Some(username), Some(password))
+                if !username.trim().is_empty() && !password.is_empty() =>
+            {
+                Some((
+                    username.trim().to_owned(),
+                    SecretString::new(password.into()),
+                ))
+            }
+            (None, None) if token.is_some() => None,
+            (None, None) => Some(prompt_framework_credentials().await?),
+            _ => {
+                return Err(
+                    "MSF_RPC_USERNAME and MSF_RPC_PASSWORD must both be configured and non-empty"
+                        .into(),
+                );
+            }
         }
     };
 
