@@ -3,6 +3,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   AlertItem,
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  DEFAULT_OPERATOR_PREFERENCES,
+  INITIAL_WORKSPACES,
+  NotificationPreferences,
+  OperatorPreferences,
+  WorkspaceRecord,
   CredentialRecord,
   DEFAULT_TASK_SETTINGS,
   INITIAL_ACTIVITY_LOG,
@@ -39,6 +45,12 @@ interface NexusContextValue {
   setThemeMode: (mode: 'dark' | 'light') => void;
   workspace: WorkspaceName;
   setWorkspace: (w: WorkspaceName) => void;
+  workspaces: WorkspaceRecord[];
+  addWorkspace: (workspace: WorkspaceRecord) => void;
+  operatorPreferences: OperatorPreferences;
+  updateOperatorPreferences: (patch: Partial<OperatorPreferences>) => void;
+  notificationPreferences: NotificationPreferences;
+  updateNotificationPreferences: (patch: Partial<NotificationPreferences>) => void;
   safeMode: boolean;
   setSafeMode: (v: boolean) => void;
   hosts: TargetHost[];
@@ -87,11 +99,16 @@ interface NexusContextValue {
 
 const NexusContext = createContext<NexusContextValue | null>(null);
 
-const STORAGE_KEY = 'metasploit_nexus_state_v1';
+const STORAGE_KEY = 'metasploit_nexus_state_v2';
+const LEGACY_STORAGE_KEY = 'metasploit_nexus_state_v1';
 
 export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
   const [workspace, setWorkspace] = useState<WorkspaceName>('internal_pentest_scope');
+  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(INITIAL_WORKSPACES);
+  const [operatorPreferences, setOperatorPreferences] = useState<OperatorPreferences>(DEFAULT_OPERATOR_PREFERENCES);
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
+  const [isHydrated, setIsHydrated] = useState(false);
   const [safeMode, setSafeMode] = useState<boolean>(true);
   const [hosts, setHosts] = useState<TargetHost[]>(INITIAL_HOSTS);
   const [selectedHostIp, setSelectedHostIp] = useState<string>('10.0.4.112');
@@ -114,42 +131,60 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   });
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('Local sample data');
 
-  // Hydrate persisted settings and workspace changes safely
+  // Load browser-persisted UI preferences and workspace registry before writing state.
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed?.themeMode === 'light' || parsed?.themeMode === 'dark') {
-          setThemeMode(parsed.themeMode);
-        }
-        if (parsed?.workspace) setWorkspace(parsed.workspace);
+        if (parsed?.themeMode === 'light' || parsed?.themeMode === 'dark') setThemeMode(parsed.themeMode);
+        if (typeof parsed?.workspace === 'string') setWorkspace(parsed.workspace);
         if (typeof parsed?.safeMode === 'boolean') setSafeMode(parsed.safeMode);
         if (parsed?.taskSettings) setTaskSettings(parsed.taskSettings);
-        if (parsed?.threatTags && typeof parsed.threatTags === 'object') {
-          setThreatTags(parsed.threatTags as Record<string, string[]>);
-        }
-      } catch {
-        // Ignore corrupt localStorage
+        if (parsed?.threatTags && typeof parsed.threatTags === 'object') setThreatTags(parsed.threatTags);
+        if (Array.isArray(parsed?.workspaces)) setWorkspaces(parsed.workspaces);
+        if (parsed?.operatorPreferences) setOperatorPreferences({ ...DEFAULT_OPERATOR_PREFERENCES, ...parsed.operatorPreferences });
+        if (parsed?.notificationPreferences) setNotificationPreferences({ ...DEFAULT_NOTIFICATION_PREFERENCES, ...parsed.notificationPreferences });
       }
-    }, 0);
-    return () => window.clearTimeout(id);
+    } catch {
+      // Ignore malformed or unavailable browser storage.
+    } finally {
+      setIsHydrated(true);
+    }
   }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'light');
     root.classList.add(themeMode);
+    if (!isHydrated) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ themeMode, workspace, safeMode, taskSettings, threatTags })
+        JSON.stringify({
+          themeMode, workspace, safeMode, taskSettings, threatTags,
+          workspaces, operatorPreferences, notificationPreferences,
+        })
       );
     } catch {
-      // Ignore storage errors
+      // Browser storage can be disabled or full; the in-memory UI remains usable.
     }
-  }, [themeMode, workspace, safeMode, taskSettings, threatTags]);
+  }, [themeMode, workspace, safeMode, taskSettings, threatTags, workspaces, operatorPreferences, notificationPreferences, isHydrated]);
+
+  const addWorkspace = (record: WorkspaceRecord) => {
+    setWorkspaces((prev) => {
+      if (prev.some((item) => item.name === record.name)) return prev;
+      return [record, ...prev];
+    });
+  };
+
+  const updateOperatorPreferences = (patch: Partial<OperatorPreferences>) => {
+    setOperatorPreferences((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) => {
+    setNotificationPreferences((prev) => ({ ...prev, ...patch }));
+  };
 
   const pushActivity = (entry: Omit<ActivityEntry, 'id' | 'time'>) => {
     setActivityLog((prev) => [
@@ -361,6 +396,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         setThemeMode,
         workspace,
         setWorkspace,
+        workspaces,
+        addWorkspace,
+        operatorPreferences,
+        updateOperatorPreferences,
+        notificationPreferences,
+        updateNotificationPreferences,
         safeMode,
         setSafeMode: (v) => {
           setSafeMode(v);
