@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/logo.png" alt="MSF Nexus logo" width="220">
+  <img src="assets/branding/logo.png" alt="MSF Nexus logo" width="420">
 </p>
 
 <h1 align="center">MSF Nexus</h1>
