@@ -217,7 +217,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - `web/lib/nexus-store.tsx` now persists the workspace registry and operator/notification preferences in browser local storage. Operational host/session/task/finding/listener/loot records remain sample fixtures held in memory.
 - Workspace slug is currently the UI-level local identifier. The database model must introduce an immutable UUID `workspace_id` and keep a unique human-readable slug separate.
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
-- `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend is not yet connected to that crate.
+- `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend now uses that crate for the read-only engine status check.
 - The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication. The backend exposes `GET /healthz` for API-process health and `GET /api/v1/engine/status` for an observed, read-only Framework version check.
 - The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
@@ -280,3 +280,17 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added GET /api/v1/engine/status as a read-only live check. The route calls core.version through the RPC crate and reports connected only after a successful Framework response. It distinguishes not_configured, unsupported_protocol, unauthenticated and unavailable states.
 - The route deliberately does not accept arbitrary RPC method names, does not expose raw RPC errors, and does not provide a browser-facing Framework token.
 - A valid MSF_RPC_TOKEN must currently be provisioned server-side. Nexus operator authentication and the secure browser login/session flow are not implemented. No live Framework instance has been tested yet.
+
+
+### RPC transport hardening pass (2026-12-09)
+- Added a 1 MiB encoded request limit and a 256-parameter ceiling before sending MessagePack requests.
+- Added a 16 MiB response limit enforced both from Content-Length and incrementally while reading response chunks, so chunked responses cannot bypass the cap.
+- Added an explicit connection timeout bounded by the configured total request timeout.
+- Kept redirects disabled to prevent credentials/tokens from being forwarded to a redirect destination.
+- Sanitized reqwest client, connection and response-read errors so endpoint URLs are not copied into error strings.
+- Sanitized invalid endpoint URL parsing errors so malformed values are not echoed back.
+- Tightened timeout validation to 1–120 seconds in the constructor itself, not only when reading environment variables.
+- Corrected loopback validation to use parsed IPv4/IPv6 address semantics, including IPv6 loopback.
+- Redacted complete RPC response payloads from Debug formatting because authentication responses contain Framework tokens.
+- Added regression tests for request size, parameter count, timeout bounds, IPv6 loopback and response debug redaction.
+- GitHub Actions is running the Rust formatting, Clippy and test suites for these changes. A real Framework endpoint has not yet been used for integration testing.
