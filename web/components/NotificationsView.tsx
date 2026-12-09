@@ -17,13 +17,13 @@ type AlertFilter = 'all' | 'session' | 'finding' | 'scan' | 'warning';
 
 export function NotificationsView() {
   const router = useRouter();
-  const { alerts, markAllAlertsRead, dismissAlert, setSelectedSessionId } = useNexus();
+  const {
+    alerts, markAllAlertsRead, dismissAlert, setSelectedSessionId,
+    notificationPreferences, updateNotificationPreferences,
+  } = useNexus();
 
   const [activeFilter, setActiveFilter] = useState<AlertFilter>('all');
   const [selectedAlertId, setSelectedAlertId] = useState<string>(alerts[0]?.id || 'alert-402');
-  const [desktopPopups, setDesktopPopups] = useState(true);
-  const [audioAlert, setAudioAlert] = useState(true);
-  const [webhookForwarding, setWebhookForwarding] = useState(true);
   const [rulesHighlighted, setRulesHighlighted] = useState(false);
   const rulesRef = useRef<HTMLElement>(null);
 
@@ -303,20 +303,20 @@ export function NotificationsView() {
                 {
                   label: 'Desktop Popups / OS Notifications',
                   desc: 'Surface session & critical posture alerts immediately.',
-                  checked: desktopPopups,
-                  toggle: () => setDesktopPopups((v) => !v),
+                  checked: notificationPreferences.desktopPopups,
+                  toggle: () => updateNotificationPreferences({ desktopPopups: !notificationPreferences.desktopPopups }),
                 },
                 {
                   label: 'Audio Alert on Session Established',
                   desc: 'Play notification chime on incoming handler callback.',
-                  checked: audioAlert,
-                  toggle: () => setAudioAlert((v) => !v),
+                  checked: notificationPreferences.audioAlert,
+                  toggle: () => updateNotificationPreferences({ audioAlert: !notificationPreferences.audioAlert }),
                 },
                 {
                   label: 'Webhook Forwarding (Slack / Splunk)',
                   desc: 'Relay verified findings and session telemetry to SIEM.',
-                  checked: webhookForwarding,
-                  toggle: () => setWebhookForwarding((v) => !v),
+                  checked: notificationPreferences.webhookForwarding,
+                  toggle: () => updateNotificationPreferences({ webhookForwarding: !notificationPreferences.webhookForwarding }),
                 },
               ].map((rule) => (
                 <div key={rule.label} className="flex items-center justify-between gap-3">
@@ -353,13 +353,13 @@ export function NotificationsView() {
               onClick={() =>
                 setEventLog((prev) => [
                   ...prev,
-                  '[+] Webhook test payload delivered to Slack / Splunk endpoint (HTTP 200 OK)',
+                  '[LOCAL PREVIEW] Webhook test payload prepared. No external endpoint was contacted.',
                 ])
               }
               className="mt-auto w-full py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
               <Webhook className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-              <span>Test Webhook Delivery</span>
+              <span>Preview Webhook Payload</span>
             </button>
           </section>
         </aside>
