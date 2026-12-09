@@ -2,3 +2,5 @@
 //!
 //! Add wrappers by Framework domain (core, console, module, session, job, db,
 //! plugin). Do not expose an arbitrary method proxy to browser callers.
+
+pub mod auth;
