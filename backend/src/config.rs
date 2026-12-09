@@ -5,6 +5,7 @@ use std::{env, io, net::SocketAddr};
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub bind_address: String,
+    pub database_path: String,
 }
 
 impl ServerConfig {
@@ -15,9 +16,19 @@ impl ServerConfig {
         // Keep the API loopback-only until network-facing authorization and
         // deployment hardening are complete.
         let address = bind_loopback_only(bind_address.parse::<SocketAddr>()?)?;
+        let database_path =
+            env::var("NEXUS_DATABASE_PATH").unwrap_or_else(|_| ".nexus/nexus.db".to_owned());
+        if database_path.trim().is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "NEXUS_DATABASE_PATH must not be empty.",
+            )
+            .into());
+        }
 
         Ok(Self {
             bind_address: address.to_string(),
+            database_path,
         })
     }
 }

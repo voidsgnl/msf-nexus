@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate lifecycle shell scripts
-        run: bash -n ../start.sh ../stop.sh
+        run: bash -n ../start.sh ../stop.sh && python3 -m py_compile ../scripts/backup_nexus_db.py
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable

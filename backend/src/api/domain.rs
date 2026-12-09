@@ -203,3 +203,24 @@ pub async fn update_preferences(
         console_density: body.console_density,
     }))
 }
+
+#[derive(Serialize)]
+pub struct AuditResponse {
+    events: Vec<crate::state::AuditRecord>,
+}
+
+pub async fn list_audit(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<AuditResponse>, StatusCode> {
+    validate_session(&state, &headers, false)?;
+    validate_workspace(&state, &workspace_id)?;
+    let events = state
+        .audit
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .list(&workspace_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(AuditResponse { events }))
+}

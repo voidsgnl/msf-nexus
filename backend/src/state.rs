@@ -329,6 +329,16 @@ pub struct AuditStore {
     connection: Arc<Mutex<Connection>>,
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AuditRecord {
+    pub id: String,
+    pub workspace_id: Option<String>,
+    pub action: String,
+    pub outcome: String,
+    pub detail: Option<String>,
+    pub created_at: u64,
+}
+
 impl AuditStore {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         if let Some(parent) = path.parent()
@@ -385,6 +395,32 @@ impl AuditStore {
             ],
         )?;
         Ok(())
+    }
+
+    pub fn list(&self, workspace_id: &str) -> rusqlite::Result<Vec<AuditRecord>> {
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "audit database lock poisoned",
+            )))
+        })?;
+        let mut statement = connection.prepare(
+            "SELECT id, workspace_id, action, outcome, detail, created_at
+             FROM audit_events
+             WHERE workspace_id = ?1
+             ORDER BY created_at DESC
+             LIMIT 500",
+        )?;
+        let rows = statement.query_map(params![workspace_id], |row| {
+            Ok(AuditRecord {
+                id: row.get(0)?,
+                workspace_id: row.get(1)?,
+                action: row.get(2)?,
+                outcome: row.get(3)?,
+                detail: row.get(4)?,
+                created_at: row.get::<_, i64>(5)? as u64,
+            })
+        })?;
+        rows.collect()
     }
 }
 
@@ -968,6 +1004,32 @@ mod tests {
             listeners.list("ws-two").expect("empty listener list").len(),
             0
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn audit_events_are_workspace_scoped_and_listed() {
+        let path = std::env::temp_dir().join(format!("msf-nexus-audit-{}.db", Uuid::new_v4()));
+        let store = AuditStore::open(&path).expect("audit store should open");
+        store
+            .record(
+                Some("ws-one"),
+                "finding.status.update",
+                "success",
+                Some("finding-one"),
+            )
+            .expect("audit event should persist");
+        store
+            .record(Some("ws-two"), "workspace.create", "success", None)
+            .expect("second audit event should persist");
+
+        let ws_one = store.list("ws-one").expect("workspace audit list");
+        assert_eq!(ws_one.len(), 1);
+        assert_eq!(ws_one[0].action, "finding.status.update");
+        assert_eq!(ws_one[0].workspace_id.as_deref(), Some("ws-one"));
+
+        let ws_two = store.list("ws-two").expect("workspace audit list");
+        assert_eq!(ws_two.len(), 1);
         let _ = std::fs::remove_file(path);
     }
 }

@@ -277,6 +277,22 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 6. Verify the read-only engine status route against the actual configured Framework instance, then add integration tests for authentication, token expiry, RPC timeout and malformed responses.
 7. Add database migrations, workspace-scoped repositories and integration tests for workspace isolation and session handling.
 
+## Backup and restore
+
+Stop the backend before restoring the SQLite database. Create a consistent backup with:
+
+```bash
+python3 scripts/backup_nexus_db.py backup .nexus/nexus.db .nexus/nexus-backup.db
+```
+
+Restore a verified backup after stopping the backend:
+
+```bash
+python3 scripts/backup_nexus_db.py restore .nexus/nexus-backup.db .nexus/nexus.db
+```
+
+Keep database backups private and encrypted according to operational policy; the database contains session digests, workspace records, findings, loot metadata and audit events.
+
 ## References
 
 - Rapid7, [Metasploit RPC API](https://docs.rapid7.com/metasploit/rpc-api/)
