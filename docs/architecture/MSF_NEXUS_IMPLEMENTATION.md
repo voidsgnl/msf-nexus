@@ -235,7 +235,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Rust backend foundation added
 - Added a root-level `backend/` Rust application crate, separate from both `web/` and `rpc/`.
-- Added an Axum/Tokio HTTP server with environment-configurable bind address; it defaults to `127.0.0.1:8081`.
+- Added an Axum/Tokio HTTP server with a default bind address of `127.0.0.1:8081`. Non-loopback bind addresses are rejected until operator authentication is implemented.
 - Added request tracing and retained the process-only `GET /healthz` endpoint.
 - Added a path dependency on `rpc/`, shared backend state, and startup initialization from server-side RPC environment variables.
 - Added `GET /api/v1/engine/status`. When an existing `MSF_RPC_TOKEN` is configured, the route calls the real `core.version` RPC method and returns `connected` only after a successful response. Without configuration it reports `not_configured`; without a token it reports `unauthenticated`; unsupported JSON-RPC configuration is reported explicitly. RPC failure is reported as `unavailable`, without exposing raw error details.
@@ -276,7 +276,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Backend-to-RPC integration (in progress)
 - Added the msf-nexus-rpc crate as a local path dependency of the Rust backend.
-- Backend startup now builds a MessagePack transport and typed RPC client from MSF_RPC_URL, MSF_RPC_PROTOCOL and MSF_RPC_TIMEOUT_MS. It reads an optional existing Framework token from MSF_RPC_TOKEN; the value remains in server-side memory and is never returned by an API route.
+- Backend startup now builds a MessagePack transport and typed RPC client from MSF_RPC_URL, MSF_RPC_PROTOCOL and MSF_RPC_TIMEOUT_MS. The unauthenticated API is restricted to loopback interfaces. It reads an optional existing Framework token from MSF_RPC_TOKEN; the value remains in server-side memory and is never returned by an API route.
 - Added GET /api/v1/engine/status as a read-only live check. The route calls core.version through the RPC crate and reports connected only after a successful Framework response. It distinguishes not_configured, unsupported_protocol, unauthenticated and unavailable states.
 - The route deliberately does not accept arbitrary RPC method names, does not expose raw RPC errors, and does not provide a browser-facing Framework token.
 - A valid MSF_RPC_TOKEN must currently be provisioned server-side. Nexus operator authentication and the secure browser login/session flow are not implemented. No live Framework instance has been tested yet.
