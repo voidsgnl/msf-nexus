@@ -22,6 +22,51 @@ pub struct RpcConfig {
 }
 
 impl RpcConfig {
+
+    /// Load endpoint settings from the process environment.
+    ///
+    /// Required: `MSF_RPC_URL` and `MSF_RPC_PROTOCOL`.
+    /// Optional: `MSF_RPC_TIMEOUT_MS` (defaults to 15000).
+    pub fn from_env() -> RpcResult<Self> {
+        let raw_endpoint = std::env::var("MSF_RPC_URL").map_err(|_| {
+            RpcError::Configuration("MSF_RPC_URL is required.".into())
+        })?;
+        let endpoint = Url::parse(&raw_endpoint).map_err(|error| {
+            RpcError::Configuration(format!("MSF_RPC_URL is invalid: {error}"))
+        })?;
+
+        let protocol = match std::env::var("MSF_RPC_PROTOCOL").as_deref() {
+            Ok("msgpack") => RpcProtocol::MessagePack,
+            Ok("json") => RpcProtocol::JsonRpc,
+            Ok(_) => {
+                return Err(RpcError::Configuration(
+                    "MSF_RPC_PROTOCOL must be explicitly set to msgpack or json.".into(),
+                ));
+            }
+            Err(_) => {
+                return Err(RpcError::Configuration(
+                    "MSF_RPC_PROTOCOL is required.".into(),
+                ));
+            }
+        };
+
+        let timeout_ms = match std::env::var("MSF_RPC_TIMEOUT_MS") {
+            Ok(value) => value.parse::<u64>().map_err(|_| {
+                RpcError::Configuration(
+                    "MSF_RPC_TIMEOUT_MS must be an integer between 1000 and 120000.".into(),
+                )
+            })?,
+            Err(_) => 15_000,
+        };
+
+        if !(1_000..=120_000).contains(&timeout_ms) {
+            return Err(RpcError::Configuration(
+                "MSF_RPC_TIMEOUT_MS must be an integer between 1000 and 120000.".into(),
+            ));
+        }
+
+        Self::new(endpoint, protocol, Duration::from_millis(timeout_ms))
+    }
     pub fn new(endpoint: Url, protocol: RpcProtocol, timeout: Duration) -> RpcResult<Self> {
         match endpoint.scheme() {
             "https" => {}
