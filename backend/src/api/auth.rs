@@ -32,19 +32,19 @@ pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>
         || body.username.len() > 128
         || body.password.len() > 1024
     {
-        return (
+        return no_store((
             StatusCode::BAD_REQUEST,
             Json(json!({"error": "Invalid credentials."})),
         )
-            .into_response();
+            .into_response());
     }
 
     let Some(auth) = state.operator_auth.as_ref() else {
-        return (
+        return no_store((
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({"error": "Operator authentication is not configured."})),
         )
-            .into_response();
+            .into_response());
     };
 
     let response = match auth.login(body.username.trim(), &body.password) {
@@ -100,11 +100,11 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
 
     let session_id = cookie_value(&headers);
     if let Err(error) = auth.validate_csrf(session_id.as_deref(), csrf_value(&headers)) {
-        return auth_error_response(error);
+        return no_store(auth_error_response(error));
     }
 
     if let Err(error) = auth.logout(session_id.as_deref()) {
-        return auth_error_response(error);
+        return no_store(auth_error_response(error));
     }
 
     let mut response = StatusCode::NO_CONTENT.into_response();
@@ -159,4 +159,20 @@ fn no_store(mut response: Response) -> Response {
         .headers_mut()
         .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
     response
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authentication_responses_are_not_cacheable() {
+        let response = no_store(StatusCode::OK.into_response());
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-store, no-cache, must-revalidate, private"
+        );
+        assert_eq!(response.headers().get(header::PRAGMA).unwrap(), "no-cache");
+    }
 }
