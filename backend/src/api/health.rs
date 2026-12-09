@@ -1,0 +1,51 @@
+//! Process health endpoint. This reports the API process only, not Framework state.
+
+use axum::{http::StatusCode, Json};
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+pub struct HealthResponse {
+    service: &'static str,
+    status: &'static str,
+}
+
+pub async fn health() -> (StatusCode, Json<HealthResponse>) {
+    (
+        StatusCode::OK,
+        Json(HealthResponse {
+            service: "msf-nexus-backend",
+            status: "ok",
+        }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    use crate::router;
+
+    #[tokio::test]
+    async fn health_endpoint_reports_api_process_only() {
+        let response = router()
+            .oneshot(
+                Request::builder()
+                    .uri("/healthz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+        assert_eq!(payload["service"], "msf-nexus-backend");
+        assert_eq!(payload["status"], "ok");
+        assert!(payload.get("engine").is_none());
+    }
+}
