@@ -303,3 +303,10 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Backend engine state now retains a managed session rather than holding the token as a directly accessible field.
 - Added mock-transport tests for login → version → logout, unauthenticated version access and logout without an active session. These tests exercise the session lifecycle without pretending to contact a real Framework instance.
 - This is the Framework RPC session layer only. Nexus operator identities, browser cookies, CSRF protection, durable session storage, per-operator authorization and the browser login routes are still pending.
+
+
+### Real Framework connection verification
+- Added an opt-in ignored integration test at `rpc/tests/framework_integration.rs`.
+- Against a dedicated running Framework RPC instance, it performs the actual MessagePack login, read-only `core.version` call and logout sequence, then verifies that the local session token is cleared.
+- The test is excluded from ordinary CI because CI does not have a dedicated Framework instance or credentials. It must be explicitly enabled by the operator using the environment variables documented in the test file.
+- Do not point this test at an untrusted or shared Framework endpoint. Use a controlled test instance and keep the username/password in the process environment or a secrets manager, never in source control.
