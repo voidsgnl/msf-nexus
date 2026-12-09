@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   AlertItem,
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -148,10 +148,13 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [threatTags, setThreatTags] = useState<Record<string, string[]>>({});
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('Not connected');
 
-  const currentWorkspaceData = (): WorkspaceData => ({
+  const currentWorkspaceData = useCallback((): WorkspaceData => ({
     hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks,
     alerts, activityLog, vulnerabilities, listeners, threatTags,
-  });
+  }), [
+    hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks,
+    alerts, activityLog, vulnerabilities, listeners, threatTags,
+  ]);
 
   const switchWorkspace = (nextWorkspace: WorkspaceName) => {
     if (nextWorkspace === workspace) return;
@@ -278,7 +281,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Browser storage can be disabled or full; the in-memory UI remains usable.
     }
-  }, [themeMode, workspace, safeMode, taskSettings, hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks, alerts, activityLog, vulnerabilities, listeners, threatTags, workspaceData, workspaces, operatorPreferences, notificationPreferences, isHydrated]);
+  }, [themeMode, workspace, safeMode, taskSettings, hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks, alerts, activityLog, vulnerabilities, listeners, threatTags, workspaceData, workspaces, operatorPreferences, notificationPreferences, currentWorkspaceData, isHydrated]);
 
   const addWorkspace = (record: WorkspaceRecord) => {
     setWorkspaces((prev) => {
