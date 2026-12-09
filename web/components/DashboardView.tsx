@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -21,6 +21,11 @@ import { useNexus } from '@/lib/nexus-store';
 import { ExportReportModal } from './ExportReportModal';
 import { ThreatIntelWidget } from './ThreatIntelWidget';
 
+type EngineStatusPayload = {
+  status: 'not_configured' | 'unsupported_protocol' | 'unauthenticated' | 'unavailable' | 'connected';
+  version?: { version?: string } | null;
+};
+
 export function DashboardView() {
   const router = useRouter();
   const {
@@ -37,6 +42,44 @@ export function DashboardView() {
   } = useNexus();
 
   const [exportOpen, setExportOpen] = useState(false);
+  const [engineStatus, setEngineStatus] = useState<EngineStatusPayload | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadEngineStatus = async () => {
+      try {
+        const response = await fetch('/api/engine/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Engine status request failed.');
+        const payload = (await response.json()) as EngineStatusPayload;
+        if (active) setEngineStatus(payload);
+      } catch {
+        if (active) setEngineStatus({ status: 'unavailable' });
+      }
+    };
+
+    void loadEngineStatus();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const engineStatusLabel = !engineStatus
+    ? 'Checking...'
+    : engineStatus.status === 'connected'
+      ? `Connected${engineStatus.version?.version ? ` · ${engineStatus.version.version}` : ''}`
+      : engineStatus.status === 'not_configured'
+        ? 'Not configured'
+        : engineStatus.status === 'unsupported_protocol'
+          ? 'Unsupported protocol'
+          : engineStatus.status === 'unauthenticated'
+            ? 'Authentication required'
+            : 'Unavailable';
+  const engineStatusClass = engineStatus?.status === 'connected'
+    ? 'text-success'
+    : engineStatus?.status === 'not_configured'
+      ? 'text-dark-on-surface-variant'
+      : 'text-warning';
 
   const activeSessions = sessions.filter((s) => s.status !== 'Closed');
   const interactiveCount = activeSessions.filter((s) => s.kind === 'Interactive').length;
@@ -608,7 +651,7 @@ export function DashboardView() {
                 <Server className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
                 <span>RPC Server</span>
               </span>
-              <span className="text-warning font-mono text-mono-sm">Not connected</span>
+              <span className={`${engineStatusClass} font-mono text-mono-sm`} aria-live="polite">{engineStatusLabel}</span>
             </div>
             <Link
               href="/listeners"
