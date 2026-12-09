@@ -26,7 +26,7 @@ fn bind_loopback_only(address: SocketAddr) -> Result<SocketAddr, io::Error> {
     if !address.ip().is_loopback() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "NEXUS_BACKEND_BIND must use a loopback address until operator authentication is implemented.",
+            "NEXUS_BACKEND_BIND must use a loopback address until network-facing authorization is enabled.",
         ));
     }
 
@@ -44,7 +44,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_network_interface_bind_addresses_before_auth_exists() {
+    fn rejects_network_interface_bind_addresses_while_loopback_only() {
         let address = "0.0.0.0:8081".parse::<SocketAddr>().unwrap();
         assert!(bind_loopback_only(address).is_err());
     }
