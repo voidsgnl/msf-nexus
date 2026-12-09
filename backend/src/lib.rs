@@ -8,7 +8,11 @@ pub mod auth;
 pub mod config;
 pub mod state;
 
-use std::{env, io::{self, IsTerminal, Write}, sync::Arc};
+use std::{
+    env,
+    io::{self, IsTerminal, Write},
+    sync::Arc,
+};
 
 use msf_nexus_rpc::{
     RpcConfig, RpcError, RpcProtocol, client::RpcClient,
@@ -85,8 +89,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     Ok(AppState::new(engine).with_operator_auth(operator_auth))
 }
 
-async fn prompt_framework_credentials(
-) -> Result<(String, SecretString), Box<dyn std::error::Error + Send + Sync>> {
+async fn prompt_framework_credentials()
+-> Result<(String, SecretString), Box<dyn std::error::Error + Send + Sync>> {
     if !io::stdin().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::NotConnected,
