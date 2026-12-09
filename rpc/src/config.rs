@@ -28,12 +28,10 @@ impl RpcConfig {
     /// Required: `MSF_RPC_URL` and `MSF_RPC_PROTOCOL`.
     /// Optional: `MSF_RPC_TIMEOUT_MS` (defaults to 15000).
     pub fn from_env() -> RpcResult<Self> {
-        let raw_endpoint = std::env::var("MSF_RPC_URL").map_err(|_| {
-            RpcError::Configuration("MSF_RPC_URL is required.".into())
-        })?;
-        let endpoint = Url::parse(&raw_endpoint).map_err(|error| {
-            RpcError::Configuration(format!("MSF_RPC_URL is invalid: {error}"))
-        })?;
+        let raw_endpoint = std::env::var("MSF_RPC_URL")
+            .map_err(|_| RpcError::Configuration("MSF_RPC_URL is required.".into()))?;
+        let endpoint = Url::parse(&raw_endpoint)
+            .map_err(|error| RpcError::Configuration(format!("MSF_RPC_URL is invalid: {error}")))?;
 
         let protocol = match std::env::var("MSF_RPC_PROTOCOL").as_deref() {
             Ok("msgpack") => RpcProtocol::MessagePack,
