@@ -25,7 +25,7 @@ export function LootVaultView() {
   const [importType, setImportType] = useState<'NTLM Hash' | 'SHA-512 Hash' | 'SSH Key' | 'API Token'>('API Token');
   const [importVal, setImportVal] = useState('tok_live_98f3a1c0...44e1');
 
-  const [consoleLogs, setConsoleLogs] = useState<string[]>([]));
+  const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
 
   const filteredCreds = useMemo(() => {
     const q = filterText.trim().toLowerCase();
