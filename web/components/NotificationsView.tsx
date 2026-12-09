@@ -27,11 +27,7 @@ export function NotificationsView() {
   const [rulesHighlighted, setRulesHighlighted] = useState(false);
   const rulesRef = useRef<HTMLElement>(null);
 
-  const [eventLog, setEventLog] = useState<string[]>([
-    '[DEMO] Sample event log. No live framework events are being streamed.',
-    '[SAMPLE] Session 4 opened on 10.0.4.12',
-    '[SAMPLE] SMBv1 posture finding recorded for 10.0.4.112',
-  ]);
+  const [eventLog, setEventLog] = useState<string[]>([]));
 
   const counts = useMemo(
     () => ({
