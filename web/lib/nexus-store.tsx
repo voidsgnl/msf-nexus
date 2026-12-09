@@ -46,6 +46,7 @@ interface WorkspaceData {
   sessions: NexusSession[];
   selectedSessionId: string;
   credentials: CredentialRecord[];
+  lootFiles: LootArtifact[];
   tasks: TaskJob[];
   alerts: AlertItem[];
   activityLog: ActivityEntry[];
@@ -61,6 +62,7 @@ function emptyWorkspaceData(): WorkspaceData {
     sessions: [],
     selectedSessionId: '',
     credentials: [],
+    lootFiles: [],
     tasks: [],
     alerts: [],
     activityLog: [],
@@ -143,6 +145,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       sessions: INITIAL_SESSIONS,
       selectedSessionId: '1',
       credentials: INITIAL_CREDENTIALS,
+      lootFiles: INITIAL_LOOT_FILES,
       tasks: INITIAL_TASKS,
       alerts: INITIAL_ALERTS,
       activityLog: INITIAL_ACTIVITY_LOG,
@@ -166,7 +169,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [sessions, setSessions] = useState<NexusSession[]>(INITIAL_SESSIONS);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('1');
   const [credentials, setCredentials] = useState<CredentialRecord[]>(INITIAL_CREDENTIALS);
-  const [lootFiles] = useState<LootArtifact[]>(INITIAL_LOOT_FILES);
+  const [lootFiles, setLootFiles] = useState<LootArtifact[]>(INITIAL_LOOT_FILES);
   const [tasks, setTasks] = useState<TaskJob[]>(INITIAL_TASKS);
   const [alerts, setAlerts] = useState<AlertItem[]>(INITIAL_ALERTS);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>(INITIAL_ACTIVITY_LOG);
@@ -181,7 +184,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string>('Local sample data');
 
   const currentWorkspaceData = (): WorkspaceData => ({
-    hosts, selectedHostIp, sessions, selectedSessionId, credentials, tasks,
+    hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks,
     alerts, activityLog, vulnerabilities, listeners, threatTags,
   });
 
@@ -200,6 +203,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     setSessions(nextData.sessions);
     setSelectedSessionId(nextData.selectedSessionId);
     setCredentials(nextData.credentials);
+    setLootFiles(nextData.lootFiles);
     setTasks(nextData.tasks);
     setAlerts(nextData.alerts);
     setActivityLog(nextData.activityLog);
@@ -253,6 +257,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           setSessions(Array.isArray(selectedData.sessions) ? selectedData.sessions : []);
           setSelectedSessionId(typeof selectedData.selectedSessionId === 'string' ? selectedData.selectedSessionId : '');
           setCredentials(Array.isArray(selectedData.credentials) ? selectedData.credentials : []);
+          setLootFiles(Array.isArray(selectedData.lootFiles) ? selectedData.lootFiles : []);
           setTasks(Array.isArray(selectedData.tasks) ? selectedData.tasks : []);
           setAlerts(Array.isArray(selectedData.alerts) ? selectedData.alerts : []);
           setActivityLog(Array.isArray(selectedData.activityLog) ? selectedData.activityLog : []);
@@ -265,6 +270,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           setSessions([]);
           setSelectedSessionId('');
           setCredentials([]);
+          setLootFiles([]);
           setTasks([]);
           setAlerts([]);
           setActivityLog([]);
@@ -304,7 +310,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Browser storage can be disabled or full; the in-memory UI remains usable.
     }
-  }, [themeMode, workspace, safeMode, taskSettings, hosts, selectedHostIp, sessions, selectedSessionId, credentials, tasks, alerts, activityLog, vulnerabilities, listeners, threatTags, workspaceData, workspaces, operatorPreferences, notificationPreferences, isHydrated]);
+  }, [themeMode, workspace, safeMode, taskSettings, hosts, selectedHostIp, sessions, selectedSessionId, credentials, lootFiles, tasks, alerts, activityLog, vulnerabilities, listeners, threatTags, workspaceData, workspaces, operatorPreferences, notificationPreferences, isHydrated]);
 
   const addWorkspace = (record: WorkspaceRecord) => {
     setWorkspaces((prev) => {
