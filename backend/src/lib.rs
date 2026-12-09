@@ -91,7 +91,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
 
 async fn prompt_framework_credentials()
 -> Result<(String, SecretString), Box<dyn std::error::Error + Send + Sync>> {
-    if !io::stdin().is_terminal() {
+    let interactive = io::stdin().is_terminal();
+    let credentials_from_supervisor = env::var_os("MSF_RPC_CREDENTIALS_STDIN").is_some();
+
+    if !interactive && !credentials_from_supervisor {
         return Err(io::Error::new(
             io::ErrorKind::NotConnected,
             "Framework RPC credentials are required. Run MSF Nexus in an interactive terminal or provide both MSF_RPC_USERNAME and MSF_RPC_PASSWORD for unattended startup.",
@@ -99,11 +102,16 @@ async fn prompt_framework_credentials()
         .into());
     }
 
-    eprintln!("[RPC] Framework credentials are required to establish the engine session.");
-    let credentials = tokio::task::spawn_blocking(|| {
+    if interactive {
+        eprintln!("[RPC] Framework credentials are required to establish the engine session.");
+    }
+
+    let credentials = tokio::task::spawn_blocking(move || {
         let mut username = String::new();
-        print!("[RPC] Framework username: ");
-        io::stdout().flush()?;
+        if interactive {
+            print!("[RPC] Framework username: ");
+            io::stdout().flush()?;
+        }
         io::stdin().read_line(&mut username)?;
         let username = username.trim().to_owned();
         if username.is_empty() {
@@ -113,7 +121,13 @@ async fn prompt_framework_credentials()
             ));
         }
 
-        let password = rpassword::prompt_password("[RPC] Framework password: ")?;
+        let password = if interactive {
+            rpassword::prompt_password("[RPC] Framework password: ")?
+        } else {
+            let mut password = String::new();
+            io::stdin().read_line(&mut password)?;
+            password.trim_end_matches(['\\r', '\\n']).to_owned()
+        };
         if password.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
