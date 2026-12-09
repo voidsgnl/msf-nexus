@@ -232,7 +232,9 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Added explicit MessagePack and JSON-RPC protocol selection. The implementation must not guess or silently fall back between protocols.
 - Added endpoint validation: HTTPS is required remotely; HTTP is permitted only for loopback development; credentials, query strings and fragments are rejected; a service path and non-zero timeout are required.
 - RPC request tokens use a secret wrapper so ordinary debug formatting does not reveal token values.
-- This is a compiling-oriented foundation, not a live RPC integration. No concrete transport, authentication exchange, Framework method wrapper or connection has been implemented or verified yet.
+- Added configuration unit tests for HTTPS, loopback HTTP, remote HTTP rejection, embedded credentials, missing service paths and zero timeouts.
+- Added a dedicated GitHub Actions workflow for Rust formatting, Clippy and crate tests. The workflow has been committed; its first completed run has not yet been verified.
+- This is a foundation, not a live RPC integration. No concrete transport, authentication exchange, Framework method wrapper or connection has been implemented or verified yet.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
