@@ -218,7 +218,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Workspace slug is currently the UI-level local identifier. The database model must introduce an immutable UUID `workspace_id` and keep a unique human-readable slug separate.
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
 - `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend is not yet connected to that crate.
-- The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication. The backend currently exposes only `GET /healthz`; that endpoint reports API-process health, not Framework connectivity.
+- The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication. The backend exposes `GET /healthz` for API-process health and `GET /api/v1/engine/status` for an observed, read-only Framework version check.
 - The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
 ## 8. Implementation progress (2026-12-09)
@@ -231,15 +231,16 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - RPC request tokens use a secret wrapper so ordinary debug formatting does not reveal token values.
 - Added configuration unit tests for HTTPS, loopback HTTP, remote HTTP rejection, embedded credentials, missing service paths and zero timeouts.
 - Added a dedicated GitHub Actions workflow for Rust formatting, Clippy and crate tests. The first run exposed a token-wrapper type mismatch; that issue was corrected and a regression test was added. The follow-up workflow result has not yet been confirmed.
-- This is a foundation, not a live RPC integration. No concrete transport, authentication exchange, Framework method wrapper or connection has been implemented or verified yet.
+- The RPC crate now includes a concrete MessagePack HTTP transport, typed `auth.login`/`auth.logout` methods and a read-only `core.version` method. These are implemented protocol components; no connection to a real Framework instance has been verified.
 
 ### Rust backend foundation added
 - Added a root-level `backend/` Rust application crate, separate from both `web/` and `rpc/`.
 - Added an Axum/Tokio HTTP server with environment-configurable bind address; it defaults to `127.0.0.1:8081`.
-- Added request tracing and a process-only `GET /healthz` endpoint.
-- Added a health-route test that verifies the response does not claim or imply Framework engine connectivity.
-- Added backend and RPC jobs to the Rust services GitHub Actions workflow. Both jobs passed formatting, Clippy and tests on commit `5201563`.
-- The backend is not yet connected to the RPC crate. It has no operator authentication, Framework login, engine status, database, workspace authorization or operation dispatch routes.
+- Added request tracing and retained the process-only `GET /healthz` endpoint.
+- Added a path dependency on `rpc/`, shared backend state, and startup initialization from server-side RPC environment variables.
+- Added `GET /api/v1/engine/status`. When an existing `MSF_RPC_TOKEN` is configured, the route calls the real `core.version` RPC method and returns `connected` only after a successful response. Without configuration it reports `not_configured`; without a token it reports `unauthenticated`; unsupported JSON-RPC configuration is reported explicitly. RPC failure is reported as `unavailable`, without exposing raw error details.
+- Added route tests for process-only health, unconfigured engine state and unauthenticated engine state.
+- The backend now uses the RPC crate, but it does not yet implement a Nexus operator login/session flow, secure token issuance, database, workspace authorization or operation dispatch. No live Framework instance has been configured or verified.
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
@@ -253,22 +254,29 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 ### Current limitations (deliberate and visible)
 - Browser local storage is temporary single-browser persistence, not database persistence or multi-operator synchronization.
 - Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation; therefore the Phase 0 exit condition is not yet fully met.
-- No live Framework RPC connection, module execution, listener lifecycle, or worker dispatch has been implemented. The backend `/healthz` endpoint reports only that the API process is responding; it deliberately does not report Framework connection state.
-- The login route still needs replacement with a protocol-correct RPC adapter. Do not configure it as a working Framework login until that work is complete.
+- No live Framework RPC connection has yet been verified against a deployed instance. The engine status route can make a real read-only version request when `MSF_RPC_URL`, `MSF_RPC_PROTOCOL=msgpack` and a valid server-side `MSF_RPC_TOKEN` are configured.
+- The Next.js login route still needs replacement with a secure backend-mediated authentication flow. The current token environment variable is an integration bridge, not a user login/session implementation.
 
 ## 9. Immediate next implementation tasks
 
 1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
 2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
 3. Confirm the target Framework version and RPC service/endpoint, then run a controlled connection test against that actual instance. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
-4. Connect the Rust `backend/` service to the `rpc/` crate through an application-owned engine service, keeping Framework credentials and tokens server-side.
-5. Implement Nexus operator authentication, secure session cookies, CSRF protection, authorization and audit logging before exposing state-changing API routes.
-6. Add a read-only engine status/version API route that calls the configured Framework instance and reports only observed responses.
-7. Replace the current direct JSON login request in Next.js with a backend-mediated MessagePack authentication flow.
-8. Add database migrations, workspace-scoped repositories and integration tests for real Framework authentication, token expiry, RPC timeout, malformed responses, workspace isolation and session handling.
+4. Implement Nexus operator authentication, secure session cookies, CSRF protection, authorization and audit logging before exposing state-changing API routes.
+5. Replace the current direct JSON login request in Next.js with a backend-mediated MessagePack authentication flow that stores Framework tokens only on the server.
+6. Verify the read-only engine status route against the actual configured Framework instance, then add integration tests for authentication, token expiry, RPC timeout and malformed responses.
+7. Add database migrations, workspace-scoped repositories and integration tests for workspace isolation and session handling.
 
 ## References
 
 - Rapid7, [Metasploit RPC API](https://docs.rapid7.com/metasploit/rpc-api/)
 - Rapid7, [Standard API Methods Reference](https://docs.rapid7.com/metasploit/standard-api-methods-reference/)
 - Rapid7, [How to use Metasploit MessagePack RPC](https://docs.metasploit.com/docs/using-metasploit/advanced/RPC/how-to-use-metasploit-messagepack-rpc.html)
+
+
+### Backend-to-RPC integration (in progress)
+- Added the msf-nexus-rpc crate as a local path dependency of the Rust backend.
+- Backend startup now builds a MessagePack transport and typed RPC client from MSF_RPC_URL, MSF_RPC_PROTOCOL and MSF_RPC_TIMEOUT_MS. It reads an optional existing Framework token from MSF_RPC_TOKEN; the value remains in server-side memory and is never returned by an API route.
+- Added GET /api/v1/engine/status as a read-only live check. The route calls core.version through the RPC crate and reports connected only after a successful Framework response. It distinguishes not_configured, unsupported_protocol, unauthenticated and unavailable states.
+- The route deliberately does not accept arbitrary RPC method names, does not expose raw RPC errors, and does not provide a browser-facing Framework token.
+- A valid MSF_RPC_TOKEN must currently be provisioned server-side. Nexus operator authentication and the secure browser login/session flow are not implemented. No live Framework instance has been tested yet.
