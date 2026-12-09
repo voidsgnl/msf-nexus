@@ -125,7 +125,7 @@ export function OperatorProfileView() {
         <div className="flex flex-wrap items-center gap-gutter-lg font-mono text-mono-sm tabular-nums">
           <div>
             <div className="font-label text-label-sm text-dark-on-surface-variant">Hosts</div>
-            <div className="text-title-sm text-dark-on-surface">{hosts.length + 34}</div>
+            <div className="text-title-sm text-dark-on-surface">{hosts.length}</div>
           </div>
           <div>
             <div className="font-label text-label-sm text-dark-on-surface-variant">Sessions</div>
