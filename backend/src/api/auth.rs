@@ -26,16 +26,21 @@ struct LoginResponse {
     csrf_token: String,
 }
 
-pub async fn login(
-    State(state): State<AppState>,
-    Json(body): Json<LoginRequest>,
-) -> Response {
+pub async fn login(State(state): State<AppState>, Json(body): Json<LoginRequest>) -> Response {
     if body.username.trim().is_empty() || body.password.is_empty() || body.password.len() > 1024 {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error":"Invalid credentials."}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Invalid credentials."})),
+        )
+            .into_response();
     }
 
     let Some(auth) = state.operator_auth.as_ref() else {
-        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":"Operator authentication is not configured."}))).into_response();
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
     };
 
     match auth.login(body.username.trim(), &body.password) {
@@ -59,12 +64,13 @@ pub async fn login(
     }
 }
 
-pub async fn session(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Response {
+pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(auth) = state.operator_auth.as_ref() else {
-        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":"Operator authentication is not configured."}))).into_response();
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
     };
 
     match auth.validate(cookie_value(&headers).as_deref()) {
@@ -77,12 +83,13 @@ pub async fn session(
     }
 }
 
-pub async fn logout(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Response {
+pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(auth) = state.operator_auth.as_ref() else {
-        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":"Operator authentication is not configured."}))).into_response();
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
     };
 
     let session_id = cookie_value(&headers);
@@ -118,12 +125,23 @@ fn csrf_value(headers: &HeaderMap) -> Option<&str> {
 
 fn auth_error_response(error: AuthError) -> Response {
     let (status, message) = match error {
-        AuthError::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "Authentication unavailable."),
-        AuthError::InvalidCredentials => (StatusCode::UNAUTHORIZED, "Invalid username or password."),
-        AuthError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "Too many failed login attempts. Try again shortly."),
+        AuthError::Unavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Authentication unavailable.",
+        ),
+        AuthError::InvalidCredentials => {
+            (StatusCode::UNAUTHORIZED, "Invalid username or password.")
+        }
+        AuthError::RateLimited => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many failed login attempts. Try again shortly.",
+        ),
         AuthError::InvalidSession => (StatusCode::UNAUTHORIZED, "Authentication required."),
         AuthError::InvalidCsrf => (StatusCode::FORBIDDEN, "CSRF validation failed."),
-        AuthError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "Authentication operation failed."),
+        AuthError::Internal => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Authentication operation failed.",
+        ),
     };
-    (status, Json(json!({"error":message}))).into_response()
+    (status, Json(json!({"error": message}))).into_response()
 }
