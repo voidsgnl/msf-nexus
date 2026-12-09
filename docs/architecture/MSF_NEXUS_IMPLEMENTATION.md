@@ -1,6 +1,6 @@
 # MSF Nexus — Backend Architecture and Implementation Plan
 
-**Status:** Architecture baseline — no live engine implementation is implied by this document.  
+**Status:** Architecture baseline with RPC transport, operator authentication and explicit Framework session recovery foundations implemented. No live Framework integration is claimed until verified against a real instance.  
 **Current application:** Next.js 15 / React 19 / TypeScript  
 **Target integration:** Metasploit Framework through its supported RPC interface  
 **Working branch:** `main`
@@ -53,7 +53,7 @@ msf-nexus/
 ├── backend/                        # Rust application API and orchestration service
 │   ├── Cargo.toml
 │   └── src/
-│       ├── api/                    # HTTP routes (health endpoint currently implemented)
+│       ├── api/                    # HTTP routes (auth, health, engine status and reconnect)
 │       ├── config.rs               # Backend bind configuration
 │       ├── lib.rs                  # Router composition
 │       └── main.rs                 # Tokio/Axum process entry point
@@ -161,9 +161,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 ### Phase 1 — RPC connectivity (read-only)
 - Confirm the exact Framework version and RPC implementation used in the deployment.
 - Implement the selected MessagePack or JSON-RPC transport adapter and protocol-specific tests.
-- Add authenticated server-side RPC client with timeout, retry policy and token lifecycle handling.
-- Implement engine health and version endpoints using supported read methods.
-- Replace the login route with protocol-correct authentication and safe logout.
+- Implemented the server-side MessagePack RPC client with bounded request/response handling and timeouts.
+- Implemented server-side Framework token storage, login/logout and a read-only `core.version` probe.
+- Implemented authenticated engine status and explicit session recovery at `POST /api/v1/engine/reconnect`; recovery uses optional paired `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` server-side settings, then verifies the new token with `core.version`.
+- Recovery does not start or stop the external Framework process. Automatic retries of non-idempotent Framework operations remain out of scope.
+- Pending: integration verification against a dedicated, real Metasploit Framework RPC instance and complete operator-facing connection management.
 - Display connection state from a real health check.
 
 **Exit condition:** an operator can authenticate, read engine version/status, and disconnect without exposing the RPC token to the browser.
