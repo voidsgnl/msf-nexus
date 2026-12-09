@@ -467,7 +467,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
             className="hidden sm:inline-flex items-center rounded border border-dark-outline-variant bg-dark-surface-container px-2 py-1 font-mono text-[10px] tracking-wider text-dark-on-surface-variant"
             title="Operational data is shown only when retrieved from the connected Framework."
           >
-            LIVE DATA
+            NO FIXTURES
           </span>
           <Link
             href="/sessions"
