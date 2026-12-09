@@ -271,11 +271,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Fixed hydration ordering so the initial default state is not written over existing local storage before it is read.
 - Restores a previously selected workspace into the registry if older local state contains its name but no corresponding workspace record.
 - Increased the shared typography scale and improved secondary-text/border contrast while retaining the dark slate-blue and cyan visual language.
-- Added a GitHub Actions workflow to run the web lint and production build on pushes and pull requests affecting the web application.
+- Added a GitHub Actions workflow to run the web lint and production build on pushes and pull requests affecting the web application. The workflow has been committed, but no completed run/check result is available yet.
 
 ### Current limitations (deliberate and visible)
 - Browser local storage is temporary single-browser persistence, not database persistence or multi-operator synchronization.
-- Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation.
+- Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation; therefore the Phase 0 exit condition is not yet fully met.
 - No live Framework RPC connection, module execution, listener lifecycle, or worker dispatch has been implemented.
 - The login route still needs replacement with a protocol-correct RPC adapter. Do not configure it as a working Framework login until that work is complete.
 
