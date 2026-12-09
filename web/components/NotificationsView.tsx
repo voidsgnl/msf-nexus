@@ -27,7 +27,7 @@ export function NotificationsView() {
   const [rulesHighlighted, setRulesHighlighted] = useState(false);
   const rulesRef = useRef<HTMLElement>(null);
 
-  const [eventLog, setEventLog] = useState<string[]>([]));
+  const [eventLog, setEventLog] = useState<string[]>([]);
 
   const counts = useMemo(
     () => ({
