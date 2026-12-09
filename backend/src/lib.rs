@@ -9,7 +9,9 @@ pub mod state;
 
 use std::{env, sync::Arc};
 
-use msf_nexus_rpc::{RpcConfig, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport};
+use msf_nexus_rpc::{
+    RpcConfig, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport,
+};
 use secrecy::SecretString;
 
 use crate::state::{AppState, EngineRuntime};
