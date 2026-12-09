@@ -299,7 +299,7 @@ export function TargetMapView() {
               <span className="font-mono text-mono-sm tabular-nums">{hosts.length}</span>
             </div>
 
-            {SUBNETS.map((subnet) => {
+            {subnets.map((subnet) => {
               const subnetHosts = hosts.filter((h) => h.subnet === subnet);
               const isCollapsed = !!collapsedSubnets[subnet];
               return (
