@@ -11,7 +11,8 @@ use crate::{
 };
 
 const MESSAGEPACK_CONTENT_TYPE: &str = "binary/message-pack";
-const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 /// MessagePack transport for an already-running Metasploit Framework RPC service.
 ///
@@ -32,9 +33,10 @@ impl MessagePackTransport {
 
         let http = reqwest::Client::builder()
             .timeout(config.timeout)
+            .connect_timeout(config.timeout.min(std::time::Duration::from_secs(10)))
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|error| RpcError::Configuration(error.to_string()))?;
+            .map_err(|_| RpcError::Configuration("Could not initialize the RPC HTTP client.".into()))?;
 
         Ok(Self { config, http })
     }
@@ -42,6 +44,10 @@ impl MessagePackTransport {
     fn encode_request(request: RpcRequest) -> RpcResult<Vec<u8>> {
         if request.method.trim().is_empty() {
             return Err(RpcError::Protocol("RPC method cannot be empty.".into()));
+        }
+
+        if request.params.len() > 256 {
+            return Err(RpcError::Protocol("RPC request contains too many parameters.".into()));
         }
 
         let mut values = Vec::with_capacity(request.params.len() + 2);
@@ -52,16 +58,21 @@ impl MessagePackTransport {
                 values.push(Value::String(token.expose_secret().into()));
             }
             None if request.method == "auth.login" => {}
-            None => {
-                return Err(RpcError::Authentication);
-            }
+            None => return Err(RpcError::Authentication),
         }
 
         values.extend(request.params.into_iter().map(RpcParam::into_value));
-        rmp_serde::to_vec(&values).map_err(|error| RpcError::Protocol(error.to_string()))
+        let encoded =
+            rmp_serde::to_vec(&values).map_err(|_| RpcError::Protocol("Could not encode RPC request.".into()))?;
+
+        if encoded.len() > MAX_REQUEST_BYTES {
+            return Err(RpcError::Protocol("RPC request exceeded the 1 MiB limit.".into()));
+        }
+
+        Ok(encoded)
     }
 
-    async fn decode_response(response: reqwest::Response) -> RpcResult<RpcResponse> {
+    async fn decode_response(mut response: reqwest::Response) -> RpcResult<RpcResponse> {
         let status = response.status();
 
         if !status.is_success() {
@@ -70,13 +81,11 @@ impl MessagePackTransport {
             )));
         }
 
-        if let Some(length) = response.content_length() {
-            if length > MAX_RESPONSE_BYTES {
-                return Err(RpcError::Protocol(format!(
-                    "Framework RPC response exceeded the {} MiB limit.",
-                    MAX_RESPONSE_BYTES / 1024 / 1024
-                )));
-            }
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
+        {
+            return Err(RpcError::Protocol("Framework RPC response exceeded the 16 MiB limit.".into()));
         }
 
         let content_type = response
@@ -95,20 +104,23 @@ impl MessagePackTransport {
             ));
         }
 
-        let body = response
-            .bytes()
+        // Read incrementally so chunked responses cannot bypass the size limit.
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
             .await
-            .map_err(|error| RpcError::Transport(error.to_string()))?;
-
-        if body.len() as u64 > MAX_RESPONSE_BYTES {
-            return Err(RpcError::Protocol(format!(
-                "Framework RPC response exceeded the {} MiB limit.",
-                MAX_RESPONSE_BYTES / 1024 / 1024
-            )));
+            .map_err(|_| RpcError::Transport("Failed while reading Framework RPC response.".into()))?
+        {
+            if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+                return Err(RpcError::Protocol(
+                    "Framework RPC response exceeded the 16 MiB limit.".into(),
+                ));
+            }
+            body.extend_from_slice(&chunk);
         }
 
         let value = rmp_serde::from_slice::<Value>(&body)
-            .map_err(|error| RpcError::Decode(error.to_string()))?;
+            .map_err(|_| RpcError::Decode("Framework RPC returned invalid MessagePack data.".into()))?;
 
         Ok(RpcResponse { value })
     }
@@ -134,7 +146,9 @@ impl RpcTransport for MessagePackTransport {
                 if error.is_timeout() {
                     RpcError::Timeout
                 } else {
-                    RpcError::Transport(error.to_string())
+                    // reqwest errors may include the configured URL; do not
+                    // propagate that detail into logs or API error responses.
+                    RpcError::Transport("Could not reach the Framework RPC endpoint.".into())
                 }
             })?;
 
@@ -193,6 +207,32 @@ mod tests {
     #[test]
     fn refuses_empty_method_names() {
         let request = RpcRequest::new("  ", Vec::new());
+
+        assert!(matches!(
+            MessagePackTransport::encode_request(request),
+            Err(RpcError::Protocol(_))
+        ));
+    }
+
+    #[test]
+    fn refuses_oversized_request_payloads() {
+        let request = RpcRequest::new(
+            "auth.login",
+            vec![RpcParam::secret("x".repeat(MAX_REQUEST_BYTES))],
+        );
+
+        assert!(matches!(
+            MessagePackTransport::encode_request(request),
+            Err(RpcError::Protocol(_))
+        ));
+    }
+
+    #[test]
+    fn refuses_requests_with_excessive_parameter_counts() {
+        let request = RpcRequest::new(
+            "auth.login",
+            (0..257).map(|_| Value::Null.into()).collect(),
+        );
 
         assert!(matches!(
             MessagePackTransport::encode_request(request),
