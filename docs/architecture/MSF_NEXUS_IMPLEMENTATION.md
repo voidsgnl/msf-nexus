@@ -213,12 +213,12 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ## 7. Current repository gaps to address first
 
-- The repository currently contains the Next.js application under `web/`; there is no dedicated backend service, database migration system, repository layer or worker yet.
+- The repository contains the Next.js application under `web/` and a new Rust application API under `backend/`. Database migrations, repositories and the worker are not implemented yet.
 - `web/lib/nexus-store.tsx` now persists the workspace registry and operator/notification preferences in browser local storage. Operational host/session/task/finding/listener/loot records remain sample fixtures held in memory.
 - Workspace slug is currently the UI-level local identifier. The database model must introduce an immutable UUID `workspace_id` and keep a unique human-readable slug separate.
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
-- `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate now owns the RPC configuration and protocol boundary; its initial client/transport contracts exist, but concrete wire transports and Framework method calls are not implemented yet. The previous TypeScript RPC configuration file is transitional and must not become a second source of truth.
-- The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication.
+- `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend is not yet connected to that crate.
+- The current Next.js login route still sends a JSON-shaped request directly and must be replaced with a backend API call before claiming successful Framework authentication. The backend currently exposes only `GET /healthz`; that endpoint reports API-process health, not Framework connectivity.
 - A GitHub Actions workflow now runs ESLint, TypeScript typechecking and the Next.js production build. The workflow is active, but no completed run/check result has been confirmed in this session.
 
 ## 8. Implementation progress (2026-12-09)
