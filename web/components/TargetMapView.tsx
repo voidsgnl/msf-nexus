@@ -93,8 +93,8 @@ export function TargetMapView() {
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const [consoleInput, setConsoleInput] = useState('');
   const [copiedConsole, setCopiedConsole] = useState(false);
-  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]));
-  const [scannerLogs, setScannerLogs] = useState<string[]>([]));
+  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
+  const [scannerLogs, setScannerLogs] = useState<string[]>([]);
 
   const consoleEndRef = useRef<HTMLDivElement>(null);
 
