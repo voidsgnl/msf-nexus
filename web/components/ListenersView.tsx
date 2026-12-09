@@ -52,7 +52,7 @@ export function ListenersView() {
 
   const [selectedId, setSelectedId] = useState<string>(listeners[0]?.id || '');
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [formName, setFormName] = useState('Staging Callback Handler');
+  const [formName, setFormName] = useState('');
   const [formPayload, setFormPayload] = useState(PAYLOAD_PRESETS[0].payload);
   const [formLhost, setFormLhost] = useState('');
   const [formLport, setFormLport] = useState('8443');
@@ -140,12 +140,12 @@ export function ListenersView() {
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
             <ShieldCheck className="w-4 h-4 text-dark-primary" aria-hidden="true" />
             <span>
-              Bind Interface: <strong className="text-dark-on-surface">tun0 (10.0.4.5)</strong>
+              Bind Interface: <strong className="text-dark-on-surface">Not configured</strong>
             </span>
           </span>
         </div>
         <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-          Demo listener records · engine disconnected
+          Listener configurations · Framework disconnected
         </span>
       </section>
 
@@ -333,7 +333,7 @@ export function ListenersView() {
                   {listeners.length === 0 && (
                     <tr>
                       <td colSpan={8} className="py-6 text-center font-body text-body-sm text-dark-on-surface-variant">
-                        No live listeners. Add a demo listener configuration; no socket will be opened.
+                        No listener records are available.
                       </td>
                     </tr>
                   )}
