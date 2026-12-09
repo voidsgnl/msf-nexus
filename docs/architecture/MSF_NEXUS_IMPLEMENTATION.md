@@ -293,7 +293,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Corrected loopback validation to use parsed IPv4/IPv6 address semantics, including IPv6 loopback.
 - Redacted complete RPC response payloads from Debug formatting because authentication responses contain Framework tokens.
 - Added regression tests for request size, parameter count, timeout bounds, IPv6 loopback and response debug redaction.
-- GitHub Actions passed Rust formatting, Clippy and tests for both `rpc/` and `backend/` on commit `faf5f09`. A real Framework endpoint has not yet been used for integration testing.
+- GitHub Actions passed Rust formatting, Clippy and tests for both `rpc/` and `backend/` on commit `75099be`. A real Framework endpoint has not yet been used for integration testing.
 
 
 ### Framework token lifecycle foundation
