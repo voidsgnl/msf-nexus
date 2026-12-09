@@ -27,14 +27,6 @@ import {
   User,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
-import { WorkspaceName } from '@/lib/nexus-data';
-
-const WORKSPACES: { id: WorkspaceName; label: string }[] = [
-  { id: 'internal_pentest_scope', label: 'internal_pentest_scope' },
-  { id: 'dmz_perimeter_audit', label: 'dmz_perimeter_audit' },
-  { id: 'cloud_staging_vpc', label: 'cloud_staging_vpc' },
-];
-
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, match: (p: string) => p === '/' },
   { href: '/target-map', label: 'Target Map', icon: Network, match: (p: string) => p.startsWith('/target-map') },
@@ -186,7 +178,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
               <span className="font-headline text-title-md text-dark-on-surface tracking-wider uppercase whitespace-nowrap">
                 METASPLOIT NEXUS
               </span>
-              <span className="font-mono text-[10px] text-dark-on-surface-variant whitespace-nowrap">
+              <span className="font-mono text-[11px] text-dark-on-surface-variant whitespace-nowrap">
                 MSF-UI v3.0
               </span>
             </div>
@@ -484,7 +476,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon className="w-[16px] h-[16px]" aria-hidden="true" />
-                  <span className="font-label text-[10px] text-center leading-tight">{item.label}</span>
+                  <span className="font-label text-[11px] text-center leading-tight">{item.label}</span>
                 </Link>
               );
             })}
