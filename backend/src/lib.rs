@@ -132,7 +132,7 @@ async fn prompt_framework_credentials()
         } else {
             let mut password = String::new();
             io::stdin().read_line(&mut password)?;
-            password.trim_end_matches(['\\r', '\\n']).to_owned()
+            password.trim_end_matches(['\r', '\n']).to_owned()
         };
         if password.is_empty() {
             return Err(io::Error::new(
