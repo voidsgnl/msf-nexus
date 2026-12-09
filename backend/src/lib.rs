@@ -62,10 +62,11 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let operator_auth = auth::OperatorAuth::from_env()?;
 
     let engine = EngineRuntime::configured_with_credentials(client, token, credentials);
-    engine
-        .initialize()
-        .await
-        .map_err(|_| std::io::Error::other("Framework RPC authentication or connection verification failed during startup"))?;
+    engine.initialize().await.map_err(|_| {
+        std::io::Error::other(
+            "Framework RPC authentication or connection verification failed during startup",
+        )
+    })?;
 
     Ok(AppState::new(engine).with_operator_auth(operator_auth))
 }
