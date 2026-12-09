@@ -27,6 +27,7 @@ export function TaskJobManagerView() {
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) || tasks[0];
 
   const runningCount = useMemo(() => tasks.filter((t) => t.status === 'Running').length, [tasks]);
+  const completedCount = useMemo(() => tasks.filter((t) => t.status === 'Completed').length, [tasks]);
 
   const handleCreateTask = (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +64,7 @@ export function TaskJobManagerView() {
       <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-label text-label-md text-dark-on-surface-variant tabular-nums">
           <span>
-            Active Jobs: <strong className="text-success">{runningCount} Running</strong>
+            Running Records: <strong className="text-success">{runningCount}</strong>
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
@@ -71,13 +72,13 @@ export function TaskJobManagerView() {
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
-            Completed Today: <strong className="text-dark-on-surface">18</strong>
+            Completed Records: <strong className="text-dark-on-surface">{completedCount}</strong>
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
             Queue Status:{' '}
             <strong className={runningCount > 0 ? 'text-success' : 'text-warning'}>
-              {runningCount > 0 ? 'Optimal' : 'Paused'}
+              Engine disconnected
             </strong>
           </span>
         </div>
@@ -94,7 +95,7 @@ export function TaskJobManagerView() {
             type="button"
             onClick={() => {
               pauseAllTasks();
-              setStreamExtras((prev) => [...prev, '[!] Paused all active background workers.']);
+              setStreamExtras((prev) => [...prev, '[DEMO] Local task records updated. No background workers are connected.']);
             }}
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
@@ -105,7 +106,7 @@ export function TaskJobManagerView() {
             type="button"
             onClick={() => {
               clearCompletedTasks();
-              setStreamExtras((prev) => [...prev, '[*] Cleared completed tasks from queue.']);
+              setStreamExtras((prev) => [...prev, '[DEMO] Completed local task records cleared.']);
             }}
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
@@ -158,14 +159,7 @@ export function TaskJobManagerView() {
                   ) : (
                     tasks.map((t) => {
                       const selected = selectedTask && t.id === selectedTask.id;
-                      const speedLabel =
-                        t.status === 'Running'
-                          ? t.id % 2 === 1
-                            ? '92 pkt/s'
-                            : '14 hosts/m'
-                          : t.status === 'Completed'
-                          ? 'Instant'
-                          : 'Waiting';
+                      const speedLabel = t.status === 'Queued' ? 'Waiting' : '—';
                       return (
                         <tr
                           key={t.id}
@@ -279,8 +273,8 @@ export function TaskJobManagerView() {
               <Terminal className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
               <span className="font-mono text-mono-md text-dark-on-surface">
                 {selectedTask
-                  ? `Live Worker Stream — Task #${selectedTask.id} (${selectedTask.name})`
-                  : 'Live Worker Stream'}
+                  ? `Worker Output — Task #${selectedTask.id} (${selectedTask.name})`
+                  : 'Worker Output'}
               </span>
             </header>
             <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm text-dark-on-surface-variant space-y-0.5 overflow-y-auto whitespace-pre">
