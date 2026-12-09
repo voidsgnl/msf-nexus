@@ -57,6 +57,26 @@ Security controls are being implemented alongside the application architecture.
 - **Environment protection:** files containing secrets must remain local and must not be committed.
 - **Deployment restriction:** network deployment should remain disabled until durable sessions, authorization, audit logging and production deployment controls are complete.
 
+## Running MSF Nexus
+
+The repository includes coordinated startup and shutdown scripts. The RPC integration is a Rust library hosted inside the backend process, not a separate daemon.
+
+1. Copy `.env.example` to `.env`.
+2. Configure `MSF_RPC_URL` and set `MSF_RPC_PROTOCOL=msgpack` for the standard Metasploit MessagePack RPC service.
+3. Configure the Nexus operator username and Argon2id password hash in `.env`.
+4. Start all services from the repository root:
+
+   ```bash
+   bash ./start.sh
+   ```
+
+5. At the Framework RPC startup stage, enter the Framework RPC username and password when prompted. The password is hidden while typing. These credentials are passed only to the backend process, are not written to `.env`, and are retained in server memory for session recovery.
+6. The backend authenticates with Framework and verifies the connection using `core.version` before the web application starts.
+
+Open `http://127.0.0.1:3000` after startup. Press `Ctrl+C` in the startup terminal or run `bash ./stop.sh` from another terminal to stop the coordinated services.
+
+The startup flow requires Rust/Cargo, Bun, and curl. It expects an already-running Metasploit Framework RPC service; Nexus does not start or stop the Framework process.
+
 ## Documentation
 
 For architecture details, implementation decisions, verification status and outstanding engineering work, see the **[implementation notes](docs/architecture/MSF_NEXUS_IMPLEMENTATION.md)**.
