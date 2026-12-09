@@ -689,7 +689,7 @@ export function TargetMapView() {
                     </button>
                   </header>
                   <div className="p-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant flex flex-col gap-0.5">
-                    <span className="font-label text-label-md text-success">Active banner grab</span>
+                    <span className="font-label text-label-md text-dark-on-surface-variant">Sample banner data</span>
                     <span className="font-mono text-mono-sm text-dark-on-surface-variant truncate">
                       {selectedHost.banners}
                     </span>
@@ -701,7 +701,7 @@ export function TargetMapView() {
                     </div>
                     <div className="p-gutter-xs rounded bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant leading-tight">
                       <div>db_nmap -sV -O -p- {selectedHost.ip}</div>
-                      <div>PORT {selectedHost.ports[0] || '80'}/tcp open service-verified</div>
+                      <div>[SAMPLE] PORT {selectedHost.ports[0] || '80'}/tcp open</div>
                     </div>
                   </div>
                 </article>
@@ -1032,9 +1032,9 @@ export function TargetMapView() {
           )}
         </div>
 
-        {/* Bottom Panel: msfconsole (Live Session #3) */}
+        {/* Bottom Panel: Metasploit console output */}
         <section
-          aria-label="msfconsole Live Session"
+          aria-label="Metasploit console output"
           className={`${
             consoleExpanded ? 'h-80' : 'h-56'
           } rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden shrink-0 transition-all`}
@@ -1042,7 +1042,7 @@ export function TargetMapView() {
           <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
             <div className="flex items-center gap-gutter-xs">
               <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-mono text-mono-md text-dark-on-surface">msfconsole (Live Session #3)</h2>
+              <h2 className="font-mono text-mono-md text-dark-on-surface">Metasploit Console · Engine Disconnected</h2>
             </div>
             <div className="flex items-center gap-1">
               <button
