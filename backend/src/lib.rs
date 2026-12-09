@@ -11,7 +11,8 @@ pub mod state;
 use std::{env, io::{self, IsTerminal, Write}, sync::Arc};
 
 use msf_nexus_rpc::{
-    RpcConfig, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport,
+    RpcConfig, RpcError, RpcProtocol, client::RpcClient,
+    transport::msgpack::MessagePackTransport,
 };
 use secrecy::SecretString;
 
@@ -63,11 +64,23 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let operator_auth = auth::OperatorAuth::from_env()?;
 
     let engine = EngineRuntime::configured_with_credentials(client, token, credentials);
-    engine.initialize().await.map_err(|_| {
-        std::io::Error::other(
-            "Framework RPC authentication or connection verification failed during startup",
-        )
-    })?;
+    if let Err(error) = engine.initialize().await {
+        let message = match error {
+            RpcError::Authentication => {
+                "Framework RPC authentication failed. Check the supplied username and password."
+            }
+            RpcError::Timeout => {
+                "Framework RPC timed out. Check the configured endpoint and network connection."
+            }
+            RpcError::Transport(_) => {
+                "Framework RPC endpoint could not be reached. Check the configured URL and service."
+            }
+            _ => {
+                "Framework RPC authentication or core.version verification failed."
+            }
+        };
+        return Err(std::io::Error::other(message).into());
+    }
 
     Ok(AppState::new(engine).with_operator_auth(operator_auth))
 }
