@@ -61,14 +61,12 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
 
     let operator_auth = auth::OperatorAuth::from_env()?;
 
-    Ok(
-        AppState::new(EngineRuntime::configured_with_credentials(
-            client,
-            token,
-            credentials,
-        ))
-        .with_operator_auth(operator_auth),
-    )
+    Ok(AppState::new(EngineRuntime::configured_with_credentials(
+        client,
+        token,
+        credentials,
+    ))
+    .with_operator_auth(operator_auth))
 }
 
 pub fn router(state: AppState) -> axum::Router {
