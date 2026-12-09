@@ -18,7 +18,7 @@ use secrecy::SecretString;
 use crate::state::{AppState, EngineRuntime};
 
 /// Build the application state from server-side environment configuration.
-pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
+pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
     let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
 
     if !rpc_url_is_set {
@@ -61,12 +61,13 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
 
     let operator_auth = auth::OperatorAuth::from_env()?;
 
-    Ok(AppState::new(EngineRuntime::configured_with_credentials(
-        client,
-        token,
-        credentials,
-    ))
-    .with_operator_auth(operator_auth))
+    let engine = EngineRuntime::configured_with_credentials(client, token, credentials);
+    engine
+        .initialize()
+        .await
+        .map_err(|_| std::io::Error::other("Framework RPC authentication or connection verification failed during startup"))?;
+
+    Ok(AppState::new(engine).with_operator_auth(operator_auth))
 }
 
 pub fn router(state: AppState) -> axum::Router {
