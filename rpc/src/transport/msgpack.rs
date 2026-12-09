@@ -7,7 +7,7 @@ use crate::{
     config::{RpcConfig, RpcProtocol},
     errors::{RpcError, RpcResult},
     transport::RpcTransport,
-    types::{RpcRequest, RpcResponse},
+    types::{RpcParam, RpcRequest, RpcResponse},
 };
 
 const MESSAGEPACK_CONTENT_TYPE: &str = "binary/message-pack";
@@ -49,7 +49,7 @@ impl MessagePackTransport {
 
         match request.token {
             Some(token) => {
-                values.push(Value::String(token.expose_secret().as_str().into()));
+                values.push(Value::String(token.expose_secret().into()));
             }
             None if request.method == "auth.login" => {}
             None => {
@@ -57,7 +57,7 @@ impl MessagePackTransport {
             }
         }
 
-        values.extend(request.params);
+        values.extend(request.params.into_iter().map(RpcParam::into_value));
         rmp_serde::to_vec(&values).map_err(|error| RpcError::Protocol(error.to_string()))
     }
 
@@ -151,8 +151,8 @@ mod tests {
         let request = RpcRequest::new(
             "auth.login",
             vec![
-                Value::String("operator".into()),
-                Value::String("test-password".into()),
+                Value::String("operator".into()).into(),
+                RpcParam::secret("test-password"),
             ],
         );
 
@@ -168,7 +168,7 @@ mod tests {
     fn encodes_authenticated_call_with_token_before_arguments() {
         let request = RpcRequest::new(
             "core.version",
-            vec![Value::String("extra-argument".into())],
+            vec![Value::String("extra-argument".into()).into()],
         )
         .with_token("framework-token");
 
