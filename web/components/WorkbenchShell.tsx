@@ -488,7 +488,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           <div className="pt-gutter-xs border-t border-dark-outline-variant px-1 flex flex-col gap-1 text-left shrink-0">
             <div>
               <div className="font-label text-label-sm text-dark-on-surface-variant">Hosts</div>
-              <div className="font-mono text-title-sm text-dark-on-surface tabular-nums">{hosts.length + 34}</div>
+              <div className="font-mono text-title-sm text-dark-on-surface tabular-nums">{hosts.length}</div>
             </div>
             <div>
               <div className="font-label text-label-sm text-dark-on-surface-variant">Open Ports</div>
@@ -499,14 +499,14 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                 Findings
               </div>
               <div className="font-mono text-title-sm text-warning tabular-nums">
-                {vulnerabilities.length + 12}
+                {vulnerabilities.length}
               </div>
             </Link>
             <Link href="/loot" className="group">
               <div className="font-label text-label-sm text-dark-on-surface-variant group-hover:text-dark-primary transition-colors">
                 Creds
               </div>
-              <div className="font-mono text-title-sm text-dark-primary tabular-nums">{credentials.length + 10}</div>
+              <div className="font-mono text-title-sm text-dark-primary tabular-nums">{credentials.length}</div>
             </Link>
           </div>
         </aside>
