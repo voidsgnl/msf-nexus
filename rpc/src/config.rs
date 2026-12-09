@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use url::Url;
+use url::{Host, Url};
 
 use crate::errors::{RpcError, RpcResult};
 
@@ -30,7 +30,7 @@ impl RpcConfig {
         let raw_endpoint = std::env::var("MSF_RPC_URL")
             .map_err(|_| RpcError::Configuration("MSF_RPC_URL is required.".into()))?;
         let endpoint = Url::parse(&raw_endpoint)
-            .map_err(|error| RpcError::Configuration(format!("MSF_RPC_URL is invalid: {error}")))?;
+            .map_err(|_| RpcError::Configuration("MSF_RPC_URL is not a valid URL.".into()))?;
 
         let protocol = match std::env::var("MSF_RPC_PROTOCOL").as_deref() {
             Ok("msgpack") => RpcProtocol::MessagePack,
@@ -56,14 +56,9 @@ impl RpcConfig {
             Err(_) => 15_000,
         };
 
-        if !(1_000..=120_000).contains(&timeout_ms) {
-            return Err(RpcError::Configuration(
-                "MSF_RPC_TIMEOUT_MS must be an integer between 1000 and 120000.".into(),
-            ));
-        }
-
         Self::new(endpoint, protocol, Duration::from_millis(timeout_ms))
     }
+
     pub fn new(endpoint: Url, protocol: RpcProtocol, timeout: Duration) -> RpcResult<Self> {
         match endpoint.scheme() {
             "https" => {}
@@ -97,9 +92,9 @@ impl RpcConfig {
             ));
         }
 
-        if timeout.is_zero() {
+        if !(Duration::from_secs(1)..=Duration::from_secs(120)).contains(&timeout) {
             return Err(RpcError::Configuration(
-                "RPC timeout must be greater than zero.".into(),
+                "RPC timeout must be between 1 and 120 seconds.".into(),
             ));
         }
 
@@ -112,9 +107,12 @@ impl RpcConfig {
 }
 
 fn is_loopback(endpoint: &Url) -> bool {
-    endpoint.host_str().is_some_and(|host| {
-        host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1"
-    })
+    match endpoint.host() {
+        Some(Host::Ipv4(address)) => address.is_loopback(),
+        Some(Host::Ipv6(address)) => address.is_loopback(),
+        Some(Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
+        None => false,
+    }
 }
 
 #[cfg(test)]
@@ -140,6 +138,17 @@ mod tests {
     fn accepts_http_only_for_loopback() {
         let result = RpcConfig::new(
             parse("http://127.0.0.1:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(10),
+        );
+
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn accepts_ipv6_loopback_for_local_development() {
+        let result = RpcConfig::new(
+            parse("http://[::1]:55553/api/"),
             RpcProtocol::MessagePack,
             Duration::from_secs(10),
         );
@@ -186,6 +195,17 @@ mod tests {
             parse("https://framework.example.test:55553/api/"),
             RpcProtocol::MessagePack,
             Duration::ZERO,
+        );
+
+        assert!(matches!(result, Err(RpcError::Configuration(_))));
+    }
+
+    #[test]
+    fn rejects_timeouts_above_the_global_limit() {
+        let result = RpcConfig::new(
+            parse("https://framework.example.test:55553/api/"),
+            RpcProtocol::MessagePack,
+            Duration::from_secs(121),
         );
 
         assert!(matches!(result, Err(RpcError::Configuration(_))));
