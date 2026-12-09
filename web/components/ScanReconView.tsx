@@ -62,10 +62,14 @@ export function ScanReconView() {
   };
 
   const handleExecuteScan = () => {
+    if (!preset || !scopeInput.trim()) {
+      setReconLogs((prev) => [...prev, '[!] Select a scan preset and enter an authorized target scope.']);
+      return;
+    }
     const newTaskId = addTask({
       name: preset?.label ?? 'Scan request',
       command: `${preset.cmd} ${scopeInput} --max-rate ${taskSettings.packetRateLimit}`,
-      scope: scopeInput.split(',')[0].trim() || '10.0.4.0/24',
+      scope: scopeInput.split(',')[0].trim(),
       priority: 'Normal',
       progress: 0,
       status: 'Queued',
