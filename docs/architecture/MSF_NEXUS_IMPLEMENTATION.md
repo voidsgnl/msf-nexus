@@ -255,15 +255,15 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Browser local storage is temporary single-browser persistence, not database persistence or multi-operator synchronization.
 - Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation; therefore the Phase 0 exit condition is not yet fully met.
 - No live Framework RPC connection has yet been verified against a deployed instance. The engine status route can make a real read-only version request when `MSF_RPC_URL`, `MSF_RPC_PROTOCOL=msgpack` and a valid server-side `MSF_RPC_TOKEN` are configured.
-- The Next.js login route still needs replacement with a secure backend-mediated authentication flow. The current token environment variable is an integration bridge, not a user login/session implementation.
+- Nexus operator login now uses the Rust backend's Argon2id verification and server-issued HttpOnly session cookie. Browser login no longer submits credentials directly to Framework RPC. Session storage is currently in-memory and therefore development-stage only; process restart invalidates sessions.
 
 ## 9. Immediate next implementation tasks
 
 1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
 2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
 3. Confirm the target Framework version and RPC service/endpoint, then run a controlled connection test against that actual instance. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
-4. Implement Nexus operator authentication, secure session cookies, CSRF protection, authorization and audit logging before exposing state-changing API routes.
-5. Replace the current direct JSON login request in Next.js with a backend-mediated MessagePack authentication flow that stores Framework tokens only on the server.
+4. Replace in-memory operator sessions with durable, revocable database-backed sessions and add session rotation/revocation controls.
+5. Add role/workspace authorization and audit logging before exposing state-changing API routes. Apply CSRF validation to every cookie-authenticated mutation.
 6. Verify the read-only engine status route against the actual configured Framework instance, then add integration tests for authentication, token expiry, RPC timeout and malformed responses.
 7. Add database migrations, workspace-scoped repositories and integration tests for workspace isolation and session handling.
 
@@ -310,3 +310,16 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Against a dedicated running Framework RPC instance, it performs the actual MessagePack login, read-only `core.version` call and logout sequence, then verifies that the local session token is cleared.
 - The test is excluded from ordinary CI because CI does not have a dedicated Framework instance or credentials. It must be explicitly enabled by the operator using the environment variables documented in the test file.
 - Do not point this test at an untrusted or shared Framework endpoint. Use a controlled test instance and keep the username/password in the process environment or a secrets manager, never in source control.
+
+
+### Nexus operator authentication foundation
+- Added a single-operator authentication provider in `backend/src/auth.rs`. It verifies a configured Argon2id PHC password hash; plaintext operator passwords are not stored in configuration.
+- Added a secure password-hash helper at `backend/examples/hash_operator_password.rs`. It prompts without echoing the password or placing it in process arguments and emits a PHC hash for server configuration.
+- Added backend routes: `POST /api/v1/auth/login`, `GET /api/v1/auth/session` and `POST /api/v1/auth/logout`.
+- Login issues an opaque, random, HttpOnly, SameSite=Strict cookie with an eight-hour lifetime. Only the SHA-256 digest of the session identifier is stored in memory. The CSRF token is returned separately and checked on logout using a constant-time comparison.
+- Added a five-failure lockout for 60 seconds. This is currently a process-wide throttle suitable only for the single-operator development deployment; it must be replaced with a distributed/IP-aware policy before multi-operator exposure.
+- Engine status now requires a valid Nexus operator session. The API body limit is 16 KiB. Health remains an unauthenticated process-health endpoint.
+- Replaced the Next.js login handler's direct JSON-RPC call to Framework with a server-side proxy to the Rust operator-auth API. Added proxy routes for session inspection and CSRF-protected logout. The backend URL is validated to require HTTPS or loopback HTTP.
+- Updated the login UI to ask for Nexus operator credentials rather than Metasploit Framework credentials.
+- Configuration: set `NEXUS_OPERATOR_USERNAME` and `NEXUS_OPERATOR_PASSWORD_HASH` together. Generate the hash with `cargo run --manifest-path backend/Cargo.toml --example hash_operator_password`. Set `NEXUS_COOKIE_SECURE=true` when the application is served over HTTPS. Set `NEXUS_BACKEND_URL` for the Next.js server-side proxy.
+- Important limitations: sessions are in-memory and are lost on backend restart; this is not yet suitable for production or multiple operators. Framework credentials/session provisioning remains a separate integration concern. Browser session enforcement across all UI routes and APIs, durable storage, session rotation, account recovery, authorization, and audit persistence remain outstanding.
