@@ -22,7 +22,6 @@ pub struct RpcConfig {
 }
 
 impl RpcConfig {
-
     /// Load endpoint settings from the process environment.
     ///
     /// Required: `MSF_RPC_URL` and `MSF_RPC_PROTOCOL`.
