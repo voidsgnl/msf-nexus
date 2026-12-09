@@ -23,15 +23,15 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
 
     if !rpc_url_is_set {
         let operator_auth = auth::OperatorAuth::from_env()?;
-        return Ok(AppState::new(EngineRuntime::not_configured())
-            .with_operator_auth(operator_auth));
+        return Ok(AppState::new(EngineRuntime::not_configured()).with_operator_auth(operator_auth));
     }
 
     let config = RpcConfig::from_env()?;
     if config.protocol != RpcProtocol::MessagePack {
         let operator_auth = auth::OperatorAuth::from_env()?;
-        return Ok(AppState::new(EngineRuntime::unsupported_protocol())
-            .with_operator_auth(operator_auth));
+        return Ok(
+            AppState::new(EngineRuntime::unsupported_protocol()).with_operator_auth(operator_auth)
+        );
     }
 
     let transport = MessagePackTransport::new(config)?;
@@ -43,8 +43,7 @@ pub fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + S
 
     let operator_auth = auth::OperatorAuth::from_env()?;
 
-    Ok(AppState::new(EngineRuntime::configured(client, token))
-        .with_operator_auth(operator_auth))
+    Ok(AppState::new(EngineRuntime::configured(client, token)).with_operator_auth(operator_auth))
 }
 
 pub fn router(state: AppState) -> axum::Router {
