@@ -12,8 +12,8 @@ impl ServerConfig {
         let bind_address =
             env::var("NEXUS_BACKEND_BIND").unwrap_or_else(|_| "127.0.0.1:8081".to_owned());
 
-        // Until operator authentication exists, the API must not be exposed
-        // on a network interface.
+        // Keep the API loopback-only until network-facing authorization and
+        // deployment hardening are complete.
         let address = bind_loopback_only(bind_address.parse::<SocketAddr>()?)?;
 
         Ok(Self {
