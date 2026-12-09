@@ -103,7 +103,7 @@ impl OperatorAuth {
             }
         }
 
-        let username_matches = username.as_bytes().len() == self.username.as_bytes().len()
+        let username_matches = username.len() == self.username.len()
             && bool::from(username.as_bytes().ct_eq(self.username.as_bytes()));
         let parsed_hash = PasswordHash::new(&self.password_hash)
             .map_err(|_| AuthError::Internal)?;
