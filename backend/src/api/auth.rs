@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
-    auth::{AuthError, OperatorAuth, clear_session_cookie, session_cookie, session_set_cookie},
+    auth::{AuthError, clear_session_cookie, session_cookie, session_set_cookie},
     state::AppState,
 };
 
@@ -67,7 +67,7 @@ pub async fn session(
         return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":"Operator authentication is not configured."}))).into_response();
     };
 
-    match auth.validate(cookie_value(&headers)) {
+    match auth.validate(cookie_value(&headers).as_deref()) {
         Ok(session) => Json(LoginResponse {
             authenticated: true,
             csrf_token: session.csrf_token,
@@ -86,11 +86,11 @@ pub async fn logout(
     };
 
     let session_id = cookie_value(&headers);
-    if let Err(error) = auth.validate_csrf(session_id, csrf_value(&headers)) {
+    if let Err(error) = auth.validate_csrf(session_id.as_deref(), csrf_value(&headers)) {
         return auth_error_response(error);
     }
 
-    if let Err(error) = auth.logout(session_id) {
+    if let Err(error) = auth.logout(session_id.as_deref()) {
         return auth_error_response(error);
     }
 
@@ -105,12 +105,11 @@ pub async fn logout(
     }
 }
 
-fn cookie_value(headers: &HeaderMap) -> Option<&str> {
+fn cookie_value(headers: &HeaderMap) -> Option<String> {
     headers
         .get(header::COOKIE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| session_cookie(Some(value)))
-        .leak()
 }
 
 fn csrf_value(headers: &HeaderMap) -> Option<&str> {
