@@ -16,7 +16,7 @@ export function LootVaultView() {
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [unmasked, setUnmasked] = useState(false);
-  const [sprayScope, setSprayScope] = useState('10.0.4.0/24');
+  const [sprayScope, setSprayScope] = useState('');
   const [sprayProto, setSprayProto] = useState('SMB / WinRM (psexec)');
   const [importOpen, setImportOpen] = useState(false);
   const [importHost, setImportHost] = useState('10.0.4.12 (Linux-DB-01)');
@@ -25,23 +25,7 @@ export function LootVaultView() {
   const [importType, setImportType] = useState<'NTLM Hash' | 'SHA-512 Hash' | 'SSH Key' | 'API Token'>('API Token');
   const [importVal, setImportVal] = useState('tok_live_98f3a1c0...44e1');
 
-  const [consoleLogs, setConsoleLogs] = useState<string[]>([
-    'msf6 > creds',
-    'Credentials',
-    '===========',
-    'host         port  proto  service  user           pass                              type      active?',
-    '----         ----  -----  -------  ----           ----                              ----      -------',
-    '10.0.4.112   445   tcp    smb      Administrator  31d6cfe0d16ae931b73c59d7e0c089c0  ntlm      true',
-    '10.0.4.112   445   tcp    smb      svc_backup     a2b1c3d4e5f6...9876543210ab       ntlm      true',
-    '10.0.4.102   22    tcp    ssh      root           OPENSSH PRIVATE KEY (masked)      ssh_key   true',
-    'msf6 > loot',
-    'Loot',
-    '====',
-    'host         type             info                          path',
-    '----         ----             ----                          ----',
-    '10.0.4.112   sam_hashes.txt   SAM registry hashes           /root/.msf4/loot/sam_112.txt',
-    '10.0.4.102   id_rsa_root      SSH private key for root      /root/.msf4/loot/id_rsa_root',
-  ]);
+  const [consoleLogs, setConsoleLogs] = useState<string[]>([]));
 
   const filteredCreds = useMemo(() => {
     const q = filterText.trim().toLowerCase();
