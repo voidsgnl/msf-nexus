@@ -46,18 +46,7 @@ export function SessionManagerView() {
   const [termInput, setTermInput] = useState('');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('info');
   const [exportOpen, setExportOpen] = useState(false);
-  const [logs, setLogs] = useState<SessionLogLine[]>([
-    { id: 's0', kind: 'info', prefix: '[DEMO]', text: 'Sample session transcript. These outputs are fixture data; no commands are sent to a host.' },
-    { id: 's1', kind: 'prompt', prefix: 'session >', text: 'sysinfo' },
-    { id: 's2', kind: 'muted', text: 'Computer        : WIN-SRV-2019' },
-    { id: 's3', kind: 'muted', text: 'OS              : Windows Server 2019 (10.0 Build 17763)' },
-    { id: 's4', kind: 'muted', text: 'Architecture    : x64' },
-    { id: 's5', kind: 'muted', text: 'System Language : en_US' },
-    { id: 's6', kind: 'prompt', prefix: 'session >', text: 'getuid' },
-    { id: 's7', kind: 'success', text: 'Server username: NT AUTHORITY\\SYSTEM' },
-    { id: 's8', kind: 'prompt', prefix: 'session >', text: 'run autoroute -s 192.168.50.0/24' },
-    { id: 's9', kind: 'success', prefix: '[+]', text: 'Route added to subnet 192.168.50.0/24 through session 1.' },
-  ]);
+  const [logs, setLogs] = useState<SessionLogLine[]>([]));
 
   const endRef = useRef<HTMLDivElement>(null);
 
