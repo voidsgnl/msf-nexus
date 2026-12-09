@@ -1,6 +1,6 @@
 # MSF Nexus — Backend Architecture and Implementation Plan
 
-**Status:** Architecture baseline with RPC transport, operator authentication and explicit Framework session recovery foundations implemented. No live Framework integration is claimed until verified against a real instance.  
+**Status:** Architecture baseline with coordinated startup, interactive Framework RPC authentication, operator authentication and explicit Framework session recovery foundations implemented. Live integration remains dependent on verification against a real Framework instance.  
 **Current application:** Next.js 15 / React 19 / TypeScript  
 **Target integration:** Metasploit Framework through its supported RPC interface  
 **Working branch:** `main`
@@ -163,9 +163,13 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Implement the selected MessagePack or JSON-RPC transport adapter and protocol-specific tests.
 - Implemented the server-side MessagePack RPC client with bounded request/response handling and timeouts.
 - Implemented server-side Framework token storage, login/logout and a read-only `core.version` probe.
+- The root `start.sh` supervisor prompts interactively for Framework RPC credentials with password echo disabled; credentials are passed only to the backend process and are never written to `.env`.
+- Backend startup authenticates with Framework and verifies `core.version` before opening the API listener. The web process starts only after the backend health endpoint is ready.
+- The RPC crate is a library embedded in the backend process, not a separate daemon. The startup script coordinates the RPC integration, backend and web processes as one application.
 - Implemented authenticated engine status and explicit session recovery at `POST /api/v1/engine/reconnect`; recovery uses optional paired `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` server-side settings, then verifies the new token with `core.version`.
 - Recovery does not start or stop the external Framework process. Automatic retries of non-idempotent Framework operations remain out of scope.
 - Pending: integration verification against a dedicated, real Metasploit Framework RPC instance and complete operator-facing connection management.
+- Root `stop.sh` and Ctrl+C both request coordinated shutdown of the backend and web processes.
 - Display connection state from a real health check.
 
 **Exit condition:** an operator can authenticate, read engine version/status, and disconnect without exposing the RPC token to the browser.
