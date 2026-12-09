@@ -33,7 +33,7 @@ export function VulnerabilitiesView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(vulnerabilities[0]?.id || 'vuln-1');
   const [exportOpen, setExportOpen] = useState(false);
-  const [auditConsole, setAuditConsole] = useState<string[]>([]));
+  const [auditConsole, setAuditConsole] = useState<string[]>([]);
 
   const counts = useMemo(() => {
     const critical = vulnerabilities.filter((v) => v.severity === 'Critical').length;
