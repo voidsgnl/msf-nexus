@@ -1,0 +1,18 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Rust build artifacts
+**/target/
+
+# Next.js and Node.js build artifacts
+web/node_modules/
+web/.next/
+web/out/
+web/.turbo/
+
+# Local editor and operating-system files
+.DS_Store
+.idea/
+.vscode/
