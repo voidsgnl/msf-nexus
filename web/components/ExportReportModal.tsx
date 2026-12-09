@@ -26,13 +26,12 @@ export function ExportReportModal({
   const {
     workspace,
     safeMode,
-    cpuPercent,
-    ramGb,
     hosts,
     sessions,
     credentials,
     tasks,
     activityLog,
+    vulnerabilities,
     pushActivity,
   } = useNexus();
 
@@ -78,17 +77,16 @@ export function ExportReportModal({
         {
           workspace,
           safeMode,
-          cpuPercent,
-          ramGb,
           hosts,
           sessions,
           credentials,
           tasks,
           activityLog,
+          vulnerabilities,
         },
         options
       ),
-    [workspace, safeMode, cpuPercent, ramGb, hosts, sessions, credentials, tasks, activityLog, options]
+    [workspace, safeMode, hosts, sessions, credentials, tasks, activityLog, vulnerabilities, options]
   );
 
   const filename = getReportFilename(workspace, format);
@@ -98,13 +96,12 @@ export function ExportReportModal({
       {
         workspace,
         safeMode,
-        cpuPercent,
-        ramGb,
         hosts,
         sessions,
         credentials,
         tasks,
         activityLog,
+        vulnerabilities,
       },
       options
     );
