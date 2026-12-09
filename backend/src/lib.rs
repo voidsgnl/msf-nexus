@@ -8,7 +8,7 @@ pub mod auth;
 pub mod config;
 pub mod state;
 
-use std::{env, sync::Arc};
+use std::{env, io::{self, IsTerminal, Write}, sync::Arc};
 
 use msf_nexus_rpc::{
     RpcConfig, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport,
@@ -50,7 +50,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
                 SecretString::new(password.into()),
             ))
         }
-        (None, None) => None,
+        (None, None) if token.is_some() => None,
+        (None, None) => Some(prompt_framework_credentials().await?),
         _ => {
             return Err(
                 "MSF_RPC_USERNAME and MSF_RPC_PASSWORD must both be configured and non-empty"
@@ -69,6 +70,45 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     })?;
 
     Ok(AppState::new(engine).with_operator_auth(operator_auth))
+}
+
+async fn prompt_framework_credentials(
+) -> Result<(String, SecretString), Box<dyn std::error::Error + Send + Sync>> {
+    if !io::stdin().is_terminal() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotConnected,
+            "Framework RPC credentials are required. Run MSF Nexus in an interactive terminal or provide both MSF_RPC_USERNAME and MSF_RPC_PASSWORD for unattended startup.",
+        )
+        .into());
+    }
+
+    eprintln!("[RPC] Framework credentials are required to establish the engine session.");
+    let credentials = tokio::task::spawn_blocking(|| {
+        let mut username = String::new();
+        print!("[RPC] Framework username: ");
+        io::stdout().flush()?;
+        io::stdin().read_line(&mut username)?;
+        let username = username.trim().to_owned();
+        if username.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Framework RPC username cannot be empty.",
+            ));
+        }
+
+        let password = rpassword::prompt_password("[RPC] Framework password: ")?;
+        if password.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Framework RPC password cannot be empty.",
+            ));
+        }
+
+        Ok::<_, io::Error>((username, SecretString::new(password.into())))
+    })
+    .await??;
+
+    Ok(credentials)
 }
 
 pub fn router(state: AppState) -> axum::Router {
