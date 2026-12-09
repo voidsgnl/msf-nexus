@@ -3,6 +3,8 @@
 //! The protocol must be selected from deployment configuration; never infer it
 //! from the URL, response body, or a failed request.
 
+pub mod msgpack;
+
 use crate::{
     config::RpcProtocol,
     errors::RpcResult,
