@@ -26,7 +26,7 @@ pub async fn status(State(state): State<AppState>) -> Json<EngineStatusResponse>
             version: None,
         },
         EngineMode::Configured => match (&state.engine.client, &state.engine.token) {
-            (Some(_), None) => EngineStatusResponse {
+            (_, None) => EngineStatusResponse {
                 service: "metasploit-framework",
                 status: "unauthenticated",
                 version: None,
@@ -39,8 +39,8 @@ pub async fn status(State(state): State<AppState>) -> Json<EngineStatusResponse>
                         version: Some(version),
                     },
                     Err(_) => {
-                        // Deliberately do not serialize raw RPC errors: they may
-                        // contain endpoint or remote-service details.
+                        // Do not serialize raw RPC errors: they may contain
+                        // endpoint or remote-service details.
                         tracing::warn!("Framework RPC version check failed");
                         EngineStatusResponse {
                             service: "metasploit-framework",
@@ -50,7 +50,7 @@ pub async fn status(State(state): State<AppState>) -> Json<EngineStatusResponse>
                     }
                 }
             }
-            (None, _) => EngineStatusResponse {
+            (None, Some(_)) => EngineStatusResponse {
                 service: "metasploit-framework",
                 status: "unavailable",
                 version: None,
@@ -69,7 +69,10 @@ mod tests {
     };
     use tower::ServiceExt;
 
-    use crate::{router, state::{AppState, EngineRuntime}};
+    use crate::{
+        router,
+        state::{AppState, EngineRuntime},
+    };
 
     #[tokio::test]
     async fn engine_status_does_not_claim_connection_when_unconfigured() {
@@ -91,13 +94,11 @@ mod tests {
 
         assert_eq!(payload["service"], "metasploit-framework");
         assert_eq!(payload["status"], "not_configured");
-        assert!(payload.get("version").is_some_and(Value::is_null));
+        assert!(payload.get("version").is_some_and(serde_json::Value::is_null));
     }
 
     #[tokio::test]
     async fn engine_status_reports_unauthenticated_without_a_token() {
-        // The configured client is intentionally absent in this test; the
-        // endpoint must still not report a successful engine connection.
         let runtime = EngineRuntime {
             mode: crate::state::EngineMode::Configured,
             client: None,
@@ -118,6 +119,6 @@ mod tests {
             .unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
-        assert_eq!(payload["status"], "unavailable");
+        assert_eq!(payload["status"], "unauthenticated");
     }
 }
