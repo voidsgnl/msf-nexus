@@ -379,7 +379,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addTask = (task: Omit<TaskJob, 'id'>) => {
-    const newId = Math.max(400, ...tasks.map((t) => t.id)) + 1;
+    const newId = Math.max(0, ...tasks.map((t) => t.id)) + 1;
     setTasks((prev) => [{ ...task, id: newId }, ...prev]);
     pushActivity({
       tag: '[*]',
