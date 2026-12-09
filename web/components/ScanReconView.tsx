@@ -15,7 +15,7 @@ const SCAN_PRESETS = [
 export function ScanReconView() {
   const { hosts, tasks, addTask, safeMode, taskSettings } = useNexus();
 
-  const [scopeInput, setScopeInput] = useState('10.0.4.0/24, 192.168.50.0/24');
+  const [scopeInput, setScopeInput] = useState('');
   const [selectedPreset, setSelectedPreset] = useState('');
   const [portProfile, setPortProfile] = useState<'Top 1000 + Custom' | 'All 65535 TCP' | 'Service Ports Only'>(
     'Top 1000 + Custom'
@@ -66,22 +66,9 @@ export function ScanReconView() {
       setReconLogs((prev) => [...prev, '[!] Select a scan preset and enter an authorized target scope.']);
       return;
     }
-    const newTaskId = addTask({
-      name: preset?.label ?? 'Scan request',
-      command: `${preset.cmd} ${scopeInput} --max-rate ${taskSettings.packetRateLimit}`,
-      scope: scopeInput.split(',')[0].trim(),
-      priority: 'Normal',
-      progress: 0,
-      status: 'Queued',
-      summary: 'Local demo task queued. No scan has been executed.',
-      ipsScanned: `0 / ${ipCount}`,
-      portsFound: '0 TCP',
-      workers: 0,
-    });
     setReconLogs((prev) => [
       ...prev,
-      `msf6 > ${preset.cmd} ${scopeInput}`,
-      `[DEMO] Task #${newTaskId} added to the local queue. No worker started and no network traffic was sent.`,
+      '[!] Scan execution is not available yet. The Framework job API must be connected before a scan can be started.',
     ]);
   };
 
@@ -111,14 +98,10 @@ export function ScanReconView() {
               />
               <button
                 type="button"
-                onClick={() => {
-                  if (!scopeInput.includes('172.16.10.0/24')) {
-                    setScopeInput((s) => (s.trim() ? `${s}, 172.16.10.0/24` : '172.16.10.0/24'));
-                  }
-                }}
+                onClick={() => setScopeInput('')}
                 className="px-gutter-sm py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface whitespace-nowrap hover:border-dark-primary cursor-pointer shrink-0"
               >
-                + Add Range
+                Clear Scope
               </button>
               <span className="px-2 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant whitespace-nowrap tabular-nums shrink-0">
                 {ipCount} IPs
