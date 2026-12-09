@@ -33,12 +33,7 @@ export function VulnerabilitiesView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(vulnerabilities[0]?.id || 'vuln-1');
   const [exportOpen, setExportOpen] = useState(false);
-  const [auditConsole, setAuditConsole] = useState<string[]>([
-    'msf6 > vulns -p 445,80,3389,5432,22',
-    '[+] 10.0.4.112:445 — CVE-2017-0143 (Confirmed via auxiliary/scanner/smb/smb_ms17_010)',
-    '[+] 10.0.4.102:80  — CVE-2021-41773 (Confirmed via auxiliary/scanner/http/http_version)',
-    '[+] 172.16.10.25:3389 — CVE-2019-0708 (Confirmed via auxiliary/scanner/rdp/rdp_scanner)',
-  ]);
+  const [auditConsole, setAuditConsole] = useState<string[]>([]));
 
   const counts = useMemo(() => {
     const critical = vulnerabilities.filter((v) => v.severity === 'Critical').length;
