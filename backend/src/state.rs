@@ -85,10 +85,8 @@ impl EngineRuntime {
             Some(token) => FrameworkSession::with_existing_token(client, token),
             None => FrameworkSession::new(client),
         }));
-        let credentials = credentials.map(|(username, password)| FrameworkCredentials {
-            username,
-            password,
-        });
+        let credentials =
+            credentials.map(|(username, password)| FrameworkCredentials { username, password });
 
         Self {
             mode: EngineMode::Configured,
