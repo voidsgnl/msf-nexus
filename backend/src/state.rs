@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use msf_nexus_rpc::{
-    auth::session::FrameworkSession, client::RpcClient, transport::msgpack::MessagePackTransport,
+    auth::session::FrameworkSession, client::RpcClient, errors::RpcError,
+    transport::msgpack::MessagePackTransport,
 };
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 
 use crate::auth::OperatorAuth;
 
@@ -37,9 +38,16 @@ pub enum EngineMode {
 }
 
 #[derive(Clone)]
+struct FrameworkCredentials {
+    username: String,
+    password: SecretString,
+}
+
+#[derive(Clone)]
 pub struct EngineRuntime {
     pub mode: EngineMode,
     pub session: Option<Arc<FrameworkSession<MessagePackTransport>>>,
+    credentials: Option<FrameworkCredentials>,
 }
 
 impl EngineRuntime {
@@ -47,6 +55,7 @@ impl EngineRuntime {
         Self {
             mode: EngineMode::NotConfigured,
             session: None,
+            credentials: None,
         }
     }
 
@@ -54,6 +63,7 @@ impl EngineRuntime {
         Self {
             mode: EngineMode::UnsupportedProtocol,
             session: None,
+            credentials: None,
         }
     }
 
@@ -61,12 +71,42 @@ impl EngineRuntime {
         client: Arc<RpcClient<MessagePackTransport>>,
         token: Option<SecretString>,
     ) -> Self {
-        let session =
-            token.map(|token| Arc::new(FrameworkSession::with_existing_token(client, token)));
+        Self::configured_with_credentials(client, token, None)
+    }
+
+    pub fn configured_with_credentials(
+        client: Arc<RpcClient<MessagePackTransport>>,
+        token: Option<SecretString>,
+        credentials: Option<(String, SecretString)>,
+    ) -> Self {
+        let session = Some(Arc::new(match token {
+            Some(token) => FrameworkSession::with_existing_token(client, token),
+            None => FrameworkSession::new(client),
+        }));
+        let credentials = credentials.map(|(username, password)| FrameworkCredentials {
+            username,
+            password,
+        });
 
         Self {
             mode: EngineMode::Configured,
             session,
+            credentials,
         }
+    }
+
+    /// Obtain a fresh Framework RPC token using server-side credentials.
+    /// This is safe to retry because auth.login does not execute a module or
+    /// otherwise mutate Framework state.
+    pub async fn reconnect(&self) -> Result<(), RpcError> {
+        let credentials = self.credentials.as_ref().ok_or(RpcError::Authentication)?;
+        let session = self.session.as_ref().ok_or(RpcError::Authentication)?;
+
+        session
+            .login(
+                credentials.username.clone(),
+                credentials.password.expose_secret().to_owned(),
+            )
+            .await
     }
 }
