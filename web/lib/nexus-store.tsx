@@ -134,7 +134,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [hosts, setHosts] = useState<TargetHost[]>([]);
   const [selectedHostIp, setSelectedHostIp] = useState<string>('');
   const [modules] = useState<NexusModule[]>([]);
-  const [selectedModuleId, setSelectedModuleId] = useState<string>('smb_ms17_010');
+  const [selectedModuleId, setSelectedModuleId] = useState<string>('');
   const [sessions, setSessions] = useState<NexusSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [credentials, setCredentials] = useState<CredentialRecord[]>([]);
