@@ -4,6 +4,7 @@ import type {
   NexusSession,
   TargetHost,
   TaskJob,
+  VulnerabilityFinding,
   WorkspaceName,
 } from './nexus-data';
 import type { ActivityEntry } from './nexus-store';
@@ -19,13 +20,12 @@ export interface ReportExportOptions {
 export interface ReportSourceState {
   workspace: WorkspaceName;
   safeMode: boolean;
-  cpuPercent: number;
-  ramGb: string;
   hosts: TargetHost[];
   sessions: NexusSession[];
   credentials: CredentialRecord[];
   tasks: TaskJob[];
   activityLog: ActivityEntry[];
+  vulnerabilities: VulnerabilityFinding[];
 }
 
 export interface SecurityOpsReport {
@@ -37,6 +37,7 @@ export interface SecurityOpsReport {
     operator: string;
     rpcDaemon: string;
     database: string;
+    dataSource: string;
   };
   operationsSummary: {
     discoveredHosts: number;
@@ -47,8 +48,6 @@ export interface SecurityOpsReport {
     shellSessionsCount: number;
     storedCredentialsCount: number;
     runningTasksCount: number;
-    cpuPercent: number;
-    ramGb: string;
   };
   activeSessions: {
     id: string;
@@ -104,7 +103,7 @@ export function buildSecurityOpsReport(
 ): SecurityOpsReport {
   const activeSessions = state.sessions.filter((s) => s.status !== 'Closed');
   const exportedSessions = options.onlyActiveSessions ? activeSessions : state.sessions;
-  const totalOpenPorts = state.hosts.reduce((acc, h) => acc + h.ports.length, 0) + 106;
+  const totalOpenPorts = state.hosts.reduce((acc, h) => acc + h.ports.length, 0);
 
   const report: SecurityOpsReport = {
     reportMetadata: {
@@ -113,20 +112,19 @@ export function buildSecurityOpsReport(
       workspace: state.workspace,
       safeMode: state.safeMode,
       operator: 'Operator (OP)',
-      rpcDaemon: 'msfrpcd (Connected)',
-      database: 'PostgreSQL',
+      rpcDaemon: 'Not verified',
+      database: 'Not configured',
+      dataSource: 'Local browser state; not a live Framework snapshot',
     },
     operationsSummary: {
-      discoveredHosts: state.hosts.length + 34,
+      discoveredHosts: state.hosts.length,
       openPorts: totalOpenPorts,
-      identifiedFindings: 18,
+      identifiedFindings: state.vulnerabilities.length,
       activeSessionsCount: activeSessions.length,
       interactiveSessionsCount: activeSessions.filter((s) => s.kind === 'Interactive').length,
       shellSessionsCount: activeSessions.filter((s) => s.kind === 'Shell').length,
-      storedCredentialsCount: state.credentials.length + 10,
+      storedCredentialsCount: state.credentials.length,
       runningTasksCount: state.tasks.filter((t) => t.status === 'Running').length,
-      cpuPercent: state.cpuPercent,
-      ramGb: state.ramGb,
     },
     activeSessions: exportedSessions.map((s) => ({
       id: s.id,
@@ -275,13 +273,13 @@ export function downloadPdfReport(report: SecurityOpsReport, filename: string) {
     },
     {
       label: 'Active Sessions',
-      value: `${report.operationsSummary.activeSessionsCount} Live`,
+      value: `${report.operationsSummary.activeSessionsCount} Active`,
       sub: `${report.operationsSummary.interactiveSessionsCount} Interactive / ${report.operationsSummary.shellSessionsCount} Shell`,
     },
     {
       label: 'Identified Findings',
       value: `${report.operationsSummary.identifiedFindings} Total`,
-      sub: '3 Critical · 6 High · 9 Medium',
+      sub: 'Current local finding records',
     },
     {
       label: 'Credentials & Loot',
@@ -323,7 +321,7 @@ export function downloadPdfReport(report: SecurityOpsReport, filename: string) {
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
   doc.text(
-    `Daemon: ${report.reportMetadata.rpcDaemon}  |  DB: ${report.reportMetadata.database}  |  CPU: ${report.operationsSummary.cpuPercent}%  |  RAM: ${report.operationsSummary.ramGb}`,
+    `RPC: ${report.reportMetadata.rpcDaemon}  |  DB: ${report.reportMetadata.database}  |  Source: ${report.reportMetadata.dataSource}`,
     margin,
     y
   );
