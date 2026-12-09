@@ -20,7 +20,7 @@ impl RpcRequest {
     }
 
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
-        self.token = Some(SecretString::new(token.into()));
+        self.token = Some(SecretString::new(token.into().into()));
         self
     }
 }
