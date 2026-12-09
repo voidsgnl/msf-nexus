@@ -294,3 +294,12 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Redacted complete RPC response payloads from Debug formatting because authentication responses contain Framework tokens.
 - Added regression tests for request size, parameter count, timeout bounds, IPv6 loopback and response debug redaction.
 - GitHub Actions is running the Rust formatting, Clippy and test suites for these changes. A real Framework endpoint has not yet been used for integration testing.
+
+
+### Framework token lifecycle foundation
+- Added a generic `FrameworkSession<T>` manager in `rpc/src/auth/session.rs`.
+- The session manager owns the Framework token behind an asynchronous lock. It exposes login, logout, authentication-state and read-only version operations, but no token getter or token serialization.
+- Logout clears the local token before attempting remote invalidation, so a failed remote logout does not leave the local process treating that token as active.
+- Backend engine state now retains a managed session rather than holding the token as a directly accessible field.
+- Added mock-transport tests for login → version → logout, unauthenticated version access and logout without an active session. These tests exercise the session lifecycle without pretending to contact a real Framework instance.
+- This is the Framework RPC session layer only. Nexus operator identities, browser cookies, CSRF protection, durable session storage, per-operator authorization and the browser login routes are still pending.
