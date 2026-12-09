@@ -93,6 +93,25 @@ impl EngineRuntime {
         }
     }
 
+    /// Authenticate during application startup and verify the Framework RPC
+    /// connection with the read-only core.version method.
+    pub async fn initialize(&self) -> Result<(), RpcError> {
+        let session = self.session.as_ref().ok_or(RpcError::Authentication)?;
+
+        if let Some(credentials) = self.credentials.as_ref() {
+            session
+                .login(
+                    credentials.username.clone(),
+                    credentials.password.expose_secret().to_owned(),
+                )
+                .await?;
+        } else if !session.is_authenticated().await {
+            return Err(RpcError::Authentication);
+        }
+
+        session.version().await.map(|_| ())
+    }
+
     /// Obtain a fresh Framework RPC token using server-side credentials.
     /// This is safe to retry because auth.login does not execute a module or
     /// otherwise mutate Framework state.
