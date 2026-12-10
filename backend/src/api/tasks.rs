@@ -429,8 +429,10 @@ pub async fn settings_save(State(state):State<AppState>,Path(workspace_id):Path<
 
 /// Poll durable due tasks. This runs after process restarts as well as for newly queued work.
 pub async fn scheduler_tick(state:AppState){
+    static RECOVER_DISPATCHING: OnceLock<()> = OnceLock::new();
     let Some(workspaces)=state.workspaces.as_ref() else{return;};
     let db=match connection(){Ok(db)=>db,Err(_)=>return};
+    if RECOVER_DISPATCHING.set(()).is_ok() { let _=db.execute("UPDATE nexus_tasks SET status='queued' WHERE status='dispatching'", []); }
     let candidate:Option<(String,String)>=db.query_row(
         "SELECT t.id,t.workspace_id FROM nexus_tasks t
          LEFT JOIN nexus_task_settings s ON s.workspace_id=t.workspace_id
