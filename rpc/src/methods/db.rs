@@ -68,6 +68,22 @@ pub async fn current_workspace<T: RpcTransport>(
     db_call(client, token, "db.current_workspace", Vec::new()).await
 }
 
+/// Return hosts recorded in the active Framework database workspace.
+pub async fn hosts<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+) -> RpcResult<Value> {
+    db_call(client, token, "db.hosts", Vec::new()).await
+}
+
+/// Return services recorded in the active Framework database workspace.
+pub async fn services<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+) -> RpcResult<Value> {
+    db_call(client, token, "db.services", Vec::new()).await
+}
+
 /// Create a Framework workspace by name.
 pub async fn add_workspace<T: RpcTransport>(
     client: &RpcClient<T>,
