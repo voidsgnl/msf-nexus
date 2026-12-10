@@ -69,7 +69,8 @@ pub async fn write<T: RpcTransport>(
             RpcParam::from(Value::String(console_id.to_owned())),
             RpcParam::from(Value::String(data.to_owned())),
         ],
-    ).await
+    )
+    .await
 }
 
 pub async fn destroy<T: RpcTransport>(
