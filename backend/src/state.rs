@@ -115,7 +115,6 @@ pub struct WorkspaceRecord {
     pub id: String,
     pub slug: String,
     pub display_name: String,
-    pub cidr: String,
     pub status: String,
     pub description: String,
 }
@@ -173,7 +172,6 @@ impl WorkspaceStore {
                 id: row.get(0)?,
                 slug: row.get(1)?,
                 display_name: row.get(2)?,
-                cidr: row.get(3)?,
                 status: row.get(4)?,
                 description: row.get(5)?,
             })
@@ -203,7 +201,6 @@ impl WorkspaceStore {
             id,
             slug: slug.to_owned(),
             display_name: slug.to_owned(),
-            cidr: cidr.to_owned(),
             status: "active".to_owned(),
             description: description.to_owned(),
         })
@@ -249,7 +246,6 @@ impl WorkspaceStore {
                     id: row.get(0)?,
                     slug: row.get(1)?,
                     display_name: row.get(2)?,
-                    cidr: row.get(3)?,
                     status: row.get(4)?,
                     description: row.get(5)?,
                 })
