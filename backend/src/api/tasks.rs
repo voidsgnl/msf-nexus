@@ -1161,7 +1161,10 @@ mod tests {
     fn framework_job_ids_supports_native_and_wrapped_job_lists() {
         let native = json!({"7": "Payload Handler", "job_8": "Reverse TCP Handler"});
         let wrapped = json!({"jobs": {"9": "Auxiliary Scanner"}});
-        assert_eq!(framework_job_ids(&native), HashSet::from(["7".to_owned(), "8".to_owned()]));
+        assert_eq!(
+            framework_job_ids(&native),
+            HashSet::from(["7".to_owned(), "8".to_owned()])
+        );
         assert_eq!(framework_job_ids(&wrapped), HashSet::from(["9".to_owned()]));
         assert!(framework_job_ids(&json!({"jobs": []})).is_empty());
     }
