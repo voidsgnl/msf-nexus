@@ -5,8 +5,7 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-}
-;
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -258,7 +257,10 @@ pub async fn create(
             if status
                 .get("db")
                 .and_then(Value::as_str)
-                .is_some_and(|name| !name.is_empty()) => status,
+                .is_some_and(|name| !name.is_empty()) =>
+            {
+                status
+            }
         _ => {
             return (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -283,9 +285,9 @@ pub async fn create(
                 .into_response();
         }
     };
-    let exists_in_framework = framework_workspaces.iter().any(|workspace| {
-        workspace.get("name").and_then(Value::as_str) == Some(slug.as_str())
-    });
+    let exists_in_framework = framework_workspaces
+        .iter()
+        .any(|workspace| workspace.get("name").and_then(Value::as_str) == Some(slug.as_str()));
     if !exists_in_framework && session.db_add_workspace(&slug).await.is_err() {
         return (
             StatusCode::BAD_GATEWAY,
@@ -348,7 +350,10 @@ pub async fn select(
             if status
                 .get("db")
                 .and_then(Value::as_str)
-                .is_some_and(|name| !name.is_empty()) => status,
+                .is_some_and(|name| !name.is_empty()) =>
+            {
+                status
+            }
         _ => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
     let _ = status;
@@ -379,4 +384,3 @@ pub async fn select(
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
-
