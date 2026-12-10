@@ -178,7 +178,7 @@ export function TaskJobManagerView() {
                                   : 'bg-dark-surface-container-high text-dark-on-surface-variant'
                               }`}
                             >
-                              {t.priority}
+                              —
                             </span>
                           </td>
                           <td className="p-2 min-w-[120px]">
