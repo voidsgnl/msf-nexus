@@ -292,8 +292,31 @@ export function WorkspaceSelectorView() {
             transition={{ duration: 0.15, ease: 'easeOut' }}
             className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
           >
-            
-        </div>
+            <form onSubmit={handleCreateWorkspace} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-sm text-dark-on-surface-variant">Workspace name</span>
+                <input
+                  autoFocus
+                  value={newSlug}
+                  onChange={(event) => setNewSlug(event.target.value)}
+                  placeholder="e.g. internal-assessment"
+                  maxLength={80}
+                  className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface outline-none focus:border-dark-primary"
+                />
+              </label>
+              <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setCreateOpen(false)}
+                  className="rounded border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface-variant hover:text-dark-on-surface">
+                  Cancel
+                </button>
+                <button type="submit" disabled={!newSlug.trim()}
+                  className="rounded bg-dark-primary-container px-3 py-2 text-sm font-medium text-dark-on-primary-container disabled:opacity-40">
+                  Create Framework Workspace
+                </button>
+              </div>
+            </form>
+          </motion.section>
+        )}
 
         {/* Status Banner */}
         {statusBanner && (
