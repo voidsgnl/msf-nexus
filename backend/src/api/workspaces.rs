@@ -36,7 +36,7 @@ fn operator_session(
     state: &AppState,
     headers: &HeaderMap,
     require_csrf: bool,
- ) -> Result<String, StatusCode> {
+) -> Result<String, StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
