@@ -1243,7 +1243,8 @@ mod tests {
 
     #[test]
     fn workspace_store_deletes_workspace_records() {
-        let path = std::env::temp_dir().join(format!("msf-nexus-delete-workspace-{}.db", Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("msf-nexus-delete-workspace-{}.db", Uuid::new_v4()));
         let store = WorkspaceStore::open(&path).expect("workspace store should open");
         let workspace = store
             .create("assessment_delete", "10.40.0.0/24", "Temporary scope")
@@ -1254,10 +1255,12 @@ mod tests {
             .expect("workspace should exist");
         assert_eq!(deleted.slug, "assessment_delete");
         assert!(store.list().expect("workspaces should list").is_empty());
-        assert!(store
-            .delete(&workspace.id)
-            .expect("repeated delete should be safe")
-            .is_none());
+        assert!(
+            store
+                .delete(&workspace.id)
+                .expect("repeated delete should be safe")
+                .is_none()
+        );
         let _ = std::fs::remove_file(path);
     }
 
