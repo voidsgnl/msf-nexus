@@ -140,6 +140,13 @@ impl WorkspaceStore {
         })
     }
 
+    /// Verify that the Nexus SQLite database is reachable and can execute a query.
+    pub fn health_check(&self) -> rusqlite::Result<()> {
+        let connection = self.lock()?;
+        connection.query_row("SELECT 1", [], |row| row.get::<_, i64>(0))?;
+        Ok(())
+    }
+
     pub fn list(&self) -> rusqlite::Result<Vec<WorkspaceRecord>> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
