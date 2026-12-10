@@ -150,7 +150,12 @@ fn within_workspace(target: &str, cidr: &str) -> bool {
     child_first >= parent_first && child_last <= parent_last
 }
 
-fn command_for(kind: &str, scope: &str, safe: bool, worker_threads: u32) -> Result<(String, String), StatusCode> {
+fn command_for(
+    kind: &str,
+    scope: &str,
+    safe: bool,
+    worker_threads: u32,
+) -> Result<(String, String), StatusCode> {
     if scope.is_empty()
         || scope.len() > 256
         || scope
@@ -275,7 +280,12 @@ pub async fn schedule(
         })
         .unwrap_or(4)
         .clamp(1, 64) as u32;
-    let (name, command) = match command_for(&request.task_type, &request.target_scope, safe, worker_threads) {
+    let (name, command) = match command_for(
+        &request.task_type,
+        &request.target_scope,
+        safe,
+        worker_threads,
+    ) {
         Ok(v) => v,
         Err(s) => {
             return (
