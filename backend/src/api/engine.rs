@@ -179,6 +179,31 @@ pub async fn jobs(
     }
 }
 
+pub async fn inventory(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+
+    let Some(session) = state.engine.session.as_ref() else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+    if !session.is_authenticated().await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    match session.workspace_inventory().await {
+        Ok(items) => Ok(Json(EngineInventoryResponse {
+            inventory: "workspace",
+            items,
+        })),
+        Err(_) => {
+            tracing::warn!("Framework workspace inventory request failed");
+            Err(StatusCode::BAD_GATEWAY)
+        }
+    }
+}
+
 pub async fn hosts(
     State(state): State<AppState>,
     headers: HeaderMap,
