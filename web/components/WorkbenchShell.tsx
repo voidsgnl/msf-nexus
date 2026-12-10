@@ -647,7 +647,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
       {/* Main Workbench Body */}
       <div className="flex-1 flex min-h-0">
         {/* Left Slim Navigation Rail */}
-        <aside className="hidden md:flex w-[84px] bg-dark-surface-container-low border-r border-dark-outline-variant py-gutter-xs px-1.5 flex-col justify-between gap-2 shrink-0">
+        <aside className={`hidden md:flex ${pathname.startsWith('/modules') ? 'w-[68px]' : 'w-[84px]'} bg-dark-surface-container-low border-r border-dark-outline-variant py-gutter-xs px-1.5 flex-col justify-between gap-2 shrink-0`}>
           <nav aria-label="Primary workbench navigation" className="flex flex-col items-center gap-1 overflow-y-auto pr-0.5">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
