@@ -57,9 +57,11 @@ fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result
             .get("x-csrf-token")
             .and_then(|value| value.to_str().ok());
         auth.validate_csrf(session_id.as_deref(), token)
+            .map(|_| ())
             .map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
         auth.validate(session_id.as_deref())
+            .map(|_| ())
             .map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
