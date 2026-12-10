@@ -216,7 +216,6 @@ mod tests {
     }
 }
 
-
 /// Read output from an interactive Framework session.
 pub async fn interactive_read<T: RpcTransport>(
     client: &RpcClient<T>,
@@ -231,12 +230,18 @@ pub async fn interactive_read<T: RpcTransport>(
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
         return Err(RpcError::Framework(
-            response.value.get("error_message").and_then(Value::as_str)
-                .unwrap_or("Framework rejected the session read request.").to_owned(),
+            response
+                .value
+                .get("error_message")
+                .and_then(Value::as_str)
+                .unwrap_or("Framework rejected the session read request.")
+                .to_owned(),
         ));
     }
     if !response.value.is_object() {
-        return Err(RpcError::Decode("session.interactive_read returned a non-object response.".to_owned()));
+        return Err(RpcError::Decode(
+            "session.interactive_read returned a non-object response.".to_owned(),
+        ));
     }
     Ok(response.value)
 }
@@ -259,12 +264,18 @@ pub async fn interactive_write<T: RpcTransport>(
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
         return Err(RpcError::Framework(
-            response.value.get("error_message").and_then(Value::as_str)
-                .unwrap_or("Framework rejected the session input.").to_owned(),
+            response
+                .value
+                .get("error_message")
+                .and_then(Value::as_str)
+                .unwrap_or("Framework rejected the session input.")
+                .to_owned(),
         ));
     }
     if !response.value.is_object() {
-        return Err(RpcError::Decode("session.interactive_write returned a non-object response.".to_owned()));
+        return Err(RpcError::Decode(
+            "session.interactive_write returned a non-object response.".to_owned(),
+        ));
     }
     Ok(response.value)
 }

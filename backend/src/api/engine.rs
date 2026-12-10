@@ -272,10 +272,19 @@ pub async fn session_read(
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
-    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
-    let result = session.session_interactive_read(session_id).await
+    let session = state
+        .engine
+        .session
+        .as_ref()
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let result = session
+        .session_interactive_read(session_id)
+        .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    Ok(Json(EngineInventoryResponse { inventory: "session_output", items: result }))
+    Ok(Json(EngineInventoryResponse {
+        inventory: "session_output",
+        items: result,
+    }))
 }
 
 /// Send input to an active interactive Framework session.
@@ -289,14 +298,26 @@ pub async fn session_write(
     if input.data.is_empty() || input.data.chars().count() > 10_000 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
-    let inventory = session.sessions().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let session = state
+        .engine
+        .session
+        .as_ref()
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let inventory = session
+        .sessions()
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
     if inventory.get(session_id.to_string()).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
-    let result = session.session_interactive_write(session_id, &input.data).await
+    let result = session
+        .session_interactive_write(session_id, &input.data)
+        .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    Ok(Json(EngineInventoryResponse { inventory: "session_input", items: result }))
+    Ok(Json(EngineInventoryResponse {
+        inventory: "session_input",
+        items: result,
+    }))
 }
 
 /// Read metadata for a live Metasploit job through job.info.

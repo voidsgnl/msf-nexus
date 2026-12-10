@@ -342,14 +342,26 @@ impl<T: RpcTransport> FrameworkSession<T> {
     /// Read buffered output from a live interactive Framework session.
     pub async fn session_interactive_read(&self, session_id: u32) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::inventory::interactive_read(&self.client, &token, session_id).await
     }
 
     /// Send input to a live interactive Framework session.
     pub async fn session_interactive_write(&self, session_id: u32, data: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::inventory::interactive_write(&self.client, &token, session_id, data).await
     }
 
