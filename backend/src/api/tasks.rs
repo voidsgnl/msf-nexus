@@ -56,11 +56,11 @@ fn framework_job_ids(value: &Value) -> HashSet<String> {
         None => value.as_object(),
     };
     jobs.map(|jobs| {
-            jobs.keys()
-                .map(|id| id.trim_start_matches("job_").to_owned())
-                .collect()
-        })
-        .unwrap_or_default()
+        jobs.keys()
+            .map(|id| id.trim_start_matches("job_").to_owned())
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 fn parse_progress(output: &str) -> Option<f64> {
