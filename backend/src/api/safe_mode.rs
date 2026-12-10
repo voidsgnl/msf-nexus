@@ -91,20 +91,7 @@ pub async fn update(
     }
     store
         .set(body.safe_mode)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if let Some(audit) = state.audit.as_ref() {
-        let _ = audit.record(
-            None,
-            "safe_mode.updated",
-            "success",
-            Some(if body.safe_mode {
-                "Safe Mode enabled"
-            } else {
-                "Safe Mode disabled"
-            }),
-        );
-    }
-    Ok(Json(SafeModeResponse {
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;    Ok(Json(SafeModeResponse {
         safe_mode: body.safe_mode,
         max_threads: if body.safe_mode { 3 } else { 64 },
     }))
