@@ -150,6 +150,24 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::db::current_workspace(&self.client, &token).await
     }
 
+    /// Read host and service inventory under one workspace-selection lock.
+    pub async fn db_host_inventory(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        let hosts = methods::db::hosts(&self.client, &token).await?;
+        let services = methods::db::services(&self.client, &token).await?;
+        Ok(serde_json::json!({
+            "hosts": hosts.get("hosts").cloned().unwrap_or_else(|| serde_json::json!([])),
+            "services": services.get("services").cloned().unwrap_or_else(|| serde_json::json!([])),
+        }))
+    }
+
     /// Create a workspace in the Framework database.
     pub async fn db_add_workspace(&self, name: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
