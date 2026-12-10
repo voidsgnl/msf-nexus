@@ -687,6 +687,7 @@ async fn run_task(
             Err(_) => {
                 update_task(&tasks, &task_id, "FAILED", None, &output).await;
                 let _ = events.send("[!] Recon console read failed.".to_owned());
+                let _ = session.console_destroy(&console_id).await;
                 finished = true;
                 break;
             }
