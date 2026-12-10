@@ -176,6 +176,18 @@ pub async fn create(
     }
     // Serialize policy reads and operation admission with Safe Mode updates.
     let _safety_guard = state.safety_gate.lock().await;
+    let recon_pending = state.recon_tasks.read().await.iter().any(|task| {
+        matches!(
+            task.get("status").and_then(serde_json::Value::as_str),
+            Some("QUEUED" | "RUNNING")
+        )
+    });
+    if recon_pending {
+        return body_error(
+            StatusCode::CONFLICT,
+            "Wait for queued reconnaissance jobs to finish before dispatching another Framework operation.",
+        );
+    }
     let safe_mode = match state
         .safe_mode
         .as_ref()
