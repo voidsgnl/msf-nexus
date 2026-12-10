@@ -99,6 +99,24 @@ pub async fn stop_job<T: RpcTransport>(
     Ok(response.value)
 }
 
+/// Inspect one Framework background job using job.info.
+pub async fn job_info<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    job_id: &str,
+) -> RpcResult<Value> {
+    let request = RpcRequest::new("job.info", vec![RpcParam::from(serde_json::json!(job_id))])
+        .with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        return Err(RpcError::Framework("Framework rejected the job.info request.".to_owned()));
+    }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode("job.info returned a non-object response.".to_owned()));
+    }
+    Ok(response.value)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
