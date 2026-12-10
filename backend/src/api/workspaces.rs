@@ -176,7 +176,7 @@ pub async fn list(
         };
         // Keep the exact native workspace name: Framework selection is name-based.
         if !workspaces.iter().any(|workspace| workspace.slug == name) {
-            let _ = store.create(name, "", "Imported from Metasploit Framework.");
+            let _ = store.create(name, "Imported from Metasploit Framework.");
         }
     }
     workspaces = store
@@ -286,7 +286,7 @@ pub async fn create(
             .into_response();
     }
 
-    match store.create(&slug, "", &description) {
+    match store.create(&slug, &description) {
         Ok(workspace) => {
             let active = store
                 .set_active(&workspace.id)
