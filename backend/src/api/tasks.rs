@@ -21,7 +21,7 @@ use futures_util::StreamExt;
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex as AsyncMutex, broadcast};
+use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::{auth::session_cookie, state::AppState};
@@ -219,13 +219,15 @@ pub async fn list(
     if let Err(status) = operator(&state, &headers, false) {
         return status.into_response();
     }
-    let Some(workspaces) = state.workspaces.as_ref() else {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
-    };
-    let workspace = match workspaces.get(&workspace_id) {
-        Ok(Some(w)) => w,
-        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    let workspace_scope = {
+        let Some(workspaces) = state.workspaces.as_ref() else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        match workspaces.get(&workspace_id) {
+            Ok(Some(workspace)) => workspace.cidr.clone(),
+            Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
     };
     let db = match connection() {
         Ok(db) => db,
@@ -246,7 +248,7 @@ pub async fn list(
         "status": r.get::<_,String>(6)?, "scheduled_at": r.get::<_,Option<i64>>(7)?,
         "created_at": r.get::<_,i64>(8)?, "started_at": r.get::<_,Option<i64>>(9)?,
         "finished_at": r.get::<_,Option<i64>>(10)?, "framework_job_id": r.get::<_,Option<String>>(11)?,
-        "output": r.get::<_,String>(12)?, "error": r.get::<_,Option<String>>(13)?
+        "output": r.get::<_,String>(12)?, "error": r.get::<_,Option<String>>(13)?, "progress": r.get::<_,f64>(14)?
     }))) { Ok(rows) => rows.filter_map(Result::ok).collect::<Vec<_>>(), Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     drop(statement);
     drop(db);
@@ -256,7 +258,7 @@ pub async fn list(
         }
         _ => json!({}),
     };
-    Json(json!({"workspace_id": workspace_id, "workspace_scope": workspace.cidr, "tasks": rows, "framework_jobs": live_jobs})).into_response()
+    Json(json!({"workspace_id": workspace_id, "workspace_scope": workspace_scope, "tasks": rows, "framework_jobs": live_jobs})).into_response()
 }
 
 pub async fn schedule(
