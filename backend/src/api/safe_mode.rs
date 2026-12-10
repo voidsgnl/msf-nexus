@@ -77,6 +77,20 @@ pub async fn update(
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     // Do not let a policy change race an operation's final dispatch check.
     let _safety_guard = state.safety_gate.lock().await;
+    let current = store
+        .get()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if current != body.safe_mode {
+        let active_recon = state
+            .recon_tasks
+            .read()
+            .await
+            .iter()
+            .any(|task| task.get("status").and_then(serde_json::Value::as_str) == Some("RUNNING"));
+        if active_recon {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
     store
         .set(body.safe_mode)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
