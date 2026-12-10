@@ -922,7 +922,9 @@ pub async fn controls(
         Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})),
         None => json!({}),
     };
-    emit(json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action,"jobs_l":jobs_l}));
+    emit(
+        json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action,"jobs_l":jobs_l}),
+    );
     Json(json!({"ok":true,"action":request.action})).into_response()
 }
 
