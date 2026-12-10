@@ -51,11 +51,11 @@ impl Drop for TaskPermit {
 }
 
 fn framework_job_ids(value: &Value) -> HashSet<String> {
-    value
-        .get("jobs")
-        .and_then(Value::as_object)
-        .or_else(|| value.as_object())
-        .map(|jobs| {
+    let jobs = match value.get("jobs") {
+        Some(wrapped) => wrapped.as_object(),
+        None => value.as_object(),
+    };
+    jobs.map(|jobs| {
             jobs.keys()
                 .map(|id| id.trim_start_matches("job_").to_owned())
                 .collect()
