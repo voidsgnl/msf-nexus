@@ -25,7 +25,10 @@ async fn sends_native_msgpack_login_over_http_and_decodes_framework_response() {
             let count = stream.read(&mut buffer).await.unwrap();
             assert!(count > 0, "client closed before sending HTTP headers");
             request_bytes.extend_from_slice(&buffer[..count]);
-            if let Some(index) = request_bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+            if let Some(index) = request_bytes
+                .windows(4)
+                .position(|part| part == b"\r\n\r\n")
+            {
                 header_end = index + 4;
                 break;
             }
@@ -34,8 +37,16 @@ async fn sends_native_msgpack_login_over_http_and_decodes_framework_response() {
 
         let headers = String::from_utf8_lossy(&request_bytes[..header_end]);
         assert!(headers.starts_with("POST /api/ HTTP/1.1"));
-        assert!(headers.to_ascii_lowercase().contains("content-type: binary/message-pack"));
-        assert!(headers.to_ascii_lowercase().contains("accept: binary/message-pack"));
+        assert!(
+            headers
+                .to_ascii_lowercase()
+                .contains("content-type: binary/message-pack")
+        );
+        assert!(
+            headers
+                .to_ascii_lowercase()
+                .contains("accept: binary/message-pack")
+        );
 
         let content_length = headers
             .lines()
@@ -49,23 +60,30 @@ async fn sends_native_msgpack_login_over_http_and_decodes_framework_response() {
         let already_read = request_bytes.len() - header_end;
         while request_bytes.len() - header_end < content_length {
             let count = stream.read(&mut buffer).await.unwrap();
-            assert!(count > 0, "client closed before sending the MessagePack body");
+            assert!(
+                count > 0,
+                "client closed before sending the MessagePack body"
+            );
             request_bytes.extend_from_slice(&buffer[..count]);
         }
 
         let body = &request_bytes[header_end..header_end + content_length];
         let decoded: Vec<Value> = rmp_serde::from_slice(body).unwrap();
-        assert_eq!(decoded, vec![
-            json!("auth.login"),
-            json!("nexus-test-user"),
-            json!("nexus-test-password")
-        ]);
+        assert_eq!(
+            decoded,
+            vec![
+                json!("auth.login"),
+                json!("nexus-test-user"),
+                json!("nexus-test-password")
+            ]
+        );
         assert!(already_read <= content_length);
 
         let response_body = rmp_serde::to_vec(&json!({
             "result": "success",
             "token": "framework-test-token"
-        })).unwrap();
+        }))
+        .unwrap();
 
         let response_headers = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: binary/message-pack\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -77,7 +95,8 @@ async fn sends_native_msgpack_login_over_http_and_decodes_framework_response() {
     });
 
     let endpoint = url::Url::parse(&format!("http://{address}/api/")).unwrap();
-    let config = RpcConfig::new(endpoint, RpcProtocol::MessagePack, Duration::from_secs(3)).unwrap();
+    let config =
+        RpcConfig::new(endpoint, RpcProtocol::MessagePack, Duration::from_secs(3)).unwrap();
     let transport = MessagePackTransport::new(config).unwrap();
     let request = RpcRequest::new(
         "auth.login",
