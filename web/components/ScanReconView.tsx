@@ -53,6 +53,7 @@ export function ScanReconView() {
   const [scopeInput, setScopeInput] = useState('');
   useEffect(() => {
     setScopeInput('');
+    setQueuedReconTasks([]);
   }, [workspace]);
 
   const [selectedPreset, setSelectedPreset] = useState('db_nmap');
@@ -66,7 +67,6 @@ export function ScanReconView() {
   const [reconTasks, setReconTasks] = useState<ReconTask[]>([]);
   const [queuedReconTasks, setQueuedReconTasks] = useState<QueuedReconDraft[]>([]);
   const [previewCommand, setPreviewCommand] = useState('');
-  const [previewRequestKey, setPreviewRequestKey] = useState('');
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
   const [scopeState, setScopeState] = useState<ScopeState | null>(null);
@@ -106,7 +106,6 @@ export function ScanReconView() {
     }
     let cancelled = false;
     setPreviewCommand('');
-    setPreviewRequestKey('');
     const timer = setTimeout(async () => {
       try {
         const response = await fetch('/api/recon/validate-scope', {
@@ -245,7 +244,6 @@ export function ScanReconView() {
       });
       const payload = await response.json() as { valid?: boolean; command?: string; warnings?: string[]; errors?: string[]; error?: string };
       setPreviewCommand(payload.command ?? '');
-      setPreviewRequestKey(payload.command ? JSON.stringify(reconRequest) : '');
       setPreviewWarnings(payload.warnings ?? []);
       setPreviewErrors(payload.errors ?? (response.ok ? [] : [payload.error ?? 'Preview was rejected.']));
       if (response.ok && payload.valid && payload.command) {
