@@ -1171,16 +1171,31 @@ impl EngineRuntime {
     pub async fn initialize(&self) -> Result<(), RpcError> {
         let session = self.session.as_ref().ok_or(RpcError::Authentication)?;
         if let Some(credentials) = self.credentials.as_ref() {
-            session
+            if let Err(error) = session
                 .login(
                     credentials.username.clone(),
                     credentials.password.expose_secret().to_owned(),
                 )
-                .await?;
+                .await
+            {
+                tracing::error!(stage = "auth.login", error = %error, "Framework RPC initialization failed");
+                return Err(error);
+            }
         } else if !session.is_authenticated().await {
+            tracing::error!(stage = "authentication", "Framework RPC initialization has no authenticated session");
             return Err(RpcError::Authentication);
         }
-        session.version().await.map(|_| ())
+
+        match session.version().await {
+            Ok(_) => {
+                tracing::info!(stage = "core.version", "Framework RPC initialization succeeded");
+                Ok(())
+            }
+            Err(error) => {
+                tracing::error!(stage = "core.version", error = %error, "Framework RPC initialization failed");
+                Err(error)
+            }
+        }
     }
 
     pub async fn reconnect(&self) -> Result<(), RpcError> {
