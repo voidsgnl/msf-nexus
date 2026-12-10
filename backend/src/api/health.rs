@@ -16,7 +16,6 @@ pub struct HealthResponse {
     process_memory_mb: Option<f64>,
 }
 
-
 fn process_ticks() -> Option<(u64, u64)> {
     let process_stat = std::fs::read_to_string("/proc/self/stat").ok()?;
     let after_command = process_stat.rsplit_once(')')?.1;
@@ -115,8 +114,12 @@ pub async fn metrics(
         format!(
             "msf_nexus_backend_up 1\nmsf_nexus_database_ready {}\nmsf_nexus_process_cpu_percent {}\nmsf_nexus_process_memory_mb {}\n",
             u8::from(database_ready),
-            process_cpu_percent().map(|value| value.to_string()).unwrap_or_else(|| "NaN".to_owned()),
-            process_memory_mb().map(|value| value.to_string()).unwrap_or_else(|| "NaN".to_owned())
+            process_cpu_percent()
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "NaN".to_owned()),
+            process_memory_mb()
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "NaN".to_owned())
         ),
     )
 }
