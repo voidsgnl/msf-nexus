@@ -724,14 +724,35 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     method: 'GET' | 'POST',
     body?: unknown
   ): Promise<Response> => {
-    if (!workspace) throw new Error('Select a persisted workspace before starting an operation.');
+    const registryResponse = await fetch('/api/workspaces', { cache: 'no-store' });
+    if (!registryResponse.ok) {
+      throw new Error('Could not load persisted workspaces.');
+    }
+    const registry = await registryResponse.json() as {
+      workspaces?: Array<{ id: string }>;
+    };
+    const persistedWorkspaces = Array.isArray(registry.workspaces) ? registry.workspaces : [];
+    let activeWorkspace = persistedWorkspaces.find((item) => item.id === workspace);
+
+    if (!activeWorkspace && persistedWorkspaces.length === 1) {
+      activeWorkspace = persistedWorkspaces[0];
+      setWorkspace(activeWorkspace.id as WorkspaceId);
+    }
+    if (!activeWorkspace) {
+      throw new Error(
+        persistedWorkspaces.length === 0
+          ? 'Create a workspace before starting an operation.'
+          : 'Select a persisted workspace before starting an operation.'
+      );
+    }
+
     const headers: Record<string, string> = {};
     if (method === 'POST') {
       headers['Content-Type'] = 'application/json';
       headers['X-CSRF-Token'] = await csrfToken();
     }
     return fetch(
-      `/api/operations/${encodeURIComponent(workspace)}${suffix}`,
+      `/api/operations/${encodeURIComponent(activeWorkspace.id)}${suffix}`,
       {
         method,
         headers,
