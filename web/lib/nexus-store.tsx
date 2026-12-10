@@ -235,7 +235,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
                 typeof item === 'object' &&
                 item !== null &&
                 typeof (item as Record<string, unknown>).name === 'string' &&
-                typeof (item as Record<string, unknown>).cidr === 'string'
               )
               .map((item: Record<string, unknown>) => {
                 const name = item.name as string;
@@ -263,9 +262,8 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
                 id: workspaceId(),
                 slug: workspaceSlug(legacySelectedWorkspace),
                 name: legacySelectedWorkspace,
-                cidr: 'Scope not configured',
                 status: 'standby',
-                description: 'Restored selected workspace context. Define its scope before connecting an engine.',
+                description: 'Restored selected workspace context.',
                 hosts: 0,
                 sessions: 0,
                 findings: 0,
@@ -377,7 +375,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
             id: string;
             slug: string;
             display_name: string;
-            cidr: string;
             status: 'active' | 'standby' | 'archived';
             description: string;
           }>;
@@ -389,7 +386,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           id: item.id as `ws-${string}`,
           slug: item.slug,
           name: item.display_name,
-          cidr: item.cidr,
           status: item.status,
           description: item.description,
           hosts: 0,
