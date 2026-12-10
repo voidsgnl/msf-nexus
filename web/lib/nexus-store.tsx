@@ -1099,7 +1099,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const addListener = (listener: Omit<ListenerHandler, 'sessionsCount' | 'startedAt'> & { id?: string }) => {
+  const addListener = (listener: Omit<ListenerHandler, 'id' | 'sessionsCount' | 'startedAt'> & { id?: string }) => {
     const now = new Date().toTimeString().slice(0, 8);
     setListeners((prev) => [
       { ...listener, id: listener.id ?? `lst-${Date.now()}`, sessionsCount: 0, startedAt: now },
