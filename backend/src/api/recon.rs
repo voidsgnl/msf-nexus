@@ -492,10 +492,10 @@ pub async fn execute(
         Ok(items) => items
             .iter()
             .find(|item| item.status == "active")
-            .map(|item| item.id.as_str()),
+            .map(|item| item.id.clone()),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if active_workspace_id != Some(request.workspace_id.as_str()) {
+    if active_workspace_id.as_deref() != Some(request.workspace_id.as_str()) {
         return (
             StatusCode::CONFLICT,
             Json(json!({"error":"Select this workspace before queuing reconnaissance."})),
