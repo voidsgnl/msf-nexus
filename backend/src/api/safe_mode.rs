@@ -26,9 +26,9 @@ fn validate_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result
     let session_id = session_cookie(cookie);
     if csrf {
         let token = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), token).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate_csrf(session_id.as_deref(), token).map(|_| ()).map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
-        auth.validate(session_id.as_deref()).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate(session_id.as_deref()).map(|_| ()).map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
 
