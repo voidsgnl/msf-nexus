@@ -196,6 +196,15 @@ pub async fn execute(
     if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
+    if !["exploit", "auxiliary", "post", "payload"].contains(&body.module_type.as_str()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "Framework module.execute supports exploit, auxiliary, post and payload modules."
+            })),
+        )
+            .into_response();
+    }
     if let Err((status, message)) = validate_request(&body) {
         return (status, Json(serde_json::json!({"error": message}))).into_response();
     }
