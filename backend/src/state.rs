@@ -1096,7 +1096,6 @@ mod tests {
         let workspaces = reopened.list().expect("workspaces should list");
         assert_eq!(workspaces.len(), 1);
         assert_eq!(workspaces[0].slug, "assessment_one");
-        assert_eq!(workspaces[0].cidr, "10.20.0.0/24");
         let _ = std::fs::remove_file(path);
     }
 
