@@ -452,6 +452,32 @@ impl<T: RpcTransport> FrameworkSession<T> {
         }))
     }
 
+    /// Retrieve credentials from the currently selected Framework database workspace.
+    pub async fn db_creds(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::db::creds(&self.client, &token).await
+    }
+
+    /// Retrieve loot metadata from the currently selected Framework database workspace.
+    pub async fn db_loots(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::db::loots(&self.client, &token).await
+    }
+
     /// Create a workspace in the Framework database.
     pub async fn db_add_workspace(&self, name: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
