@@ -69,6 +69,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [authActionError, setAuthActionError] = useState<string | null>(null);
+  const [engineStatus, setEngineStatus] = useState<'checking' | 'connected' | 'not_configured' | 'unauthenticated' | 'unsupported_protocol' | 'unavailable'>('checking');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeSessionCount = useMemo(
@@ -118,6 +119,34 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     () => hosts.reduce((total, host) => total + host.ports.length, 0),
     [hosts]
   );
+
+  useEffect(() => {
+    let active = true;
+    const loadEngineStatus = async () => {
+      try {
+        const response = await fetch('/api/engine/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Engine status unavailable');
+        const payload = await response.json() as { status?: string };
+        if (!active) return;
+        const status = payload.status;
+        setEngineStatus(
+          status === 'connected' || status === 'not_configured' ||
+          status === 'unauthenticated' || status === 'unsupported_protocol'
+            ? status
+            : 'unavailable'
+        );
+      } catch {
+        if (active) setEngineStatus('unavailable');
+      }
+    };
+
+    void loadEngineStatus();
+    const interval = window.setInterval(loadEngineStatus, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -409,9 +438,25 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
       <div className="h-9 px-gutter-md bg-dark-surface border-b border-dark-outline-variant flex items-center justify-between gap-gutter-md shrink-0 overflow-x-auto">
         <div className="flex items-center gap-gutter-lg whitespace-nowrap">
           <div className="flex items-center gap-gutter-xs">
-            <span className="inline-block w-2 h-2 rounded-full bg-warning" role="status" aria-label="Engine not connected" />
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                engineStatus === 'connected' ? 'bg-success' :
+                engineStatus === 'checking' ? 'bg-warning animate-pulse' : 'bg-warning'
+              }`}
+              role="status"
+              aria-label={`Engine ${engineStatus.replace('_', ' ')}`}
+            />
             <span className="font-label text-label-sm text-dark-on-surface-variant">
-              Engine: <span className="font-mono text-warning">Not connected</span>
+              Engine: <span className={`font-mono ${
+                engineStatus === 'connected' ? 'text-success' :
+                engineStatus === 'checking' ? 'text-warning' : 'text-warning'
+              }`}>{
+                engineStatus === 'connected' ? 'Connected' :
+                engineStatus === 'checking' ? 'Checking…' :
+                engineStatus === 'not_configured' ? 'Not configured' :
+                engineStatus === 'unauthenticated' ? 'Authentication required' :
+                engineStatus === 'unsupported_protocol' ? 'Unsupported protocol' : 'Unavailable'
+              }</span>
             </span>
           </div>
           <div className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant">
