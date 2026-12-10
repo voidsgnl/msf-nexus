@@ -418,34 +418,24 @@ pub async fn execute(
     if !validation.valid {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({"error":validation.errors.join(" "),"errors":validation.errors})),
-        )
-            .into_response();
-    }
-    let (command, warnings) = match command_for(&request, &request.scope, validation.safe_mode, 100)
-    {
-        Ok(value) => value,
-        Err(error) => return (StatusCode::FORBIDDEN, Json(json!({"error":error}))).into_response(),
-    };
-    let active_tasks = state
-        .recon_tasks
-        .read()
-        .await
-        .iter()
-        .filter(|task| task.get("status").and_then(Value::as_str) == Some("RUNNING"))
-        .count();
-    let concurrency_limit = if validation.safe_mode { 1 } else { 3 };
-    if active_tasks >= concurrency_limit {
-        return (
-            StatusCode::CONFLICT,
             Json(json!({
-                "error": format!(
-                    "Recon task limit reached ({concurrency_limit} active task(s)). Wait for an active scan to finish before dispatching another."
-                )
+                "error": validation.errors.join(" "),
+                "errors": validation.errors
             })),
         )
             .into_response();
     }
+    let (command, warnings) =
+        match command_for(&request, &request.scope, validation.safe_mode, 100) {
+            Ok(value) => value,
+            Err(error) => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({"error": error})),
+                )
+                    .into_response();
+            }
+        };
     let Some(session) = state.engine.session.clone() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -457,52 +447,113 @@ pub async fn execute(
         Some(value) => value,
         None => return StatusCode::NOT_FOUND.into_response(),
     };
-    let console = match session
-        .execute_recon_in_workspace(&workspace.slug, &command)
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::warn!("Recon command dispatch failed: {error}");
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({"error":"Framework rejected the reconnaissance command."})),
-            )
-                .into_response();
-        }
-    };
-    let console_id = match console.get("console_id").and_then(Value::as_str) {
-        Some(value) => value.to_owned(),
-        None => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({"error":"Framework returned an invalid console identifier."})),
-            )
-                .into_response();
-        }
-    };
     let id = format!("recon-{}", Uuid::new_v4());
     let task = json!({
-        "id":id, "workspace_id":request.workspace_id, "command":command,
-        "scope":request.scope, "preset":request.preset, "status":"RUNNING",
-        "progress":null, "packets_sent":null, "packet_rate":null, "hosts_alive":0,
-        "created_at":now(), "output":"", "warnings":warnings
+        "id": id,
+        "workspace_id": request.workspace_id,
+        "command": command,
+        "scope": request.scope,
+        "preset": request.preset,
+        "status": "QUEUED",
+        "progress": null,
+        "packets_sent": null,
+        "packet_rate": null,
+        "hosts_alive": 0,
+        "created_at": now(),
+        "output": "",
+        "warnings": warnings
     });
     {
         let mut tasks = state.recon_tasks.write().await;
+        let queued = tasks
+            .iter()
+            .filter(|item| item.get("status").and_then(Value::as_str) == Some("QUEUED"))
+            .count();
+        if queued >= 10 {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"error":"Recon queue is full. Wait for queued tasks to start."})),
+            )
+                .into_response();
+        }
         tasks.insert(0, task.clone());
         tasks.truncate(50);
     }
     let _ = state
         .recon_events
-        .send(format!("[*] Recon task {id} started\n{command}"));
-    let session = session.clone();
+        .send(format!("[*] Recon task {id} queued."));
+
     let tasks = state.recon_tasks.clone();
     let events = state.recon_events.clone();
+    let queue_gate = state.recon_queue_gate.clone();
+    let workspace_slug = workspace.slug;
     tokio::spawn(async move {
-        run_task(session, console_id, id, tasks, events).await;
+        run_queued_task(
+            session,
+            workspace_slug,
+            command,
+            id,
+            tasks,
+            events,
+            queue_gate,
+        )
+        .await;
     });
     (StatusCode::ACCEPTED, Json(task)).into_response()
+}
+
+async fn run_queued_task(
+    session: Arc<msf_nexus_rpc::auth::session::FrameworkSession<msf_nexus_rpc::transport::msgpack::MessagePackTransport>>,
+    workspace: String,
+    command: String,
+    task_id: String,
+    tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
+    events: tokio::sync::broadcast::Sender<String>,
+    queue_gate: Arc<tokio::sync::Mutex<()>>,
+) {
+    loop {
+        let gate = queue_gate.lock().await;
+        let (active, oldest_queued) = {
+            let items = tasks.read().await;
+            let active = items
+                .iter()
+                .filter(|item| item.get("status").and_then(Value::as_str) == Some("RUNNING"))
+                .count();
+            let oldest = items
+                .iter()
+                .rev()
+                .find(|item| item.get("status").and_then(Value::as_str) == Some("QUEUED"))
+                .and_then(|item| item.get("id").and_then(Value::as_str))
+                .map(str::to_owned);
+            (active, oldest)
+        };
+        if active == 0 && oldest_queued.as_deref() == Some(&task_id) {
+            update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
+            drop(gate);
+            let console = match session.execute_recon_in_workspace(&workspace, &command).await {
+                Ok(value) => value,
+                Err(error) => {
+                    tracing::warn!("Queued recon dispatch failed: {error}");
+                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
+                    let _ = events.send(format!("[!] Recon task {task_id} dispatch failed."));
+                    return;
+                }
+            };
+            let console_id = match console.get("console_id").and_then(Value::as_str) {
+                Some(value) => value.to_owned(),
+                None => {
+                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
+                    let _ = events.send(format!("[!] Recon task {task_id} received an invalid console identifier."));
+                    return;
+                }
+            };
+            let _ = events.send(format!("[*] Recon task {task_id} started.\n{command}"));
+            run_task(session, console_id, task_id, tasks, events).await;
+            return;
+        }
+        drop(gate);
+        sleep(Duration::from_millis(250)).await;
+    }
 }
 
 fn now() -> u64 {
