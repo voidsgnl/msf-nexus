@@ -163,7 +163,7 @@ export function WorkspaceSelectorView() {
       setNewSlug('');
       setNewCidr('');
       setCreateOpen(false);
-      setStatusBanner(`Workspace ${slug} created and selected. It is persisted by the Nexus backend.`);
+      setStatusBanner(`Workspace ${slug} created in Metasploit Framework and synchronized with Nexus.`);
     } catch (error) {
       setStatusBanner(error instanceof Error ? error.message : 'The workspace could not be created.');
     }
