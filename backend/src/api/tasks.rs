@@ -150,7 +150,7 @@ fn within_workspace(target: &str, cidr: &str) -> bool {
     child_first >= parent_first && child_last <= parent_last
 }
 
-fn command_for(kind: &str, scope: &str, safe: bool) -> Result<(String, String), StatusCode> {
+fn command_for(kind: &str, scope: &str, safe: bool, worker_threads: u32) -> Result<(String, String), StatusCode> {
     if scope.is_empty()
         || scope.len() > 256
         || scope
@@ -169,7 +169,7 @@ fn command_for(kind: &str, scope: &str, safe: bool) -> Result<(String, String), 
         .replace("  ", " "),
         "smb_version" => format!(
             "use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback",
-            if safe { 1 } else { 4 }
+            if safe { 1 } else { worker_threads.clamp(1, 64) }
         ),
         "http_version" => format!(
             "use auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback",
@@ -263,7 +263,19 @@ pub async fn schedule(
         .as_ref()
         .and_then(|s| s.get().ok())
         .unwrap_or(true);
-    let (name, command) = match command_for(&request.task_type, &request.target_scope, safe) {
+    let worker_threads = connection()
+        .ok()
+        .and_then(|db| {
+            db.query_row(
+                "SELECT worker_threads FROM nexus_task_settings WHERE workspace_id=?1",
+                params![workspace_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .ok()
+        })
+        .unwrap_or(4)
+        .clamp(1, 64) as u32;
+    let (name, command) = match command_for(&request.task_type, &request.target_scope, safe, worker_threads) {
         Ok(v) => v,
         Err(s) => {
             return (
@@ -1017,14 +1029,14 @@ mod tests {
 
     #[test]
     fn safe_mode_builds_a_rate_limited_nmap_command() {
-        let (_, command) = command_for("db_nmap", "10.20.0.0/24", true).unwrap();
+        let (_, command) = command_for("db_nmap", "10.20.0.0/24", true, 4).unwrap();
         assert!(command.contains("-T3"));
         assert!(command.contains("--max-rate 100"));
     }
 
     #[test]
     fn task_scheduler_rejects_unapproved_module_types() {
-        assert!(command_for("exploit", "10.20.0.10", false).is_err());
-        assert!(command_for("local_exploit_suggester", "10.20.0.10", false).is_err());
+        assert!(command_for("exploit", "10.20.0.10", false, 4).is_err());
+        assert!(command_for("local_exploit_suggester", "10.20.0.10", false, 4).is_err());
     }
 }
