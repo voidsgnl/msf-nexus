@@ -177,7 +177,10 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const switchWorkspace = async (nextWorkspace: WorkspaceId): Promise<void> => {
-    if (nextWorkspace === workspace) return;
+    if (nextWorkspace === workspace) {
+      await refreshFrameworkInventory();
+      return;
+    }
     const response = await fetch(
       `/api/workspaces/${encodeURIComponent(nextWorkspace)}/select`,
       {
