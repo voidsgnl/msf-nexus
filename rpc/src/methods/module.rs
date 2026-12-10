@@ -23,20 +23,26 @@ pub async fn list<T: RpcTransport>(
     let method = match module_type {
         "auxiliary" => "module.auxiliary",
         "exploit" => "module.exploits",
-        _ => return Err(RpcError::Framework("Unsupported module catalog type.".to_owned())),
+        _ => {
+            return Err(RpcError::Framework(
+                "Unsupported module catalog type.".to_owned(),
+            ));
+        }
     };
-    let request = RpcRequest::new(method, Vec::new())
-        .with_token(token.expose_secret().to_owned());
+    let request = RpcRequest::new(method, Vec::new()).with_token(token.expose_secret().to_owned());
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
-        return Err(RpcError::Framework("Framework module catalog request failed.".to_owned()));
+        return Err(RpcError::Framework(
+            "Framework module catalog request failed.".to_owned(),
+        ));
     }
     if !response.value.is_array() {
-        return Err(RpcError::Decode(format!("{method} returned an invalid module catalog.")));
+        return Err(RpcError::Decode(format!(
+            "{method} returned an invalid module catalog."
+        )));
     }
     Ok(response.value)
 }
-
 
 pub async fn execute_allowlisted<T: RpcTransport>(
     client: &RpcClient<T>,
