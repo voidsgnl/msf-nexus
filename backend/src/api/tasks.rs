@@ -616,7 +616,7 @@ pub async fn action(
             return Json(json!({"ok":true,"task_id":task_id,"status":"queued"})).into_response();
         }
         "rerun" if status=="completed" || status=="failed" || status=="terminated" => {
-            let _=db.execute("UPDATE nexus_tasks SET status='queued',scheduled_at=?2,started_at=NULL,finished_at=NULL,error=NULL WHERE id=?1",params![task_id,now()]);
+            let _=db.execute("UPDATE nexus_tasks SET status='dispatching',scheduled_at=?2,started_at=NULL,finished_at=NULL,error=NULL WHERE id=?1",params![task_id,now()]);
             drop(db);
             let state_clone=state.clone(); let ws=workspace_id.clone(); let id=task_id.clone();
             tokio::spawn(async move{dispatch(state_clone,ws,id).await;});
