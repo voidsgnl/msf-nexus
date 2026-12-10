@@ -83,5 +83,6 @@ pub async fn destroy<T: RpcTransport>(
         token,
         "console.destroy",
         vec![RpcParam::from(Value::String(console_id.to_owned()))],
-    ).await
+    )
+    .await
 }
