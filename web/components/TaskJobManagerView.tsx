@@ -157,7 +157,7 @@ export function TaskJobManagerView() {
   const midnight = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
   const completed = rows.filter((r) => r.status === 'Completed' && (r.finished_at ?? 0) >= midnight).length;
   const failed = rows.filter((r) => r.status === 'Failed' || r.status === 'Terminated').length;
-  const queueState = settings.paused ? 'Paused' : safeMode && queued ? 'Throttled by Safe Mode' : 'Optimal';
+  const queueState = settings.paused ? 'Paused' : safeMode ? 'Throttled by Safe Mode' : 'Optimal';
 
   const inspect = async (row: TaskRow) => {
     setSelectedId(row.id); setJobInfo(null);
@@ -256,6 +256,7 @@ export function TaskJobManagerView() {
           <div key={String(label)} className="rounded border border-dark-outline-variant bg-dark-surface-container-low px-3 py-2"><div className="font-label text-label-sm text-dark-on-surface-variant">{label}</div><div className="mt-1 font-mono text-title-sm text-dark-on-surface tabular-nums">{value}</div></div>)}
       </section>
 
+      <p className="text-body-xs text-dark-on-surface-variant">Pause All Jobs pauses new queue dispatch; already-running Metasploit jobs continue until individually stopped. Running jobs cannot be paused through the Framework job RPC.</p>
       <div className="grid grid-cols-12 gap-gutter-sm flex-1 min-h-0">
         <section className="col-span-12 xl:col-span-8 rounded-md border border-dark-outline-variant bg-dark-surface-container-low overflow-hidden min-w-0">
           <header className="flex items-center justify-between px-3 py-2 border-b border-dark-outline-variant"><h2 className="font-headline text-title-sm text-dark-on-surface">Active &amp; Scheduled Task Queue</h2><button onClick={() => void refresh()} className="inline-flex items-center gap-1 text-dark-primary text-label-sm cursor-pointer"><RefreshCw className="w-3.5 h-3.5"/> Refresh</button></header>
@@ -276,6 +277,7 @@ export function TaskJobManagerView() {
                       {(row.status==='Queued'||row.status==='Scheduled')&&<button title="Pause" onClick={(e)=>{e.stopPropagation();void action(row,'pause');}} className="p-1 rounded border border-dark-outline-variant cursor-pointer"><Pause className="w-3.5 h-3.5"/></button>}
                       {row.status==='Paused'&&<button title="Resume" onClick={(e)=>{e.stopPropagation();void action(row,'resume');}} className="p-1 rounded border border-dark-outline-variant text-success cursor-pointer"><Play className="w-3.5 h-3.5"/></button>}
                       {row.status==='Scheduled'&&<button title="Start now" onClick={(e)=>{e.stopPropagation();void action(row,'start_now');}} className="p-1 rounded border border-dark-outline-variant text-dark-primary cursor-pointer"><Play className="w-3.5 h-3.5"/></button>}
+                      {row.status==='Scheduled'&&<button title="Disable scheduled task" onClick={(e)=>{e.stopPropagation();void action(row,'disable');}} className="p-1 rounded border border-dark-outline-variant text-warning cursor-pointer"><X className="w-3.5 h-3.5"/></button>}
                       {['Completed','Failed','Terminated'].includes(row.status)&&<button title="Re-run" onClick={(e)=>{e.stopPropagation();void action(row,'rerun');}} className="p-1 rounded border border-dark-outline-variant text-dark-primary cursor-pointer"><RefreshCw className="w-3.5 h-3.5"/></button>}
                       {['Queued','Scheduled','Paused'].includes(row.status)&&<button title="Cancel" onClick={(e)=>{e.stopPropagation();void action(row,'cancel');}} className="p-1 rounded border border-dark-outline-variant text-warning cursor-pointer"><X className="w-3.5 h-3.5"/></button>}
                     </>}
