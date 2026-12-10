@@ -87,13 +87,23 @@ fn operator(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), Sta
     Ok(())
 }
 
+fn span(value: &str) -> Option<(u32,u32)> {
+    if let Some((address,prefix))=value.split_once('/') {
+        let ip=u32::from(address.parse::<Ipv4Addr>().ok()?);
+        let prefix=prefix.parse::<u8>().ok()?;
+        if prefix>32{return None;}
+        let mask=if prefix==0{0}else{u32::MAX << (32-prefix)};
+        let first=ip&mask;
+        Some((first,first|!mask))
+    } else {
+        let ip=u32::from(value.parse::<Ipv4Addr>().ok()?);
+        Some((ip,ip))
+    }
+}
 fn within_workspace(target: &str, cidr: &str) -> bool {
-    let Ok(ip) = target.parse::<Ipv4Addr>() else { return target == cidr; };
-    let Some((network, prefix)) = cidr.split_once('/') else { return target == cidr; };
-    let (Ok(network), Ok(prefix)) = (network.parse::<Ipv4Addr>(), prefix.parse::<u8>()) else { return false; };
-    if prefix > 32 { return false; }
-    let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
-    (u32::from(ip) & mask) == (u32::from(network) & mask)
+    let Some((child_first,child_last))=span(target) else{return false;};
+    let Some((parent_first,parent_last))=span(cidr) else{return false;};
+    child_first>=parent_first && child_last<=parent_last
 }
 
 fn command_for(kind: &str, scope: &str, safe: bool) -> Result<(String, String), StatusCode> {
@@ -232,7 +242,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     let db = match connection() { Ok(db) => db, Err(_) => return };
     let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status IN ('queued','scheduled')",params![task_id,now()]);
     drop(db);
-    emit(json!({"event":"task.started","task_id":task_id,"command":command}));
+    emit(json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command}));
     match session.execute_recon_in_workspace(&workspace.slug, &command).await {
         Ok(created) => {
             let console_id = created.get("console_id").and_then(Value::as_str).unwrap_or("").to_owned();
@@ -246,7 +256,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                         if let Some(data) = value.get("data").and_then(Value::as_str) { output.push_str(data); if output.len()>64_000 { output.drain(..output.len()-64_000); } }
                         if value.get("busy").and_then(Value::as_bool)==Some(false) { idle+=1; } else { idle=0; }
                         if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET output=?2 WHERE id=?1",params![task_id,output]); }
-                        emit(json!({"event":"task.output","task_id":task_id,"data":value.get("data").cloned().unwrap_or(json!(""))}));
+                        emit(json!({"event":"task.output","workspace_id":workspace_id,"task_id":task_id,"data":value.get("data").cloned().unwrap_or(json!(""))}));
                     }
                     Err(_) => { idle=3; }
                 }
@@ -258,7 +268,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         }
         Err(_) => {
             if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework dispatch failed' WHERE id=?1",params![task_id,now()]); }
-            emit(json!({"event":"task.failed","task_id":task_id}));
+            emit(json!({"event":"task.failed","workspace_id":workspace_id,"task_id":task_id}));
         }
     }
     drop(gate);
@@ -354,7 +364,7 @@ pub async fn action(
         _ => return (StatusCode::CONFLICT,Json(json!({"error":"Action is not valid for the current task state. Running Framework jobs cannot be paused or resumed through job.list/job.stop."}))).into_response(),
     }
     drop(db);
-    emit(json!({"event":"task.action","task_id":task_id,"action":request.action}));
+    emit(json!({"event":"task.action","workspace_id":workspace_id,"task_id":task_id,"action":request.action}));
     Json(json!({"ok":true,"task_id":task_id})).into_response()
 }
 
@@ -458,7 +468,7 @@ async fn stream_socket(mut socket:WebSocket,workspace_id:String){
     loop{
         tokio::select!{
             event=rx.recv()=>match event{
-                Ok(raw)=>{let parsed:Value=serde_json::from_str(&raw).unwrap_or(json!({})); if parsed.get("workspace_id").and_then(Value::as_str).is_none_or(|id|id==workspace_id){if socket.send(Message::Text(raw.into())).await.is_err(){break;}}},
+                Ok(raw)=>{let parsed:Value=serde_json::from_str(&raw).unwrap_or(json!({})); if parsed.get("workspace_id").and_then(Value::as_str)==Some(workspace_id.as_str()){if socket.send(Message::Text(raw.into())).await.is_err(){break;}}},
                 Err(broadcast::error::RecvError::Lagged(_))=>{let _=socket.send(Message::Text("{\"event\":\"resync_required\"}".into())).await;},
                 Err(_)=>break,
             },
