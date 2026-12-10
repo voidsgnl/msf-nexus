@@ -707,7 +707,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           {children}
         </motion.div>
       </div>
-      <FrameworkConsoleDock workspace={workspace} engineConnected={engineStatus === 'connected'} />
+      {!pathname.startsWith('/modules') && <FrameworkConsoleDock workspace={workspace} engineConnected={engineStatus === 'connected'} />}
     </div>
   );
 }
