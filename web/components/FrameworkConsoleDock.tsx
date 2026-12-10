@@ -26,7 +26,6 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
 
   useEffect(() => {
     if (!engineConnected || !workspace) {
-      setStatus('offline');
       socketRef.current?.close();
       socketRef.current = null;
       return;
@@ -90,6 +89,8 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [lines, open]);
 
+  const displayStatus: ConsoleStatus = !engineConnected || !workspace ? 'offline' : status;
+
   const sendCommand = () => {
     const value = command.trim();
     if (!value || socketRef.current?.readyState !== WebSocket.OPEN) return;
@@ -105,8 +106,8 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
             <div className="flex items-center gap-2 min-w-0">
               <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
               <span className="font-label text-label-md text-dark-on-surface">Framework Console</span>
-              <span className={`font-mono text-mono-sm ${status === 'connected' ? 'text-success' : 'text-warning'}`}>
-                {status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Unavailable'}
+              <span className={`font-mono text-mono-sm ${displayStatus === 'connected' ? 'text-success' : 'text-warning'}`}>
+                {displayStatus === 'connected' ? 'Connected' : displayStatus === 'connecting' ? 'Connecting…' : 'Unavailable'}
               </span>
               <span className="hidden sm:inline font-body text-body-xs text-dark-on-surface-variant">
                 Read-only command policy
@@ -139,13 +140,13 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
             <input
               value={command}
               onChange={(event) => setCommand(event.target.value)}
-              disabled={status !== 'connected'}
+              disabled={displayStatus !== 'connected'}
               placeholder="help · version · workspace -v · db_status · hosts · services · sessions · jobs"
               className="min-w-0 flex-1 bg-transparent font-mono text-mono-sm text-dark-on-surface outline-none placeholder:text-dark-on-surface-variant disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={status !== 'connected' || !command.trim()}
+              disabled={displayStatus !== 'connected' || !command.trim()}
               className="px-3 py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm disabled:opacity-40 cursor-pointer"
             >
               Send
@@ -162,7 +163,7 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
         className="ml-auto flex items-center gap-2 px-3 py-2 rounded-t-md border border-b-0 border-dark-outline-variant bg-dark-surface-container text-dark-on-surface shadow-lg hover:border-dark-primary cursor-pointer"
         aria-expanded={open}
       >
-        {status === 'connected' ? <Wifi className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <WifiOff className="w-3.5 h-3.5 text-warning" aria-hidden="true" />}
+        {displayStatus === 'connected' ? <Wifi className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <WifiOff className="w-3.5 h-3.5 text-warning" aria-hidden="true" />}
         <span className="font-label text-label-sm">Framework Console</span>
         {open ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />}
       </button>
