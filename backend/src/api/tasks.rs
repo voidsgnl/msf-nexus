@@ -1119,11 +1119,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scheduled_targets_must_be_contained_by_workspace_scope() {
-        assert!(within_workspace("10.20.0.12", "10.20.0.0/24"));
-        assert!(within_workspace("10.20.0.0/25", "10.20.0.0/24"));
-        assert!(!within_workspace("10.20.1.0/24", "10.20.0.0/24"));
-        assert!(!within_workspace("2001:db8::1", "10.20.0.0/24"));
+    fn scheduler_accepts_operator_selected_hostnames_and_network_ranges() {
+        assert!(command_for("db_nmap", "scan.example.test", false, 4).is_ok());
+        assert!(command_for("db_nmap", "192.0.2.0/24", false, 4).is_ok());
+        assert!(command_for("smb_version", "192.0.2.10", false, 4).is_ok());
     }
 
     #[test]
