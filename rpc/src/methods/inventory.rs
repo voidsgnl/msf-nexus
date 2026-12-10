@@ -215,3 +215,56 @@ mod tests {
         assert_eq!(result["result"], "success");
     }
 }
+
+
+/// Read output from an interactive Framework session.
+pub async fn interactive_read<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    session_id: u32,
+) -> RpcResult<Value> {
+    let request = RpcRequest::new(
+        "session.interactive_read",
+        vec![RpcParam::from(serde_json::json!(session_id))],
+    )
+    .with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        return Err(RpcError::Framework(
+            response.value.get("error_message").and_then(Value::as_str)
+                .unwrap_or("Framework rejected the session read request.").to_owned(),
+        ));
+    }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode("session.interactive_read returned a non-object response.".to_owned()));
+    }
+    Ok(response.value)
+}
+
+/// Write operator input to an interactive Framework session.
+pub async fn interactive_write<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    session_id: u32,
+    data: &str,
+) -> RpcResult<Value> {
+    let request = RpcRequest::new(
+        "session.interactive_write",
+        vec![
+            RpcParam::from(serde_json::json!(session_id)),
+            RpcParam::from(serde_json::json!(data)),
+        ],
+    )
+    .with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        return Err(RpcError::Framework(
+            response.value.get("error_message").and_then(Value::as_str)
+                .unwrap_or("Framework rejected the session input.").to_owned(),
+        ));
+    }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode("session.interactive_write returned a non-object response.".to_owned()));
+    }
+    Ok(response.value)
+}
