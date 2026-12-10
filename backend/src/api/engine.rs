@@ -5,7 +5,7 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode, header},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
@@ -258,6 +258,45 @@ pub async fn stop_session(
         inventory: "session_stop",
         items: result,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SessionInput {
+    data: String,
+}
+
+/// Read pending output from an active interactive Framework session.
+pub async fn session_read(
+    State(state): State<AppState>,
+    axum::extract::Path(session_id): axum::extract::Path<u32>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    let result = session.session_interactive_read(session_id).await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    Ok(Json(EngineInventoryResponse { inventory: "session_output", items: result }))
+}
+
+/// Send input to an active interactive Framework session.
+pub async fn session_write(
+    State(state): State<AppState>,
+    axum::extract::Path(session_id): axum::extract::Path<u32>,
+    headers: HeaderMap,
+    Json(input): Json<SessionInput>,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, true)?;
+    if input.data.is_empty() || input.data.chars().count() > 10_000 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    let inventory = session.sessions().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    if inventory.get(session_id.to_string()).is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let result = session.session_interactive_write(session_id, &input.data).await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    Ok(Json(EngineInventoryResponse { inventory: "session_input", items: result }))
 }
 
 /// Read metadata for a live Metasploit job through job.info.
