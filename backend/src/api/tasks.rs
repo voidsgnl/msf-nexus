@@ -199,20 +199,7 @@ pub async fn schedule(
     drop(db);
     emit(json!({"event":"task.created","workspace_id":workspace_id,"task_id":id,"status":status}));
     let response = json!({"id":id,"workspace_id":workspace_id,"name":name,"task_type":request.task_type,"target_scope":request.target_scope,"command":command,"priority":priority,"status":status,"scheduled_at":scheduled_at});
-    if scheduled_at <= now() {
-        let state_clone = state.clone();
-        let id_clone = id.clone();
-        tokio::spawn(async move { dispatch(state_clone, workspace_id, id_clone).await; });
-    } else {
-        let delay = (scheduled_at - now()) as u64;
-        let state_clone = state.clone();
-        let id_clone = id.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(delay)).await;
-            dispatch(state_clone, workspace_id, id_clone).await;
-        });
-    }
-    (StatusCode::ACCEPTED, Json(response)).into_response()
+    // The durable scheduler claims this row on its next tick, including after restarts.\n    (StatusCode::ACCEPTED, Json(response)).into_response()
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
@@ -337,7 +324,7 @@ pub async fn action(
     let Ok((status,job_id,console_id))=row else{return StatusCode::NOT_FOUND.into_response()};
     match request.action.as_str() {
         "pause" if status=="queued" || status=="scheduled" => { let _=db.execute("UPDATE nexus_tasks SET status='paused' WHERE id=?1",params![task_id]); }
-        "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='queued',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
+        "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='dispatching',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
         "cancel" | "disable" if status=="queued" || status=="scheduled" || status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='cancelled',disabled=1,finished_at=?2 WHERE id=?1",params![task_id,now()]); }
         "stop" if status=="running" => {
             drop(db);
