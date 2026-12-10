@@ -55,7 +55,11 @@ fn framework_job_ids(value: &Value) -> HashSet<String> {
         .get("jobs")
         .and_then(Value::as_object)
         .or_else(|| value.as_object())
-        .map(|jobs| jobs.keys().map(|id| id.trim_start_matches("job_").to_owned()).collect())
+        .map(|jobs| {
+            jobs.keys()
+                .map(|id| id.trim_start_matches("job_").to_owned())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
