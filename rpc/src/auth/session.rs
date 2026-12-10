@@ -111,6 +111,48 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::inventory::jobs(&self.client, &token).await
     }
 
+    /// Query Framework database connection status.
+    pub async fn db_status(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::db::status(&self.client, &token).await
+    }
+
+    /// List workspaces registered in the Framework database.
+    pub async fn db_workspaces(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::db::workspaces(&self.client, &token).await
+    }
+
+    /// Read the Framework's currently selected database workspace.
+    pub async fn db_current_workspace(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::db::current_workspace(&self.client, &token).await
+    }
+
+    /// Create a workspace in the Framework database.
+    pub async fn db_add_workspace(&self, name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::db::add_workspace(&self.client, &token, name).await
+    }
+
+    /// Select a workspace in the Framework database.
+    pub async fn db_set_workspace(&self, name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::db::set_workspace(&self.client, &token, name).await
+    }
+
+    /// Delete a workspace from the Framework database.
+    pub async fn db_del_workspace(&self, name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::db::del_workspace(&self.client, &token, name).await
+    }
+
     /// Execute one allowlisted low-risk module operation.
     pub async fn execute_portscan(
         &self,
