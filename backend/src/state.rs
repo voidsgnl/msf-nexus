@@ -671,7 +671,9 @@ impl SafeModeStore {
             INSERT OR IGNORE INTO safety_settings (id, safe_mode, updated_at)
             VALUES ('global', 1, 0);",
         )?;
-        Ok(Self { connection: Arc::new(Mutex::new(connection)) })
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
     }
 
     pub fn get(&self) -> rusqlite::Result<bool> {
