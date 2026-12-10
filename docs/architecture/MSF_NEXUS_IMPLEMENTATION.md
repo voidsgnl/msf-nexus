@@ -33,7 +33,7 @@ The adapter owns encoding, decoding, endpoint paths, authentication and error no
 
 Nexus should expose native Metasploit Framework workspaces directly. Existing Framework workspaces are discovered and made available in the dashboard switcher; operators should not have to recreate them in a separate Nexus workspace-selection workflow.
 
-Nexus may keep lightweight local metadata for UI preferences and workspace-associated artifacts. A CIDR value may be stored as optional descriptive metadata, but it must never act as a mandatory target allowlist or block native Framework operations.
+Nexus may keep lightweight local metadata for UI preferences and workspace-associated artifacts. Workspaces do not store network scope or CIDR metadata; target selection belongs to the operator and native Framework.
 
 ### 1.5 Separate requested work from engine execution
 
@@ -174,7 +174,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Phase 2 — Workspace and discovery data
 - Add database migrations and repository layer.
-- Persist only the Nexus metadata needed for workspace associations, targets, services and findings; CIDR remains optional metadata.
+- Persist only the Nexus metadata needed for workspace associations, targets, services and findings; workspace records contain no CIDR or target-scope field.
 - Implement workspace-scoped list/read APIs.
 - Add module catalogue search and module metadata retrieval.
 - Map Framework database workspace identifiers only when the Framework database integration is enabled.
@@ -183,7 +183,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Phase 3 — Controlled operation lifecycle
 - Define operation dispatch, job reconciliation and result models without a mandatory approval stage.
-- Keep Safe Mode optional and operator-controlled; do not enforce workspace CIDR boundaries.
+- Keep Safe Mode optional and operator-controlled; do not impose workspace-based target boundaries.
 - Start with low-risk, explicitly authorized discovery/check operations.
 - Persist every request before dispatch and every state transition after dispatch.
 - Add worker-based polling/reconciliation for long-running jobs.
@@ -225,7 +225,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - The Next.js login route proxies credentials to the Rust backend; the backend owns operator password verification and browser session issuance. The backend exposes `GET /healthz` for API-process health and authenticated read-only `GET /api/v1/engine/status`, `GET /api/v1/engine/sessions`, and `GET /api/v1/engine/jobs` routes.
 - Workspace-associated operations persist in SQLite and support dispatch, reconciliation and cancellation. Continue expanding module and RPC coverage so the GUI exposes Framework capabilities rather than a small, allowlisted subset.
 - Findings and remediation status are persisted per workspace; notification records and read state are persisted per workspace; operator preferences are persisted server-side in SQLite.
-- Framework session termination verifies the live session inventory before calling `session.stop`; workspace CIDR metadata does not restrict session management.
+- Framework session termination verifies the live session inventory before calling `session.stop`; workspace metadata does not restrict session management.
 - Workspace loot metadata and listener configurations are persisted in SQLite. Loot items store metadata and protected storage references, not browser-exposed artifact contents. Listener records are configuration records until typed Framework handler/job lifecycle methods are verified.
 - The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
@@ -252,7 +252,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
-- Workspace creation requires a name; CIDR is optional descriptive metadata. Existing Framework workspaces should be discovered automatically and selectable from the dashboard.
+- Workspace creation requires only a name. Existing Framework workspaces should be discovered automatically and selectable from the dashboard.
 - Selected workspace, registry, operator display preferences, terminal density, notification rule toggles, theme and existing UI preferences are persisted together.
 - Fixed hydration ordering so the initial default state is not written over existing local storage before it is read.
 - Restores a previously selected workspace into the registry if older local state contains its name but no corresponding workspace record.
@@ -267,8 +267,8 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ## 9. Immediate next implementation tasks
 
-1. Keep workspace switching accurate: operational data should follow the selected native Framework workspace. Do not treat workspace CIDR as an authorization boundary.
-2. Keep the local workspace registry lightweight and compatible with existing Framework workspaces; CIDR and exclusions are not mandatory security gates.
+1. Keep workspace switching accurate: operational data should follow the selected native Framework workspace. Do not introduce workspace-specific target boundaries.
+2. Keep the local workspace registry lightweight and compatible with existing Framework workspaces; Network ranges are operator-selected targets, not workspace configuration or mandatory allowlists.
 3. Confirm the target Framework version and RPC service/endpoint, then run a controlled connection test against that actual instance. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
 4. Replace in-memory operator sessions with durable, revocable database-backed sessions and add session rotation/revocation controls.
 5. Protect local sessions, credentials and cookie-authenticated mutations with appropriate authentication and CSRF controls. Do not add operator audit logging or approval bureaucracy.
