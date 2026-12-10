@@ -2,15 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus, PauseCircle, Settings, Terminal, Trash2, X } from 'lucide-react';
+import { CalendarPlus, Settings, Terminal, X } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
 export function TaskJobManagerView() {
   const {
     tasks,
-    toggleTaskStatus,
-    pauseAllTasks,
-    clearCompletedTasks,
     taskSettings,
     setTaskSettings,
     operations,
@@ -110,29 +107,7 @@ export function TaskJobManagerView() {
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
             <CalendarPlus className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-            <span>New Scheduled Task</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              pauseAllTasks();
-              setStreamExtras((prev) => [...prev, '[DEMO] Local task records updated. No background workers are connected.']);
-            }}
-            className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Pause All Jobs</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              clearCompletedTasks();
-              setStreamExtras((prev) => [...prev, '[DEMO] Completed local task records cleared.']);
-            }}
-            className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Clear Completed</span>
+            <span>Create Scoped Operation</span>
           </button>
           <Link
             href="/tasks/settings"
@@ -150,10 +125,10 @@ export function TaskJobManagerView() {
           <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant overflow-hidden">
             <header className="px-gutter-md py-gutter-sm border-b border-dark-outline-variant flex items-center justify-between gap-2">
               <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Active &amp; Scheduled Task Queue
+                Framework Jobs &amp; Operations
               </h2>
               <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-                Click row to inspect · click status to toggle
+                Select a row to inspect · status is read from Framework
               </span>
             </header>
             <div className="overflow-x-auto">
@@ -174,13 +149,13 @@ export function TaskJobManagerView() {
                   {tasks.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="p-4 text-center text-dark-on-surface-variant font-body">
-                        Queue is empty. Schedule a new task to begin scanning.
+                        No jobs are currently reported by Metasploit Framework.
                       </td>
                     </tr>
                   ) : (
                     tasks.map((t) => {
                       const selected = selectedTask && t.id === selectedTask.id;
-                      const speedLabel = t.status === 'Queued' ? 'Waiting' : '—';
+                      const speedLabel = 'Not reported';
                       return (
                         <tr
                           key={t.id}
@@ -256,7 +231,7 @@ export function TaskJobManagerView() {
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    toggleTaskStatus(t.id);
+                                    // Framework job controls are exposed only through authenticated RPC actions.
                                   }}
                                   className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary cursor-pointer whitespace-nowrap"
                                 >
@@ -329,10 +304,10 @@ export function TaskJobManagerView() {
                   {selectedTask.command}
                 </div>
                 <div className="font-body text-body-sm text-dark-on-surface-variant">
-                  Owner: <span className="text-dark-on-surface">Operator (console-rpc)</span>
+                  Source: <span className="text-dark-on-surface">Metasploit Framework job inventory</span>
                 </div>
                 <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-                  Output: workspace.hosts, workspace.services
+                  Output: Not exposed by the current job inventory RPC
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-gutter-xs font-mono tabular-nums">
@@ -346,7 +321,7 @@ export function TaskJobManagerView() {
                 </div>
                 <div className="p-2 rounded bg-dark-surface-container border border-dark-outline-variant">
                   <div className="font-label text-label-sm text-dark-on-surface-variant">Workers</div>
-                  <div className="text-title-sm text-dark-on-surface mt-0.5">{selectedTask.workers} workers</div>
+                  <div className="text-title-sm text-dark-on-surface mt-0.5">Not reported</div>
                 </div>
               </div>
             </>
@@ -475,7 +450,7 @@ export function TaskJobManagerView() {
                 type="submit"
                 className="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm cursor-pointer"
               >
-                Queue Job
+                Create &amp; Dispatch
               </button>
             </div>
           </form>
