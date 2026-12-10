@@ -245,7 +245,7 @@ pub async fn compatible_payloads(
     if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
-    if !valid_module_path(&body.name) {
+    if !valid_module_name(&body.name) {
         return (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": "A valid Framework module path is required."})),
