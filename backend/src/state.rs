@@ -1130,7 +1130,8 @@ mod tests {
 
     #[test]
     fn workspace_store_persists_a_single_active_selection() {
-        let path = std::env::temp_dir().join(format!("msf-nexus-active-workspace-{}.db", Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("msf-nexus-active-workspace-{}.db", Uuid::new_v4()));
         let store = WorkspaceStore::open(&path).expect("workspace store should open");
         let first = store
             .create("assessment_one", "10.20.0.0/24", "First scope")
@@ -1146,11 +1147,19 @@ mod tests {
 
         let workspaces = store.list().expect("workspaces should list");
         assert_eq!(
-            workspaces.iter().find(|item| item.id == second.id).unwrap().status,
+            workspaces
+                .iter()
+                .find(|item| item.id == second.id)
+                .unwrap()
+                .status,
             "active"
         );
         assert_eq!(
-            workspaces.iter().find(|item| item.id == first.id).unwrap().status,
+            workspaces
+                .iter()
+                .find(|item| item.id == first.id)
+                .unwrap()
+                .status,
             "standby"
         );
         let _ = std::fs::remove_file(path);
