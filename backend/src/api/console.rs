@@ -92,7 +92,9 @@ async fn run_console(
         Err(error) => {
             let (mut sender, _) = socket.split();
             let _ = sender
-                .send(Message::Text(format!("[!] Could not create Framework console: {error}").into()))
+                .send(Message::Text(
+                    format!("[!] Could not create Framework console: {error}").into(),
+                ))
                 .await;
             return;
         }
@@ -101,7 +103,12 @@ async fn run_console(
         .get("id")
         .and_then(Value::as_str)
         .map(str::to_owned)
-        .or_else(|| created.get("id").and_then(Value::as_i64).map(|id| id.to_string()));
+        .or_else(|| {
+            created
+                .get("id")
+                .and_then(Value::as_i64)
+                .map(|id| id.to_string())
+        });
     let Some(console_id) = console_id else {
         let (mut sender, _) = socket.split();
         let _ = sender
