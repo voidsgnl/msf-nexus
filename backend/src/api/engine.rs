@@ -180,6 +180,7 @@ pub async fn jobs(
     }
 }
 
+/// Load the live inventory for the Framework workspace currently selected by the operator.
 pub async fn inventory(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if let Err(status) = operator_session(&state, &headers, false) {
         return status.into_response();
