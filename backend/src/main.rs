@@ -67,16 +67,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                             "Framework job reconciled",
                             &format!("Operation {} completed", operation.id),
                         );
-                    }
-                    if let Some(audit) = worker_state.audit.as_ref() {
-                        let _ = audit.record(
-                            Some(&operation.workspace_id),
-                            "operation.reconcile",
-                            "success",
-                            Some(&operation.id),
-                        );
-                    }
-                }
+                    }                }
             }
         }
     });
