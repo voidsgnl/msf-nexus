@@ -219,18 +219,17 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     );
     let Ok((kind,scope,command)) = row else { return; };
     if safe && kind == "local_exploit_suggester" { let _ = db.execute("UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode' WHERE id=?1",params![task_id]); return; }
-    let active = session.jobs().await.unwrap_or_else(|_| json!({}));
     let cap = if safe { 1 } else { 4 };
-    if active.as_object().map(|m| m.len()).unwrap_or(0) >= cap {
-        drop(db); drop(gate);
-        let retry_state = state.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            dispatch(retry_state, workspace_id, task_id).await;
-        });
-        return;
+    drop(db);
+    loop {
+        let active = session.jobs().await.unwrap_or_else(|_| json!({}));
+        if active.as_object().map(|m| m.len()).unwrap_or(0) < cap {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
     }
-    let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1",params![task_id,now()]);
+    let db = match connection() { Ok(db) => db, Err(_) => return };
+    let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status IN ('queued','scheduled')",params![task_id,now()]);
     drop(db);
     emit(json!({"event":"task.started","task_id":task_id,"command":command}));
     match session.execute_recon_in_workspace(&workspace.slug, &command).await {
