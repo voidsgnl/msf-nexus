@@ -344,11 +344,6 @@ pub async fn schedule(
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
-    let safe = state
-        .safe_mode
-        .as_ref()
-        .and_then(|store| store.get().ok())
-        .unwrap_or(true);
     let Some(session) = state.engine.session.clone() else {
         return;
     };
@@ -365,9 +360,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         workspace.slug.clone()
     };
 
-    // Keep every synchronous SQLite guard inside this block so no guard
-    // crosses an RPC await point.
-    let (kind, scope, command, cap) = {
+    let (kind, scope, stored_command, configured_cap, worker_threads) = {
         let db = match connection() {
             Ok(db) => db,
             Err(_) => return,
@@ -381,13 +374,6 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         let Ok((kind, scope, command)) = row else {
             return;
         };
-        if safe && kind == "local_exploit_suggester" {
-            let _ = db.execute(
-                "UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode',finished_at=?2 WHERE id=?1",
-                params![task_id, now()],
-            );
-            return;
-        }
         let configured_cap: i64 = db
             .query_row(
                 "SELECT concurrency_cap FROM nexus_task_settings WHERE workspace_id=?1",
@@ -395,15 +381,30 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                 |row| row.get(0),
             )
             .unwrap_or(4);
-        let cap = if safe {
-            1
-        } else {
-            configured_cap.clamp(1, 32) as usize
-        };
-        (kind, scope, command, cap)
+        let worker_threads: i64 = db
+            .query_row(
+                "SELECT worker_threads FROM nexus_task_settings WHERE workspace_id=?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(4);
+        (
+            kind,
+            scope,
+            command,
+            configured_cap.clamp(1, 32) as usize,
+            worker_threads.clamp(1, 64) as u32,
+        )
     };
 
-    loop {
+    // Re-check Safe Mode while waiting. A mode change must constrain queued work
+    // even when the task was originally created with less restrictive settings.
+    let _permit = loop {
+        let safe_now = state
+            .safe_mode
+            .as_ref()
+            .and_then(|store| store.get().ok())
+            .unwrap_or(true);
         let framework_jobs = session.jobs().await.unwrap_or_else(|_| json!({}));
         let framework_count = framework_jobs
             .as_object()
@@ -412,9 +413,15 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         let claimed = {
             let active = ACTIVE_TASKS.get_or_init(|| Mutex::new(HashMap::new()));
             if let Ok(mut active) = active.lock() {
-                let count = active.get(&workspace_id).copied().unwrap_or(0);
-                if count < cap && framework_count < cap {
-                    active.insert(workspace_id.clone(), count + 1);
+                let workspace_count = active.get(&workspace_id).copied().unwrap_or(0);
+                let global_count: usize = active.values().sum();
+                let available = if safe_now {
+                    global_count == 0 && framework_count == 0
+                } else {
+                    workspace_count < configured_cap && framework_count < configured_cap
+                };
+                if available {
+                    active.insert(workspace_id.clone(), workspace_count + 1);
                     true
                 } else {
                     false
@@ -424,12 +431,60 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
             }
         };
         if claimed {
-            break;
+            let permit = TaskPermit {
+                workspace_id: workspace_id.clone(),
+            };
+            let safe_after_claim = state
+                .safe_mode
+                .as_ref()
+                .and_then(|store| store.get().ok())
+                .unwrap_or(true);
+            let global_count = ACTIVE_TASKS
+                .get()
+                .and_then(|active| active.lock().ok())
+                .map(|active| active.values().sum::<usize>())
+                .unwrap_or(1);
+            if safe_after_claim && global_count > 1 {
+                drop(permit);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+            break permit;
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
+    };
+
+    let safe = state
+        .safe_mode
+        .as_ref()
+        .and_then(|store| store.get().ok())
+        .unwrap_or(true);
+    if safe && kind == "local_exploit_suggester" {
+        if let Ok(db) = connection() {
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode',finished_at=?2 WHERE id=?1",
+                params![task_id, now()],
+            );
+        }
+        emit(json!({"event":"task.failed","workspace_id":workspace_id,"task_id":task_id}));
+        return;
     }
-    let _permit = TaskPermit {
-        workspace_id: workspace_id.clone(),
+
+    let command = if kind == "local_exploit_suggester" {
+        stored_command
+    } else {
+        match command_for(&kind, &scope, safe, worker_threads) {
+            Ok((_, command)) => command,
+            Err(_) => {
+                if let Ok(db) = connection() {
+                    let _ = db.execute(
+                        "UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Task is no longer permitted' WHERE id=?1",
+                        params![task_id, now()],
+                    );
+                }
+                return;
+            }
+        }
     };
 
     {
@@ -439,9 +494,9 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         };
         let changed = db
             .execute(
-                "UPDATE nexus_tasks SET status='running',started_at=?2
+                "UPDATE nexus_tasks SET status='running',started_at=?2,command=?3
                  WHERE id=?1 AND status='dispatching'",
-                params![task_id, now()],
+                params![task_id, now(), command],
             )
             .unwrap_or(0);
         if changed == 0 {
