@@ -17,7 +17,6 @@ use crate::{
 #[derive(Deserialize)]
 pub struct CreateWorkspaceRequest {
     slug: String,
-    cidr: Option<String>,
     description: Option<String>,
 }
 
@@ -57,28 +56,6 @@ fn operator_session(
             .map(|session| session.role)
             .map_err(|_| StatusCode::UNAUTHORIZED)
     }
-}
-
-fn valid_cidr(value: &str) -> bool {
-    let (address, prefix) = match value.split_once('/') {
-        Some(parts) => parts,
-        None => return false,
-    };
-    let address = match address.parse::<std::net::Ipv4Addr>() {
-        Ok(address) => address,
-        Err(_) => return false,
-    };
-    let prefix = match prefix.parse::<u8>() {
-        Ok(prefix) if prefix <= 32 => prefix,
-        _ => return false,
-    };
-    let address = u32::from(address);
-    let mask = if prefix == 0 {
-        0
-    } else {
-        u32::MAX << (32 - prefix)
-    };
-    address & mask == address
 }
 
 fn normalize_slug(value: &str) -> Option<String> {
@@ -281,14 +258,6 @@ pub async fn create(
         )
             .into_response();
     };
-    let cidr = body.cidr.as_deref().unwrap_or_default().trim();
-    if !cidr.is_empty() && !valid_cidr(cidr) {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": "If provided, the workspace CIDR must be a valid IPv4 network."})),
-        )
-            .into_response();
-    }
     let description = body
         .description
         .unwrap_or_default()
@@ -317,7 +286,7 @@ pub async fn create(
             .into_response();
     }
 
-    match store.create(&slug, cidr, &description) {
+    match store.create(&slug, "", &description) {
         Ok(workspace) => {
             let active = store
                 .set_active(&workspace.id)
