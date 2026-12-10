@@ -189,14 +189,17 @@ pub async fn list(
     // registry so the dashboard can switch between existing Framework workspaces.
     // This does not create or modify any Metasploit workspace.
     for framework_workspace in &framework_workspaces {
-        let Some(name) = framework_workspace.get("name").and_then(Value::as_str) else {
+        let Some(name) = framework_workspace
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        else {
             continue;
         };
-        let Some(slug) = normalize_slug(name) else {
-            continue;
-        };
-        if !workspaces.iter().any(|workspace| workspace.slug == slug) {
-            let _ = store.create(&slug, "", "Imported from Metasploit Framework.");
+        // Keep the exact native workspace name: Framework selection is name-based.
+        if !workspaces.iter().any(|workspace| workspace.slug == name) {
+            let _ = store.create(name, "", "Imported from Metasploit Framework.");
         }
     }
     workspaces = store
