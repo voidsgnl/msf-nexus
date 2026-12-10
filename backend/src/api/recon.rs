@@ -611,7 +611,11 @@ async fn run_task(
         {
             output.push_str(data);
             if output.len() > 200_000 {
-                output = output[output.len() - 200_000..].to_owned();
+                let mut start = output.len() - 200_000;
+                while !output.is_char_boundary(start) {
+                    start += 1;
+                }
+                output = output[start..].to_owned();
             }
             let _ = events.send(data.to_owned());
         }
