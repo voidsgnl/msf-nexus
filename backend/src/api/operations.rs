@@ -51,29 +51,30 @@ fn operator_session(
     Ok(())
 }
 
-fn cidr_contains(cidr: &str, address: &str) -> bool {
-    let (network, prefix) = match cidr.split_once('/') {
-        Some(parts) => parts,
-        None => return false,
+fn cidr_contains(parent_cidr: &str, target: &str) -> bool {
+    fn parse(value: &str) -> Option<(u32, u32)> {
+        let (address, prefix) = match value.split_once('/') {
+            Some((address, prefix)) => (address, prefix.parse::<u32>().ok()?),
+            None => (value, 32),
+        };
+        let address = u32::from(address.parse::<std::net::Ipv4Addr>().ok()?);
+        if prefix > 32 {
+            return None;
+        }
+        Some((address, prefix))
+    }
+
+    let Some((parent_network, parent_prefix)) = parse(parent_cidr) else {
+        return false;
     };
-    let network = match network.parse::<std::net::Ipv4Addr>() {
-        Ok(value) => u32::from(value),
-        Err(_) => return false,
+    let Some((target_network, target_prefix)) = parse(target) else {
+        return false;
     };
-    let address = match address.parse::<std::net::Ipv4Addr>() {
-        Ok(value) => u32::from(value),
-        Err(_) => return false,
-    };
-    let prefix = match prefix.parse::<u32>() {
-        Ok(value) if value <= 32 => value,
-        _ => return false,
-    };
-    let mask = if prefix == 0 {
-        0
-    } else {
-        u32::MAX << (32 - prefix)
-    };
-    network & mask == address & mask
+    if target_prefix < parent_prefix {
+        return false;
+    }
+    let mask = if parent_prefix == 0 { 0 } else { u32::MAX << (32 - parent_prefix) };
+    parent_network & mask == target_network & mask
 }
 
 fn validate_scope(
@@ -94,23 +95,21 @@ fn validate_scope(
             )
         })?
         .ok_or((StatusCode::NOT_FOUND, "Workspace not found."))?;
-    let target_is_ipv4 = target.parse::<std::net::Ipv4Addr>().is_ok();
-    let target_is_cidr = target.contains('/')
-        && target.split_once('/').is_some_and(|(network, prefix)| {
+    let is_valid_ipv4_or_cidr = target.parse::<std::net::Ipv4Addr>().is_ok()
+        || target.split_once('/').is_some_and(|(network, prefix)| {
             network.parse::<std::net::Ipv4Addr>().is_ok()
                 && prefix.parse::<u32>().is_ok_and(|value| value <= 32)
         });
-    if !target_is_ipv4 && !target_is_cidr {
+    if !is_valid_ipv4_or_cidr {
         return Err((
             StatusCode::BAD_REQUEST,
             "A single IPv4 target or IPv4 CIDR is required.",
         ));
     }
-    let target_network = target.split('/').next().unwrap_or(target);
-    if !cidr_contains(&workspace.cidr, target_network) {
+    if !cidr_contains(&workspace.cidr, target) {
         return Err((
             StatusCode::FORBIDDEN,
-            "Target is outside the workspace scope.",
+            "Target is outside the workspace scope or exceeds the workspace CIDR.",
         ));
     }
     Ok(())
@@ -461,6 +460,8 @@ mod tests {
     #[test]
     fn cidr_scope_rejects_addresses_outside_allowlist() {
         assert!(cidr_contains("10.20.0.0/24", "10.20.0.10"));
+        assert!(cidr_contains("10.20.0.0/24", "10.20.0.0/25"));
+        assert!(!cidr_contains("10.20.0.0/24", "10.20.0.0/16"));
         assert!(!cidr_contains("10.20.0.0/24", "10.20.1.10"));
         assert!(!cidr_contains("invalid", "10.20.0.10"));
     }
