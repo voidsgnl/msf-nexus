@@ -1182,13 +1182,19 @@ impl EngineRuntime {
                 return Err(error);
             }
         } else if !session.is_authenticated().await {
-            tracing::error!(stage = "authentication", "Framework RPC initialization has no authenticated session");
+            tracing::error!(
+                stage = "authentication",
+                "Framework RPC initialization has no authenticated session"
+            );
             return Err(RpcError::Authentication);
         }
 
         match session.version().await {
             Ok(_) => {
-                tracing::info!(stage = "core.version", "Framework RPC initialization succeeded");
+                tracing::info!(
+                    stage = "core.version",
+                    "Framework RPC initialization succeeded"
+                );
                 Ok(())
             }
             Err(error) => {
