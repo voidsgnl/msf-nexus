@@ -301,7 +301,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     [workspaces, workspace]
   );
   const activeWorkspaceName = activeWorkspace?.name ?? 'No workspace';
-  const activeWorkspaceCidr = activeWorkspace?.cidr ?? 'No scope configured';
+  const activeWorkspaceCidr = activeWorkspace?.cidr || 'No scope configured';
 
   return (
     <div className="min-h-screen flex flex-col bg-dark-background text-dark-on-surface">
@@ -364,7 +364,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   >
                     <span className="min-w-0 flex flex-col">
                       <span>{ws.label}</span>
-                      <span className="text-[10px] text-dark-on-surface-variant">{workspaces.find((item) => item.id === ws.id)?.cidr ?? 'No scope configured'}</span>
+                      <span className="text-[10px] text-dark-on-surface-variant">{workspaces.find((item) => item.id === ws.id)?.cidr || 'No scope configured'}</span>
                     </span>
                     {workspace === ws.id && <span className="font-label text-label-sm text-success shrink-0">Active</span>}
                   </button>
