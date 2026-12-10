@@ -189,11 +189,7 @@ impl WorkspaceStore {
         rows.collect()
     }
 
-    pub fn create(
-        &self,
-        slug: &str,
-        description: &str,
-    ) -> rusqlite::Result<WorkspaceRecord> {
+    pub fn create(&self, slug: &str, description: &str) -> rusqlite::Result<WorkspaceRecord> {
         let id = format!("ws-{}", uuid::Uuid::new_v4());
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
