@@ -28,6 +28,7 @@ import {
   User,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
+import { FrameworkConsoleDock } from './FrameworkConsoleDock';
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, match: (p: string) => p === '/' },
   { href: '/target-map', label: 'Target Map', icon: Network, match: (p: string) => p.startsWith('/target-map') },
@@ -713,6 +714,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           {children}
         </motion.div>
       </div>
+      <FrameworkConsoleDock workspace={workspace} engineConnected={engineStatus === 'connected'} />
     </div>
   );
 }
