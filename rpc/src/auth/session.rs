@@ -189,6 +189,28 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::db::del_workspace(&self.client, &token, name).await
     }
 
+    /// Select a Framework workspace and execute a scoped port scan as one
+    /// serialized RPC operation so another request cannot change the workspace
+    /// between selection and module execution.
+    pub async fn execute_portscan_in_workspace(
+        &self,
+        workspace: &str,
+        rhosts: &str,
+        rport: u16,
+        threads: u32,
+    ) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::db::set_workspace(&self.client, &token, workspace).await?;
+        methods::module::execute_allowlisted(&self.client, &token, rhosts, rport, threads).await
+    }
+
     /// Execute one allowlisted low-risk module operation.
     pub async fn execute_portscan(
         &self,
