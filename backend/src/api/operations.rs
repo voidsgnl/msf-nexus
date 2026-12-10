@@ -171,9 +171,6 @@ pub async fn create(
     }
     // Serialize policy reads and operation admission with Safe Mode updates.
     let _safety_guard = state.safety_gate.lock().await;
-    // Keep the policy stable until the Framework dispatch completes. A concurrent
-    // attempt to disable Safe Mode must wait for this operation to finish.
-    let _safety_guard = state.safety_gate.lock().await;
     let safe_mode = match state
         .safe_mode
         .as_ref()
@@ -282,6 +279,9 @@ pub async fn dispatch(
     if let Err((status, message)) = validate_scope(&state, &workspace_id, &operation.target) {
         return body_error(status, message);
     }
+    // Keep the policy stable until the Framework dispatch completes. A concurrent
+    // attempt to disable Safe Mode must wait for this operation to finish.
+    let _safety_guard = state.safety_gate.lock().await;
     let safe_mode = match state
         .safe_mode
         .as_ref()
