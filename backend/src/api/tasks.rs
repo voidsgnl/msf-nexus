@@ -342,6 +342,61 @@ pub async fn triggers_save(State(state):State<AppState>,Path(workspace_id):Path<
 }
 
 #[derive(Deserialize)]
+pub struct ControlsRequest { action: String }
+
+pub async fn controls(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap,Json(request):Json<ControlsRequest>)->Response{
+    if let Err(s)=operator(&state,&headers,true){return s.into_response();}
+    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
+    let _=db.execute("INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",params![workspace_id,now()]);
+    match request.action.as_str(){
+        "pause_all"=>{let _=db.execute("UPDATE nexus_task_settings SET paused=1,updated_at=?2 WHERE workspace_id=?1",params![workspace_id,now()]);}
+        "resume_all"=>{let _=db.execute("UPDATE nexus_task_settings SET paused=0,updated_at=?2 WHERE workspace_id=?1",params![workspace_id,now()]);}
+        "clear_completed"=>{let _=db.execute("DELETE FROM nexus_tasks WHERE workspace_id=?1 AND status IN ('completed','failed','terminated','cancelled')",params![workspace_id]);}
+        _=>return StatusCode::BAD_REQUEST.into_response(),
+    }
+    emit(json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action}));
+    Json(json!({"ok":true,"action":request.action})).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct SettingsRequest { concurrency_cap: u32, retry_limit: u32, worker_threads: u32 }
+pub async fn settings_get(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap)->Response{
+    if let Err(s)=operator(&state,&headers,false){return s.into_response();}
+    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
+    let _=db.execute("INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",params![workspace_id,now()]);
+    let row:Result<(i64,i64,i64,bool),_>=db.query_row("SELECT concurrency_cap,retry_limit,worker_threads,paused FROM nexus_task_settings WHERE workspace_id=?1",params![workspace_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,i64>(3)?!=0)));
+    match row{Ok((cap,retries,threads,paused))=>Json(json!({"concurrency_cap":cap,"retry_limit":retries,"worker_threads":threads,"paused":paused})).into_response(),Err(_)=>StatusCode::INTERNAL_SERVER_ERROR.into_response()}
+}
+pub async fn settings_save(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap,Json(request):Json<SettingsRequest>)->Response{
+    if let Err(s)=operator(&state,&headers,true){return s.into_response();}
+    if !(1..=32).contains(&request.concurrency_cap)||request.retry_limit>5||!(1..=64).contains(&request.worker_threads){return StatusCode::BAD_REQUEST.into_response();}
+    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
+    let _=db.execute("INSERT INTO nexus_task_settings(workspace_id,concurrency_cap,retry_limit,worker_threads,paused,updated_at) VALUES(?1,?2,?3,?4,0,?5) ON CONFLICT(workspace_id) DO UPDATE SET concurrency_cap=excluded.concurrency_cap,retry_limit=excluded.retry_limit,worker_threads=excluded.worker_threads,updated_at=excluded.updated_at",params![workspace_id,request.concurrency_cap,request.retry_limit,request.worker_threads,now()]);
+    Json(json!({"ok":true,"concurrency_cap":request.concurrency_cap,"retry_limit":request.retry_limit,"worker_threads":request.worker_threads})).into_response()
+}
+
+/// Poll durable due tasks. This runs after process restarts as well as for newly queued work.
+pub async fn scheduler_tick(state:AppState){
+    let Some(workspaces)=state.workspaces.as_ref() else{return;};
+    let db=match connection(){Ok(db)=>db,Err(_)=>return};
+    let candidate:Option<(String,String)>=db.query_row(
+        "SELECT t.id,t.workspace_id FROM nexus_tasks t
+         LEFT JOIN nexus_task_settings s ON s.workspace_id=t.workspace_id
+         WHERE t.status IN ('queued','scheduled') AND COALESCE(t.scheduled_at,0)<=?1
+         AND COALESCE(s.paused,0)=0
+         ORDER BY CASE t.priority WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END,t.created_at ASC LIMIT 1",
+        params![now()],|r|Ok((r.get(0)?,r.get(1)?))
+    ).ok();
+    drop(db);
+    if let Some((task_id,workspace_id))=candidate{
+        if workspaces.get(&workspace_id).ok().flatten().is_some(){
+            let worker=state.clone();
+            tokio::spawn(async move{dispatch(worker,workspace_id,task_id).await;});
+        }
+    }
+}
+
+#[derive(Deserialize)]
 pub struct StreamQuery { workspace_id: String }
 pub async fn stream(ws:WebSocketUpgrade,State(state):State<AppState>,headers:HeaderMap,Query(query):Query<StreamQuery>)->Response{
     if let Err(s)=operator(&state,&headers,false){return s.into_response();}
