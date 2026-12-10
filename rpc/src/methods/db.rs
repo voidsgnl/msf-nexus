@@ -74,7 +74,13 @@ pub async fn hosts<T: RpcTransport>(
     token: &SecretString,
 ) -> RpcResult<Value> {
     // RPC_Db#rpc_hosts expects an options hash, even when no filters are used.
-    db_call(client, token, "db.hosts", vec![RpcParam::from(serde_json::json!({}))]).await
+    db_call(
+        client,
+        token,
+        "db.hosts",
+        vec![RpcParam::from(serde_json::json!({}))],
+    )
+    .await
 }
 
 /// Return services recorded in the active Framework database workspace.
@@ -83,7 +89,13 @@ pub async fn services<T: RpcTransport>(
     token: &SecretString,
 ) -> RpcResult<Value> {
     // RPC_Db#rpc_services expects an options hash, even when no filters are used.
-    db_call(client, token, "db.services", vec![RpcParam::from(serde_json::json!({}))]).await
+    db_call(
+        client,
+        token,
+        "db.services",
+        vec![RpcParam::from(serde_json::json!({}))],
+    )
+    .await
 }
 
 /// Create a Framework workspace by name.
@@ -139,7 +151,13 @@ pub async fn creds<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
 ) -> RpcResult<Value> {
-    db_call(client, token, "db.creds", vec![RpcParam::from(serde_json::json!({}))]).await
+    db_call(
+        client,
+        token,
+        "db.creds",
+        vec![RpcParam::from(serde_json::json!({}))],
+    )
+    .await
 }
 
 /// Return loot metadata stored in the active Framework database workspace.
@@ -147,7 +165,13 @@ pub async fn loots<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
 ) -> RpcResult<Value> {
-    db_call(client, token, "db.loots", vec![RpcParam::from(serde_json::json!({}))]).await
+    db_call(
+        client,
+        token,
+        "db.loots",
+        vec![RpcParam::from(serde_json::json!({}))],
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -216,8 +240,20 @@ mod tests {
             current_workspace(&client, &token).await.unwrap()["workspace"],
             "default"
         );
-        assert_eq!(hosts(&client, &token).await.unwrap()["hosts"].as_array().unwrap().len(), 0);
-        assert_eq!(services(&client, &token).await.unwrap()["services"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            hosts(&client, &token).await.unwrap()["hosts"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            services(&client, &token).await.unwrap()["services"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
         assert_eq!(
             creds(&client, &token).await.unwrap()["creds"][0]["user"],
             "tester"
@@ -259,9 +295,18 @@ mod tests {
             assert_eq!(requests[index].params.len(), 1);
             assert_eq!(requests[index].params[0].clone().into_value(), json!({}));
         }
-        assert_eq!(requests[7].params[0].clone().into_value(), json!("assessment_one"));
-        assert_eq!(requests[8].params[0].clone().into_value(), json!("assessment_one"));
-        assert_eq!(requests[9].params[0].clone().into_value(), json!("assessment_one"));
+        assert_eq!(
+            requests[7].params[0].clone().into_value(),
+            json!("assessment_one")
+        );
+        assert_eq!(
+            requests[8].params[0].clone().into_value(),
+            json!("assessment_one")
+        );
+        assert_eq!(
+            requests[9].params[0].clone().into_value(),
+            json!("assessment_one")
+        );
     }
 
     #[tokio::test]
