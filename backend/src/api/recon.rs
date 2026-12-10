@@ -1146,6 +1146,16 @@ mod tests {
     }
 
     #[test]
+    fn custom_port_lists_are_validated_and_normalized() {
+        assert_eq!(
+            validate_ports("custom", Some("22, 80,443,8000-8100")).unwrap(),
+            "22,80,443,8000-8100"
+        );
+        assert!(validate_ports("custom", Some("22,70000")).is_err());
+        assert!(validate_ports("custom", Some("443; exit")).is_err());
+    }
+
+    #[test]
     fn safe_mode_preview_enforces_rate_and_timing_ceiling() {
         let req = request("db_nmap", 3);
         let (command, _) = command_for(&req, &req.scope, true, 100).unwrap();
