@@ -561,7 +561,7 @@ async fn run_queued_task(
             let console_id = match console.get("console_id").and_then(Value::as_str) {
                 Some(value) => value.to_owned(),
                 None => {
-                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
+                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, None, None, "").await;
                     let _ = events.send(format!(
                         "[!] Recon task {task_id} received an invalid console identifier."
                     ));
