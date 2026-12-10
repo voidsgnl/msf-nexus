@@ -217,9 +217,27 @@ impl MessagePackTransport {
         let status = response.status();
 
         if !status.is_success() {
-            return Err(RpcError::Transport(format!(
-                "Framework RPC returned HTTP status {status}."
-            )));
+            // Framework sends useful MessagePack error details for RPC failures,
+            // including database-not-loaded and invalid-workspace diagnostics.
+            // Preserve those details instead of collapsing every server error
+            // into an opaque HTTP 500.
+            let detail = match response.bytes().await {
+                Ok(body) if body.len() <= MAX_RESPONSE_BYTES => {
+                    rmp_serde::from_slice::<MessagePackJsonValue>(&body)
+                        .ok()
+                        .and_then(|decoded| {
+                            decoded.0.get("error_message")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned)
+                                .or_else(|| decoded.0.get("message").and_then(Value::as_str).map(str::to_owned))
+                        })
+                }
+                _ => None,
+            };
+            let message = detail
+                .map(|value| format!("Framework RPC returned HTTP status {status}: {value}"))
+                .unwrap_or_else(|| format!("Framework RPC returned HTTP status {status}."));
+            return Err(RpcError::Transport(message));
         }
 
         if response
