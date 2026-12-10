@@ -399,7 +399,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           updatedLabel: 'Server-persisted record',
         }));
         setWorkspaces(records);
-        setWorkspace((current) => {
+        setWorkspace(() => {
           const activeId = payload.active_workspace_id;
           if (activeId && records.some((item) => item.id === activeId)) {
             return activeId as WorkspaceId;
