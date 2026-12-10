@@ -224,7 +224,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     let Ok(Some(workspace)) = workspaces.get(&workspace_id) else { return; };
     let db = match connection() { Ok(db) => db, Err(_) => return };
     let row: Result<(String,String,String),_> = db.query_row(
-        "SELECT task_type,target_scope,command FROM nexus_tasks WHERE id=?1 AND workspace_id=?2 AND status IN ('queued','scheduled')",
+        "SELECT task_type,target_scope,command FROM nexus_tasks WHERE id=?1 AND workspace_id=?2 AND status IN ('queued','scheduled','dispatching')",
         params![task_id,workspace_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))
     );
     let Ok((kind,scope,command)) = row else { return; };
@@ -240,7 +240,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
     let db = match connection() { Ok(db) => db, Err(_) => return };
-    let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status IN ('queued','scheduled')",params![task_id,now()]);
+    let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status='dispatching'",params![task_id]);
     drop(db);
     emit(json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command}));
     match session.execute_recon_in_workspace(&workspace.slug, &command).await {
@@ -452,13 +452,14 @@ pub async fn scheduler_tick(state:AppState){
          ORDER BY CASE t.priority WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END,t.created_at ASC LIMIT 1",
         params![now()],|r|Ok((r.get(0)?,r.get(1)?))
     ).ok();
-    drop(db);
     if let Some((task_id,workspace_id))=candidate{
-        if workspaces.get(&workspace_id).ok().flatten().is_some(){
+        let claimed=db.execute("UPDATE nexus_tasks SET status='dispatching' WHERE id=?1 AND status IN ('queued','scheduled')",params![task_id]).unwrap_or(0)>0;
+        drop(db);
+        if claimed && workspaces.get(&workspace_id).ok().flatten().is_some(){
             let worker=state.clone();
             tokio::spawn(async move{dispatch(worker,workspace_id,task_id).await;});
         }
-    }
+    } else { drop(db); }
 }
 
 #[derive(Deserialize)]
