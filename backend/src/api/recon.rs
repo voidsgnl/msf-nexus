@@ -936,12 +936,23 @@ pub async fn match_modules(
             }
         }
         if !candidates.is_empty() {
+            let host_value = service.get("host");
             let host_id = service
                 .get("host_id")
-                .or_else(|| service.get("host"))
+                .or_else(|| host_value.and_then(|host| host.get("id")))
                 .map(|value| value.to_string().trim_matches('"').to_owned())
                 .unwrap_or_default();
-            let address = host_addresses.get(&host_id).cloned().unwrap_or_default();
+            let address = host_addresses
+                .get(&host_id)
+                .cloned()
+                .or_else(|| host_value.and_then(Value::as_str).map(str::to_owned))
+                .or_else(|| {
+                    host_value
+                        .and_then(|host| host.get("address"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .unwrap_or_default();
             matches.push(json!({
                 "host":address,
                 "host_id":host_id,
