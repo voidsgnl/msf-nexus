@@ -152,25 +152,49 @@ impl<T: RpcTransport> FrameworkSession<T> {
 
     pub async fn console_create(&self) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::console::create(&self.client, &token).await
     }
 
     pub async fn console_read(&self, console_id: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::console::read(&self.client, &token, console_id).await
     }
 
     pub async fn console_write(&self, console_id: &str, data: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::console::write(&self.client, &token, console_id, data).await
     }
 
     pub async fn console_destroy(&self, console_id: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::console::destroy(&self.client, &token, console_id).await
     }
 
