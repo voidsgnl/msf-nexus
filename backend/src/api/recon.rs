@@ -248,7 +248,7 @@ pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(req
     let task = json!({
         "id":id, "workspace_id":request.workspace_id, "command":command,
         "scope":request.scope, "preset":request.preset, "status":"RUNNING",
-        "progress":0, "packets_sent":null, "packet_rate":null, "hosts_alive":0,
+        "progress":null, "packets_sent":null, "packet_rate":null, "hosts_alive":0,
         "created_at":now(), "output":"", "warnings":warnings
     });
     {
@@ -287,6 +287,7 @@ async fn run_task(
             Err(_) => {
                 update_task(&tasks, &task_id, "FAILED", None, &output).await;
                 let _ = events.send("[!] Recon console read failed.".to_owned());
+                finished = true;
                 break;
             }
         };
