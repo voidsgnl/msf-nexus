@@ -20,15 +20,15 @@ pub struct SafeModeRequest {
     safe_mode: bool,
 }
 
-fn validate_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), StatusCode> {
+fn validate_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<String, StatusCode> {
     let auth = state.operator_auth.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let cookie = headers.get(axum::http::header::COOKIE).and_then(|v| v.to_str().ok());
     let session_id = session_cookie(cookie);
     if csrf {
         let token = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), token).map(|_| ()).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate_csrf(session_id.as_deref(), token).map(|session| session.role).map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
-        auth.validate(session_id.as_deref()).map(|_| ()).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate(session_id.as_deref()).map(|session| session.role).map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
 
@@ -36,7 +36,7 @@ pub async fn get(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<SafeModeResponse>, StatusCode> {
-    validate_session(&state, &headers, false)?;
+    let _role = validate_session(&state, &headers, false)?;
     let enabled = state.safe_mode.as_ref()
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
         .get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -48,7 +48,10 @@ pub async fn update(
     headers: HeaderMap,
     Json(body): Json<SafeModeRequest>,
 ) -> Result<Json<SafeModeResponse>, StatusCode> {
-    validate_session(&state, &headers, true)?;
+    let role = validate_session(&state, &headers, true)?;
+    if role != "operator" {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let store = state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     store.set(body.safe_mode).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if let Some(audit) = state.audit.as_ref() {
