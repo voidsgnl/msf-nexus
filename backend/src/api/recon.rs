@@ -249,7 +249,7 @@ pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(req
         "id":id, "workspace_id":request.workspace_id, "command":command,
         "scope":request.scope, "preset":request.preset, "status":"RUNNING",
         "progress":0, "packets_sent":null, "packet_rate":null, "hosts_alive":0,
-        "console_id":console_id, "created_at":now(), "output":"", "warnings":warnings
+        "created_at":now(), "output":"", "warnings":warnings
     });
     {
         let mut tasks = state.recon_tasks.write().await;
@@ -279,12 +279,13 @@ async fn run_task(
 ) {
     let mut output = String::new();
     let mut saw_busy = false;
+    let mut finished = false;
     for _ in 0..3600 {
         sleep(Duration::from_millis(500)).await;
         let response = match session.console_read(&console_id).await {
             Ok(value) => value,
             Err(_) => {
-                update_task(&tasks, &task_id, "FAILED", 0, &output);
+                update_task(&tasks, &task_id, "FAILED", None, &output).await;
                 let _ = events.send("[!] Recon console read failed.".to_owned());
                 break;
             }
@@ -297,45 +298,51 @@ async fn run_task(
         let busy = response.get("busy").and_then(Value::as_bool).unwrap_or(true);
         saw_busy |= busy;
         let hosts_alive = output.matches("Nmap scan report for").count() as u64;
-        let progress = if busy { 5 } else if saw_busy { 100 } else { 0 };
-        update_task_metrics(&tasks, &task_id, if !busy && saw_busy { "COMPLETED" } else { "RUNNING" }, progress, hosts_alive, &output);
-        if !busy && saw_busy {
+        let completion_marker = output.contains("Nmap done")
+            || output.contains("Auxiliary module execution completed")
+            || output.contains("Auxiliary module execution finished");
+        let complete = !busy && (saw_busy || completion_marker);
+        let progress = if complete { Some(100) } else { progress_from_output(&output) };
+        update_task_metrics(&tasks, &task_id, if complete { "COMPLETED" } else { "RUNNING" }, progress, hosts_alive, &output).await;
+        if complete {
             let _ = session.console_destroy(&console_id).await;
             let _ = events.send(format!("[+] Recon task {task_id} completed."));
+            finished = true;
             break;
         }
     }
+    if !finished {
+        update_task_metrics(&tasks, &task_id, "FAILED", None, 0, &output).await;
+        let _ = session.console_destroy(&console_id).await;
+        let _ = events.send(format!("[!] Recon task {task_id} timed out."));
+    }
 }
 
-fn update_task(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: u64, output: &str) {
-    let tasks = tasks.clone();
-    let id = id.to_owned();
-    let status = status.to_owned();
-    let output = output.to_owned();
-    tokio::spawn(async move {
-        let mut items = tasks.write().await;
-        if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(&id)) {
-            task["status"] = json!(status);
-            task["progress"] = json!(progress);
-            task["output"] = json!(output);
-        }
-    });
+fn progress_from_output(output: &str) -> Option<u64> {
+    output.lines().rev().find_map(|line| {
+        let marker = line.find("% done")?;
+        let value = line[..marker].split_whitespace().last()?.parse::<f64>().ok()?;
+        Some(value.clamp(0.0, 99.0).round() as u64)
+    })
 }
 
-fn update_task_metrics(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: u64, hosts: u64, output: &str) {
-    let tasks = tasks.clone();
-    let id = id.to_owned();
-    let status = status.to_owned();
-    let output = output.to_owned();
-    tokio::spawn(async move {
-        let mut items = tasks.write().await;
-        if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(&id)) {
-            task["status"] = json!(status);
-            task["progress"] = json!(progress);
-            task["hosts_alive"] = json!(hosts);
-            task["output"] = json!(output);
-        }
-    });
+async fn update_task(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: Option<u64>, output: &str) {
+    let mut items = tasks.write().await;
+    if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(id)) {
+        task["status"] = json!(status);
+        task["progress"] = progress.map_or(Value::Null, |value| json!(value));
+        task["output"] = json!(output);
+    }
+}
+
+async fn update_task_metrics(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: Option<u64>, hosts: u64, output: &str) {
+    let mut items = tasks.write().await;
+    if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(id)) {
+        task["status"] = json!(status);
+        task["progress"] = progress.map_or(Value::Null, |value| json!(value));
+        task["hosts_alive"] = json!(hosts);
+        task["output"] = json!(output);
+    }
 }
 
 pub async fn tasks(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
