@@ -31,6 +31,8 @@ export function SessionManagerView() {
   const [filterText, setFilterText] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [logs, setLogs] = useState<SessionLogLine[]>([]);
+  const [command, setCommand] = useState('');
+  const [sendingCommand, setSendingCommand] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -107,6 +109,65 @@ export function SessionManagerView() {
   const appendLog = (entry: Omit<SessionLogLine, 'id'>) => {
     setLogs((prev) => [...prev, { ...entry, id: `${Date.now()}-${Math.random()}` }]);
   };
+
+  const submitSessionCommand = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = command.trim();
+    if (!value || !currentSession || sendingCommand) return;
+    setSendingCommand(true);
+    appendLog({ kind: 'prompt', prefix: `meterpreter/session #${currentSession.id} >`, text: value });
+    setCommand('');
+    try {
+      let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+      if (!csrfToken) {
+        const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+        if (!sessionResponse.ok) throw new Error('Could not validate the operator session.');
+        const session = await sessionResponse.json() as { csrf_token?: string };
+        csrfToken = session.csrf_token ?? null;
+      }
+      if (!csrfToken) throw new Error('The session CSRF token is unavailable.');
+      const response = await fetch(`/api/engine/sessions/${encodeURIComponent(currentSession.id)}/write`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ data: value }),
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error ?? 'Framework rejected the session input.');
+      }
+    } catch (error) {
+      appendLog({ kind: 'warn', prefix: '[!]', text: error instanceof Error ? error.message : 'Session input failed.' });
+    } finally {
+      setSendingCommand(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!currentSession || currentSession.status === 'Closed') return;
+    let active = true;
+    const readOutput = async () => {
+      try {
+        const response = await fetch(`/api/engine/sessions/${encodeURIComponent(currentSession.id)}/read`, { cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = await response.json() as { items?: { data?: string } };
+        const output = payload.items?.data;
+        if (active && typeof output === 'string' && output.length > 0) {
+          appendLog({ kind: 'info', text: output.replace(/\\r/g, '') });
+        }
+      } catch {
+        // A transient read failure should not interrupt the session UI.
+      }
+    };
+    void readOutput();
+    const interval = window.setInterval(readOutput, 1200);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+    // appendLog is stable in behavior; polling follows the selected Framework session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSession?.id, currentSession?.status]);
 
   const handleSelectSession = (id: string) => {
     setSelectedSessionId(id);
@@ -366,9 +427,25 @@ export function SessionManagerView() {
                 ))}
                 <div ref={endRef} />
               </div>
-              <div className="pt-2 border-t border-dark-outline-variant/60 font-body text-body-sm text-dark-on-surface-variant">
-                Interactive session commands are unavailable until the authenticated Framework console bridge is connected.
-              </div>
+              <form onSubmit={submitSessionCommand} className="pt-2 border-t border-dark-outline-variant/60 flex items-center gap-2">
+                <label htmlFor="session-command" className="sr-only">Command for Framework session {currentSession.id}</label>
+                <span className="font-mono text-mono-sm text-dark-primary shrink-0">meterpreter &gt;</span>
+                <input
+                  id="session-command"
+                  value={command}
+                  onChange={(event) => setCommand(event.target.value)}
+                  placeholder="Enter a session command..."
+                  autoComplete="off"
+                  className="min-w-0 flex-1 rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1.5 font-mono text-mono-sm text-dark-on-surface focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingCommand || !command.trim()}
+                  className="rounded bg-dark-primary-container px-3 py-1.5 font-label text-label-sm text-dark-on-primary-container disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {sendingCommand ? 'Sending…' : 'Send'}
+                </button>
+              </form>
             </div>
           </section>
         </div>
