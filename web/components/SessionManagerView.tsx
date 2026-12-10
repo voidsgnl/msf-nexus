@@ -12,6 +12,7 @@ import { ExportReportModal } from './ExportReportModal';
 
 interface SessionLogLine {
   id: string;
+  sessionId: string;
   kind: 'prompt' | 'info' | 'success' | 'muted' | 'warn';
   prefix?: string;
   text: string;
@@ -105,9 +106,12 @@ export function SessionManagerView() {
 
   const currentSession =
     sessions.find((s) => s.id === selectedSessionId) || sessions[0];
+  const terminalName = currentSession?.sessionType?.toLowerCase().includes('meterpreter')
+    ? 'meterpreter'
+    : 'shell';
 
-  const appendLog = (entry: Omit<SessionLogLine, 'id'>) => {
-    setLogs((prev) => [...prev, { ...entry, id: `${Date.now()}-${Math.random()}` }]);
+  const appendLog = (entry: Omit<SessionLogLine, 'id' | 'sessionId'>, sessionId = selectedSessionId ?? currentSession?.id ?? '') => {
+    setLogs((prev) => [...prev, { ...entry, sessionId, id: `${Date.now()}-${Math.random()}` }]);
   };
 
   const submitSessionCommand = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -115,7 +119,7 @@ export function SessionManagerView() {
     const value = command.trim();
     if (!value || !currentSession || sendingCommand) return;
     setSendingCommand(true);
-    appendLog({ kind: 'prompt', prefix: `meterpreter/session #${currentSession.id} >`, text: value });
+    appendLog({ kind: 'prompt', prefix: `${terminalName}/session #${currentSession.id} >`, text: value }, currentSession.id);
     setCommand('');
     try {
       let csrfToken = sessionStorage.getItem('nexus_csrf_token');
@@ -153,7 +157,7 @@ export function SessionManagerView() {
         const payload = await response.json() as { items?: { data?: string } };
         const output = payload.items?.data;
         if (active && typeof output === 'string' && output.length > 0) {
-          appendLog({ kind: 'info', text: output.replace(/\\r/g, '') });
+          appendLog({ kind: 'info', text: output.replace(/\\r/g, '') }, currentSession.id);
         }
       } catch {
         // A transient read failure should not interrupt the session UI.
@@ -397,7 +401,7 @@ export function SessionManagerView() {
           >
             <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
               <span className="font-headline text-title-sm text-dark-on-surface">
-                Interactive Session Terminal (Session #{currentSession.id} — {currentSession.kind})
+                Interactive Session Terminal (Session #{currentSession.id} — {currentSession.sessionType || currentSession.kind})
               </span>
             </header>
             <div className="px-gutter-md py-1 bg-dark-surface-container border-b border-dark-outline-variant/60 flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface-variant">
@@ -408,7 +412,7 @@ export function SessionManagerView() {
             </div>
             <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest flex flex-col justify-between min-h-0">
               <div className="flex-1 overflow-y-auto font-mono text-mono-sm space-y-0.5 pr-1">
-                {logs.map((line) => (
+                {logs.filter((line) => line.sessionId === currentSession.id).map((line) => (
                   <div
                     key={line.id}
                     className={
@@ -429,7 +433,7 @@ export function SessionManagerView() {
               </div>
               <form onSubmit={submitSessionCommand} className="pt-2 border-t border-dark-outline-variant/60 flex items-center gap-2">
                 <label htmlFor="session-command" className="sr-only">Command for Framework session {currentSession.id}</label>
-                <span className="font-mono text-mono-sm text-dark-primary shrink-0">meterpreter &gt;</span>
+                <span className="font-mono text-mono-sm text-dark-primary shrink-0">{terminalName} &gt;</span>
                 <input
                   id="session-command"
                   value={command}
