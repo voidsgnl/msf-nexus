@@ -100,7 +100,6 @@ pub async fn update(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::state::SafeModeStore;
     use uuid::Uuid;
 
