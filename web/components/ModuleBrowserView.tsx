@@ -1,591 +1,363 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Code2, Copy, Play, Search, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Play, RefreshCw, Search, ShieldCheck, Terminal, Info } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
+type ModuleType = 'auxiliary' | 'exploit' | 'post' | 'payload' | 'encoder' | 'nop' | 'evasion';
+type FrameworkModule = { id: string; type: ModuleType; path: string };
+type ModuleOption = {
+  type?: string;
+  desc?: string;
+  required?: boolean;
+  default?: unknown;
+  enums?: unknown;
+  advanced?: boolean;
+  evasion?: boolean;
+  value: string;
+};
+
+const MODULE_TYPES: Array<{ value: ModuleType; label: string }> = [
+  { value: 'auxiliary', label: 'Auxiliary' },
+  { value: 'exploit', label: 'Exploits' },
+  { value: 'post', label: 'Post' },
+  { value: 'payload', label: 'Payloads' },
+  { value: 'encoder', label: 'Encoders' },
+  { value: 'nop', label: 'NOPs' },
+  { value: 'evasion', label: 'Evasion' },
+];
+
+function displayType(type: ModuleType): string {
+  return MODULE_TYPES.find((item) => item.value === type)?.label ?? type;
+}
+
+function asString(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return JSON.stringify(value);
+}
+
 export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: string }) {
-  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp, workspace } =
-    useNexus();
-
+  const { selectedHostIp } = useNexus();
+  const [modules, setModules] = useState<FrameworkModule[]>([]);
+  const [moduleType, setModuleType] = useState<ModuleType>('auxiliary');
+  const [selectedPath, setSelectedPath] = useState('');
   const [filterText, setFilterText] = useState(initialSearch);
-  const [categoryFilter, setCategoryFilter] = useState('All');
-  const [platformFilter, setPlatformFilter] = useState('All');
-  const [rankFilter, setRankFilter] = useState('All');
-  const [disclosedFilter, setDisclosedFilter] = useState('All Time');
-  const [targetProfile, setTargetProfile] = useState('');
-  const [rhostsVal, setRhostsVal] = useState(selectedHostIp || '');
-  const [rportVal, setRportVal] = useState('445');
-  const [threadsVal, setThreadsVal] = useState('4');
-  const [lhostVal, setLhostVal] = useState('');
-  const [sourceModalOpen, setSourceModalOpen] = useState(false);
-  const [copiedTerm, setCopiedTerm] = useState(false);
-
+  const [options, setOptions] = useState<Record<string, ModuleOption>>({});
+  const [moduleInfo, setModuleInfo] = useState<Record<string, unknown>>({});
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState('');
   const [consoleOut, setConsoleOut] = useState<string[]>([]);
-  const [frameworkCandidates, setFrameworkCandidates] = useState<Array<{ path: string; type: string; reason: string }>>([]);
-  const [candidateWorkspace, setCandidateWorkspace] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const csrfToken = useCallback(async (): Promise<string> => {
+    const cached = sessionStorage.getItem('nexus_csrf_token');
+    if (cached) return cached;
+    const response = await fetch('/api/auth/session', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Operator session validation failed.');
+    const payload = await response.json() as { csrf_token?: string };
+    if (!payload.csrf_token) throw new Error('CSRF token is unavailable.');
+    sessionStorage.setItem('nexus_csrf_token', payload.csrf_token);
+    return payload.csrf_token;
+  }, []);
+
+  const loadCatalog = useCallback(async () => {
+    setLoadingCatalog(true);
+    setError('');
+    try {
+      const results = await Promise.all(MODULE_TYPES.map(async ({ value }) => {
+        const response = await fetch(`/api/modules/${value}`, { cache: 'no-store' });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({})) as { error?: string };
+          throw new Error(payload.error ?? `Could not load ${value} modules.`);
+        }
+        const payload = await response.json() as { modules?: unknown[] };
+        return (payload.modules ?? []).filter((item): item is string => typeof item === 'string')
+          .map((path) => ({ id: `${value}:${path}`, type: value, path }));
+      }));
+      const allModules = results.flat();
+      setModules(allModules);
+      setSelectedPath((current) => current && allModules.some((item) => item.id === current)
+        ? current
+        : allModules[0]?.id ?? '');
+      setConsoleOut((current) => [...current, `[+] Loaded ${allModules.length.toLocaleString()} modules from Metasploit Framework.`]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Framework module catalog could not be loaded.');
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadCatalog(); }, [loadCatalog]);
+
+  const selectedModule = modules.find((item) => item.id === selectedPath) ?? null;
+
+  const postModuleAction = useCallback(async (
+    action: 'info' | 'options' | 'check' | 'execute',
+    module: FrameworkModule,
+    datastore: Record<string, string> = {},
+  ) => {
+    const token = await csrfToken();
+    const response = await fetch(`/api/modules/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+      body: JSON.stringify({ module_type: module.type, name: module.path, datastore }),
+      cache: 'no-store',
+    });
+    const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      const detail = typeof payload.detail === 'string' ? ` ${payload.detail}` : '';
+      throw new Error(`${typeof payload.error === 'string' ? payload.error : `Framework ${action} request failed.`}${detail}`);
+    }
+    return payload;
+  }, [csrfToken]);
 
   useEffect(() => {
-    if (!workspace) return;
+    if (!selectedModule) {
+      setOptions({});
+      setModuleInfo({});
+      return;
+    }
     let cancelled = false;
-    fetch(`/api/recon/match-modules/${encodeURIComponent(workspace)}`, { cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) return [];
-        const payload = await response.json() as {
-          matches?: Array<{ candidates?: Array<{ path?: string; type?: string; reason?: string }> }>;
+    setLoadingDetails(true);
+    setError('');
+    void Promise.all([
+      postModuleAction('info', selectedModule),
+      postModuleAction('options', selectedModule),
+    ]).then(([info, optionPayload]) => {
+      if (cancelled) return;
+      setModuleInfo(info);
+      const rawOptions = (optionPayload.options && typeof optionPayload.options === 'object'
+        ? optionPayload.options
+        : optionPayload) as Record<string, unknown>;
+      const mapped: Record<string, ModuleOption> = {};
+      for (const [name, raw] of Object.entries(rawOptions)) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+        const definition = raw as Omit<ModuleOption, 'value'>;
+        const defaultValue = asString(definition.default);
+        mapped[name] = {
+          ...definition,
+          value: name.toUpperCase() === 'RHOSTS' && selectedHostIp
+            ? selectedHostIp
+            : defaultValue,
         };
-        return (payload.matches ?? []).flatMap((match) =>
-          (match.candidates ?? []).flatMap((candidate) =>
-            candidate.path ? [{
-              path: candidate.path,
-              type: candidate.type ?? 'unknown',
-              reason: candidate.reason ?? 'Matched against observed service metadata',
-            }] : []
-          )
-        );
-      })
-      .then((items) => {
-        if (!cancelled) {
-          setFrameworkCandidates(items);
-          setCandidateWorkspace(workspace);
-        }
-      })
-      .catch(() => { if (!cancelled) setFrameworkCandidates([]); });
+      }
+      setOptions(mapped);
+      setConsoleOut((current) => [...current, `[*] Selected ${selectedModule.type}/${selectedModule.path}`]);
+    }).catch((cause) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : 'Module metadata could not be loaded.');
+    }).finally(() => {
+      if (!cancelled) setLoadingDetails(false);
+    });
     return () => { cancelled = true; };
-  }, [workspace]);
-
-  const filteredFrameworkCandidates = useMemo(() => {
-    const query = filterText.trim().toLowerCase();
-    return (workspace && candidateWorkspace === workspace ? frameworkCandidates : []).filter((item) =>
-      !query || item.path.toLowerCase().includes(query) || item.reason.toLowerCase().includes(query)
-    );
-  }, [frameworkCandidates, filterText, workspace, candidateWorkspace]);
+  }, [selectedModule?.id, postModuleAction, selectedHostIp]);
 
   const filteredModules = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    return modules.filter((m) => {
-      if (categoryFilter !== 'All' && m.category !== categoryFilter) return false;
-      if (platformFilter !== 'All' && m.platform !== platformFilter) return false;
-      if (rankFilter === 'Great / Excellent' && m.rank !== 'Great' && m.rank !== 'Excellent') return false;
-      if (rankFilter === 'Normal' && m.rank !== 'Normal') return false;
-      if (disclosedFilter === '2020+' && m.cve && m.cve.includes('2017')) return false;
-      if (!q) return true;
-      return (
-        m.path.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.platform.toLowerCase().includes(q) ||
-        (m.cve && m.cve.toLowerCase().includes(q))
-      );
-    });
-  }, [modules, filterText, categoryFilter, platformFilter, rankFilter, disclosedFilter]);
+    const query = filterText.trim().toLowerCase();
+    return modules.filter((item) =>
+      (moduleType === item.type) &&
+      (!query || item.path.toLowerCase().includes(query))
+    );
+  }, [modules, moduleType, filterText]);
 
-  const selectedModule = modules.find((m) => m.id === selectedModuleId) || modules[0];
+  const datastore = () => Object.fromEntries(
+    Object.entries(options)
+      .filter(([, option]) => option.value !== '')
+      .map(([name, option]) => [name, option.value])
+  );
 
-  const handleSelectModule = (id: string) => {
-    setSelectedModuleId(id);
-    const mod = modules.find((m) => m.id === id);
-    if (mod) {
-      setRportVal(mod.defaultPort);
-      setConsoleOut((prev) => [...prev, `[*] Using ${mod.path}`]);
+  const updateOption = (name: string, value: string) => {
+    setOptions((current) => ({
+      ...current,
+      [name]: { ...current[name], value },
+    }));
+  };
+
+  const handleCheck = async () => {
+    if (!selectedModule) return;
+    setChecking(true);
+    setError('');
+    try {
+      const result = await postModuleAction('check', selectedModule, datastore());
+      setConsoleOut((current) => [...current, `[+] Check result: ${JSON.stringify(result)}`]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Module check failed.');
+    } finally {
+      setChecking(false);
     }
   };
 
-  const handleCheckTarget = () => {
-    setConsoleOut((prev) => [
-      ...prev,
-      '[!] Target checks are unavailable until the Framework module-check RPC operation is connected.',
-    ]);
+  const handleExecute = async () => {
+    if (!selectedModule) return;
+    setRunning(true);
+    setError('');
+    try {
+      const result = await postModuleAction('execute', selectedModule, datastore());
+      const job = result.job_id ?? result.uuid ?? 'No background job identifier returned';
+      setConsoleOut((current) => [...current, `[+] Framework accepted ${selectedModule.type}/${selectedModule.path}`, `[+] Result: ${JSON.stringify(result)}`]);
+      if (job !== 'No background job identifier returned') {
+        setConsoleOut((current) => [...current, `[*] Framework job: ${String(job)}`]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Module execution failed.');
+    } finally {
+      setRunning(false);
+    }
   };
 
-  const handleRunModule = () => {
-    setConsoleOut((prev) => [
-      ...prev,
-      '[!] Module execution is unavailable until the backend Framework job API is connected.',
-    ]);
-  };
+  const description = typeof moduleInfo.description === 'string'
+    ? moduleInfo.description
+    : typeof moduleInfo.name === 'string' ? moduleInfo.name : 'No description supplied by Framework.';
+  const advancedOptions = Object.entries(options).filter(([, option]) => option.advanced || option.evasion);
+  const visibleOptions = Object.entries(options).filter(([, option]) =>
+    showAdvanced || (!option.advanced && !option.evasion)
+  );
 
-  if (!selectedModule) {
-    return (
-      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
+  return (
+    <main className="flex-1 min-w-0 bg-dark-background p-gutter-md flex flex-col gap-gutter-sm overflow-y-auto">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-headline text-headline-lg text-dark-on-surface">Module Browser</h1>
           <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Browse modules provided by the connected Metasploit Framework.
+            Live modules installed in the connected Metasploit Framework.
           </p>
         </div>
-        <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Code2 className="w-5 h-5 text-dark-primary" aria-hidden="true" />
-            <div>
-              <h2 className="font-headline text-title-md text-dark-on-surface">Framework Candidate Modules</h2>
-              <p className="font-body text-body-xs text-dark-on-surface-variant">Read-only candidates matched from this workspace&apos;s observed services and cached Metasploit module metadata. Nothing is executed here.</p>
+        <button type="button" onClick={() => void loadCatalog()} disabled={loadingCatalog}
+          className="inline-flex items-center gap-2 rounded bg-dark-surface-container-high border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface hover:bg-dark-surface-bright disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${loadingCatalog ? 'animate-spin' : ''}`} />
+          Refresh catalog
+        </button>
+      </header>
+
+      {error && <div role="alert" className="rounded border border-red-500/40 bg-red-950/30 px-3 py-2 text-sm text-red-300">{error}</div>}
+
+      <section className="grid grid-cols-1 xl:grid-cols-[minmax(280px,0.85fr)_minmax(420px,1.5fr)] gap-gutter-sm min-h-[580px]">
+        <aside className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col min-h-[420px] overflow-hidden">
+          <div className="p-gutter-sm border-b border-dark-outline-variant flex flex-col gap-2">
+            <label className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-dark-on-surface-variant" />
+              <input value={filterText} onChange={(event) => setFilterText(event.target.value)}
+                placeholder="Search installed modules..."
+                className="w-full rounded bg-dark-surface-container border border-dark-outline-variant pl-8 pr-3 py-2 text-sm text-dark-on-surface outline-none focus:border-dark-primary" />
+            </label>
+            <div className="flex flex-wrap gap-1">
+              {MODULE_TYPES.map((item) => (
+                <button key={item.value} type="button" onClick={() => setModuleType(item.value)}
+                  className={`rounded px-2 py-1 text-xs border ${moduleType === item.value ? 'bg-dark-primary-container text-dark-on-primary-container border-dark-primary' : 'bg-dark-surface-container text-dark-on-surface-variant border-dark-outline-variant'}`}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="font-mono text-xs text-dark-on-surface-variant">
+              {filteredModules.length.toLocaleString()} {displayType(moduleType)} modules
             </div>
           </div>
-          <input
-            type="search"
-            value={filterText}
-            onChange={(event) => setFilterText(event.target.value)}
-            placeholder="Filter module path..."
-            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-mono text-mono-sm text-dark-on-surface"
-          />
-          {filteredFrameworkCandidates.length ? (
-            <div className="divide-y divide-dark-outline-variant">
-              {filteredFrameworkCandidates.map((candidate) => (
-                <div key={candidate.path} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-mono text-mono-sm text-dark-on-surface break-all">{candidate.path}</div>
-                    <div className="font-body text-body-xs text-dark-on-surface-variant">{candidate.reason}</div>
-                  </div>
-                  <span className="rounded bg-dark-surface-container-high px-2 py-1 font-label text-label-xs text-dark-primary">{candidate.type}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="font-body text-body-sm text-dark-on-surface-variant">
-              {frameworkCandidates.length ? 'No candidate module matches this search.' : 'No service-based candidates are available yet. Run reconnaissance and refresh this view after services are recorded in the Framework workspace.'}
-            </p>
-          )}
-        </section>
-      </main>
-    );
-  }
-
-  return (
-    <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
-      <div>
-        <h1 className="font-headline text-headline-lg text-dark-on-surface">Module Browser</h1>
-        <p className="font-body text-body-sm text-dark-on-surface-variant">
-          Explore, search, and configure auxiliary scanners, diagnostics, listeners, and post-exploitation checks.
-        </p>
-      </div>
-
-      {/* Search & Filter Bar */}
-      <div className="flex flex-wrap items-center gap-gutter-sm">
-        <label className="relative flex-1 min-w-[260px] flex items-center">
-          <span className="sr-only">Filter modules</span>
-          <Search className="w-4 h-4 text-dark-on-surface-variant absolute left-2.5 pointer-events-none" aria-hidden="true" />
-          <input
-            type="search"
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-            placeholder="Search: windows smb scan / CVE-2017-0143..."
-            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant pl-8 pr-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
-          />
-        </label>
-        <select
-          aria-label="Category"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-label text-label-sm text-dark-on-surface outline-none"
-        >
-          <option value="All">Category: All</option>
-          <option value="Auxiliary">Category: Auxiliary</option>
-          <option value="Scanners">Category: Scanners</option>
-          <option value="Post-Checks">Category: Post-Checks</option>
-        </select>
-        <select
-          aria-label="Platform"
-          value={platformFilter}
-          onChange={(e) => setPlatformFilter(e.target.value)}
-          className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-label text-label-sm text-dark-on-surface outline-none"
-        >
-          <option value="All">Platform: All</option>
-          <option value="Windows">Platform: Windows</option>
-          <option value="Linux">Platform: Linux</option>
-          <option value="Multi">Platform: Multi</option>
-        </select>
-        <select
-          aria-label="Rank"
-          value={rankFilter}
-          onChange={(e) => setRankFilter(e.target.value)}
-          className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-label text-label-sm text-dark-on-surface outline-none"
-        >
-          <option value="All">Rank: All</option>
-          <option value="Great / Excellent">Rank: Great / Excellent</option>
-          <option value="Normal">Rank: Normal</option>
-        </select>
-        <select
-          aria-label="Disclosed"
-          value={disclosedFilter}
-          onChange={(e) => setDisclosedFilter(e.target.value)}
-          className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-label text-label-sm text-dark-on-surface outline-none"
-        >
-          <option value="All Time">Disclosed: All Time</option>
-          <option value="2020+">Disclosed: 2020+</option>
-        </select>
-      </div>
-
-      <div className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">
-        Showing {filteredModules.length} matched · {modules.length} Framework modules
-      </div>
-
-      {/* 3-Pane Split */}
-      <div className="grid grid-cols-12 gap-gutter-sm flex-1 min-h-0">
-        {/* Module Tree */}
-        <section
-          aria-label="Module Tree"
-          className="col-span-12 lg:col-span-3 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-sm flex flex-col gap-gutter-xs overflow-y-auto"
-        >
-          <h2 className="font-headline text-title-sm text-dark-on-surface pb-1 border-b border-dark-outline-variant">
-            Module Tree / Categories
-          </h2>
-          <div className="font-mono text-mono-sm space-y-1">
-            <div className="text-dark-on-surface">▾ Auxiliary</div>
-            <div className="pl-3 text-dark-on-surface">▾ scanner/</div>
-            <div className="pl-6 text-dark-primary">▾ smb/</div>
-            {modules
-              .filter((m) => m.subtree === 'scanner/smb')
-              .map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectModule(m.id)}
-                  className={`w-full text-left pl-8 pr-1.5 py-1 rounded flex items-center justify-between gap-1 cursor-pointer ${
-                    selectedModule.id === m.id
-                      ? 'bg-dark-secondary-container text-dark-on-secondary-container shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                      : 'hover:bg-dark-surface-container text-dark-on-surface-variant'
-                  }`}
-                >
-                  <span className="truncate">{m.name}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm shrink-0 ${
-                      m.rank === 'Excellent'
-                        ? 'bg-success-container text-on-success-container'
-                        : 'bg-dark-surface-container-high text-dark-on-surface-variant'
-                    }`}
-                  >
-                    {m.rank}
-                  </span>
-                </button>
-              ))}
-            <div className="pl-6 text-dark-primary">▾ rdp/</div>
-            {modules
-              .filter((m) => m.subtree === 'scanner/rdp')
-              .map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectModule(m.id)}
-                  className={`w-full text-left pl-8 pr-1.5 py-1 rounded flex items-center justify-between gap-1 cursor-pointer ${
-                    selectedModule.id === m.id
-                      ? 'bg-dark-secondary-container text-dark-on-secondary-container shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                      : 'hover:bg-dark-surface-container text-dark-on-surface-variant'
-                  }`}
-                >
-                  <span className="truncate">{m.name}</span>
-                  <span className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container-high font-label text-label-sm shrink-0">
-                    {m.rank}
-                  </span>
-                </button>
-              ))}
-            <div className="pl-6 text-dark-primary">▾ http/</div>
-            {modules
-              .filter((m) => m.subtree === 'scanner/http')
-              .map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectModule(m.id)}
-                  className={`w-full text-left pl-8 pr-1.5 py-1 rounded flex items-center justify-between gap-1 cursor-pointer ${
-                    selectedModule.id === m.id
-                      ? 'bg-dark-secondary-container text-dark-on-secondary-container shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                      : 'hover:bg-dark-surface-container text-dark-on-surface-variant'
-                  }`}
-                >
-                  <span className="truncate">{m.name}</span>
-                  <span className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container-high font-label text-label-sm shrink-0">
-                    {m.rank}
-                  </span>
-                </button>
-              ))}
-            <div className="text-dark-on-surface-variant pt-1">▾ Post-Checks</div>
-            {modules
-              .filter((m) => m.subtree === 'gather')
-              .map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectModule(m.id)}
-                  className={`w-full text-left pl-6 pr-1.5 py-1 rounded flex items-center justify-between gap-1 cursor-pointer ${
-                    selectedModule.id === m.id
-                      ? 'bg-dark-secondary-container text-dark-on-secondary-container shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                      : 'hover:bg-dark-surface-container text-dark-on-surface-variant'
-                  }`}
-                >
-                  <span className="truncate">{m.name}</span>
-                  <span className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container-high font-label text-label-sm shrink-0">
-                    {m.rank}
-                  </span>
-                </button>
-              ))}
-          </div>
-        </section>
-
-        {/* Results List */}
-        <section
-          aria-label="Module Results List"
-          className="col-span-12 lg:col-span-4 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-sm flex flex-col gap-gutter-xs overflow-y-auto"
-        >
-          <h2 className="font-headline text-title-sm text-dark-on-surface pb-1 border-b border-dark-outline-variant">
-            Module Search &amp; Results List
-          </h2>
-          <div className="flex flex-col gap-gutter-xs">
-            {filteredModules.length === 0 ? (
-              <div className="p-4 text-center font-body text-body-sm text-dark-on-surface-variant">
-                No modules match the active filters.
-              </div>
-            ) : (
-              filteredModules.map((m) => {
-                const active = m.id === selectedModule.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => handleSelectModule(m.id)}
-                    className={`w-full text-left p-gutter-sm rounded border flex flex-col gap-0.5 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-dark-secondary-container/75 border-dark-primary/60 shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                        : 'bg-dark-surface-container border-dark-outline-variant hover:border-dark-primary/40'
-                    }`}
-                  >
-                    <div
-                      className={`font-mono text-mono-sm font-medium truncate ${
-                        active ? 'text-dark-primary' : 'text-dark-primary'
-                      }`}
-                    >
-                      {m.path}
-                    </div>
-                    <div className="font-body text-body-sm text-dark-on-surface">{m.description}</div>
-                    <div className="font-label text-label-sm text-dark-on-surface-variant">
-                      Rank: <span className={m.rank === 'Excellent' ? 'text-success' : 'text-dark-on-surface'}>{m.rank}</span> | Platform: {m.platform}
-                      {m.cve ? ` | ${m.cve}` : m.date ? ` | Date: ${m.date}` : m.readOnly ? ' | Read-only' : m.portLabel ? ` | ${m.portLabel}` : ''}
-                    </div>
-                  </button>
-                );
-              })
+          <div className="flex-1 overflow-y-auto divide-y divide-dark-outline-variant">
+            {filteredModules.slice(0, 600).map((item) => (
+              <button key={item.id} type="button" onClick={() => setSelectedPath(item.id)}
+                className={`w-full text-left px-3 py-2.5 hover:bg-dark-surface-container-high ${selectedPath === item.id ? 'bg-dark-surface-container-high border-l-2 border-dark-primary' : ''}`}>
+                <div className="font-mono text-xs text-dark-on-surface break-all">{item.path}</div>
+                <div className="mt-1 font-label text-[10px] uppercase tracking-wide text-dark-on-surface-variant">{item.type}</div>
+              </button>
+            ))}
+            {!loadingCatalog && filteredModules.length === 0 && (
+              <div className="p-4 text-sm text-dark-on-surface-variant">No modules in this category match the search.</div>
+            )}
+            {filteredModules.length > 600 && (
+              <div className="p-3 text-xs text-dark-on-surface-variant">Showing first 600 matches. Narrow the search to find a specific module.</div>
             )}
           </div>
-        </section>
+        </aside>
 
-        {/* Selected Module Details */}
-        <section
-          aria-label="Selected Module Details"
-          className="col-span-12 lg:col-span-5 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col justify-between gap-gutter-sm"
-        >
-          <div className="flex flex-col gap-gutter-sm">
-            <div className="font-mono text-title-sm text-dark-primary break-all">{selectedModule.path}</div>
-            <div className="flex flex-wrap gap-1.5">
-              <span className="px-2 py-0.5 rounded-sm bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface uppercase">
-                {selectedModule.category}
-              </span>
-              <span className="px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm uppercase">
-                RANK: {selectedModule.rank}
-              </span>
-              {selectedModule.cve && (
-                <span className="px-2 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-mono text-mono-sm">
-                  {selectedModule.cve}
+        <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col min-w-0 overflow-hidden">
+          {selectedModule ? (
+            <>
+              <header className="p-gutter-md border-b border-dark-outline-variant flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-label text-xs uppercase tracking-wider text-dark-primary">{displayType(selectedModule.type)}</div>
+                  <h2 className="mt-1 font-mono text-sm text-dark-on-surface break-all">{selectedModule.path}</h2>
+                  <p className="mt-2 text-sm text-dark-on-surface-variant">{description}</p>
+                </div>
+                <span className="rounded bg-dark-surface-container-high px-2 py-1 text-xs text-dark-on-surface-variant">
+                  {loadingDetails ? 'Loading metadata…' : 'Framework metadata'}
                 </span>
-              )}
+              </header>
+
+              <div className="p-gutter-md flex-1 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-headline text-title-md text-dark-on-surface">Module options</h3>
+                  <button type="button" onClick={() => setShowAdvanced((value) => !value)}
+                    className="text-xs text-dark-primary hover:underline">
+                    {showAdvanced ? 'Hide advanced options' : `Show advanced options (${advancedOptions.length})`}
+                  </button>
+                </div>
+                {loadingDetails ? (
+                  <p className="text-sm text-dark-on-surface-variant">Requesting module.info and module.options from Framework…</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {visibleOptions.map(([name, option]) => (
+                      <label key={name} className="flex flex-col gap-1 min-w-0">
+                        <span className="font-mono text-xs text-dark-on-surface">
+                          {name}{option.required ? <span className="text-red-400"> *</span> : ''}
+                        </span>
+                        {Array.isArray(option.enums) && option.enums.length > 0 ? (
+                          <select value={option.value} onChange={(event) => updateOption(name, event.target.value)}
+                            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm text-dark-on-surface">
+                            <option value="">Select…</option>
+                            {option.enums.map((entry) => <option key={asString(entry)} value={asString(entry)}>{asString(entry)}</option>)}
+                          </select>
+                        ) : (
+                          <input value={option.value} onChange={(event) => updateOption(name, event.target.value)}
+                            placeholder={asString(option.default) || `Enter ${name}`}
+                            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm font-mono text-dark-on-surface outline-none focus:border-dark-primary" />
+                        )}
+                        {option.desc && <span className="text-[11px] leading-snug text-dark-on-surface-variant">{option.desc}</span>}
+                      </label>
+                    ))}
+                    {Object.keys(options).length === 0 && (
+                      <p className="text-sm text-dark-on-surface-variant">Framework returned no configurable options for this module.</p>
+                    )}
+                  </div>
+                )}
+                <div className="mt-auto pt-3 border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-dark-on-surface-variant">
+                    <Info className="h-4 w-4" />
+                    Options are fetched live from the selected Framework module.
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || selectedModule.type !== 'exploit'}
+                      className="inline-flex items-center gap-2 rounded border border-dark-outline-variant bg-dark-surface-container-high px-3 py-2 text-sm text-dark-on-surface disabled:opacity-40">
+                      <ShieldCheck className="h-4 w-4" /> {checking ? 'Checking…' : 'Check'}
+                    </button>
+                    <button type="button" onClick={() => void handleExecute()} disabled={running || loadingDetails}
+                      className="inline-flex items-center gap-2 rounded bg-dark-primary-container px-3 py-2 text-sm font-medium text-dark-on-primary-container disabled:opacity-50">
+                      <Play className="h-4 w-4" /> {running ? 'Submitting…' : 'Run Module'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="flex-1 flex items-center justify-center p-8 text-center text-sm text-dark-on-surface-variant">
+              {loadingCatalog ? 'Loading the Framework module catalog…' : 'Select a module to inspect its live metadata and options.'}
             </div>
-            <p className="font-body text-body-sm text-dark-on-surface-variant">{selectedModule.description}</p>
-
-            <div className="rounded bg-dark-surface-container border border-dark-outline-variant overflow-hidden">
-              <table className="w-full text-left border-collapse font-mono text-mono-sm">
-                <thead>
-                  <tr className="border-b border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm">
-                    <th className="p-2">Parameter</th>
-                    <th className="p-2">Value</th>
-                    <th className="p-2">Description</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-dark-outline-variant/60">
-                  <tr>
-                    <td className="p-2 text-dark-on-surface">RHOSTS</td>
-                    <td className="p-2">
-                      <input
-                        type="text"
-                        value={rhostsVal}
-                        onChange={(e) => setRhostsVal(e.target.value)}
-                        className="w-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded px-1.5 py-0.5 text-dark-primary outline-none focus:border-dark-primary"
-                      />
-                    </td>
-                    <td className="p-2 text-dark-on-surface-variant">Target IP</td>
-                  </tr>
-                  <tr>
-                    <td className="p-2 text-dark-on-surface">RPORT</td>
-                    <td className="p-2">
-                      <input
-                        type="text"
-                        value={rportVal}
-                        onChange={(e) => setRportVal(e.target.value)}
-                        className="w-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded px-1.5 py-0.5 text-dark-on-surface outline-none focus:border-dark-primary"
-                      />
-                    </td>
-                    <td className="p-2 text-dark-on-surface-variant">Service Port</td>
-                  </tr>
-                  <tr>
-                    <td className="p-2 text-dark-on-surface">THREADS</td>
-                    <td className="p-2">
-                      <input
-                        type="text"
-                        value={threadsVal}
-                        onChange={(e) => setThreadsVal(e.target.value)}
-                        className="w-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded px-1.5 py-0.5 text-dark-on-surface outline-none focus:border-dark-primary"
-                      />
-                    </td>
-                    <td className="p-2 text-dark-on-surface-variant">Concurrent workers</td>
-                  </tr>
-                  <tr>
-                    <td className="p-2 text-dark-on-surface">LHOST</td>
-                    <td className="p-2">
-                      <input
-                        type="text"
-                        value={lhostVal}
-                        onChange={(e) => setLhostVal(e.target.value)}
-                        className="w-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded px-1.5 py-0.5 text-dark-on-surface outline-none focus:border-dark-primary"
-                      />
-                    </td>
-                    <td className="p-2 text-dark-on-surface-variant">Local interface</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Targets selector */}
-            <label className="flex items-center gap-2">
-              <span className="font-label text-label-sm text-dark-on-surface-variant shrink-0">Targets</span>
-              <select
-                value={targetProfile}
-                onChange={(e) => setTargetProfile(e.target.value)}
-                className="flex-1 rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1 font-mono text-mono-sm text-dark-on-surface outline-none focus:border-dark-primary"
-              >
-                <option value="0 - Windows Server 2012/2016/2019 (x64)">
-                  0 - Windows Server 2012/2016/2019 (x64)
-                </option>
-                <option value="1 - Windows 10 Enterprise (x64)">
-                  1 - Windows 10 Enterprise (x64)
-                </option>
-                <option value="2 - Linux x64 / Multi-Platform">
-                  2 - Linux x64 / Multi-Platform
-                </option>
-              </select>
-            </label>
-
-            <div className="font-body text-body-sm text-dark-on-surface-variant">{selectedModule.opsecNote}</div>
-          </div>
-
-          <div className="pt-gutter-sm border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleCheckTarget}
-                className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-success" aria-hidden="true" />
-                <span>Check Target</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceModalOpen(true)}
-                className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Code2 className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-                <span>View Source</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setConsoleOut((prev) => [
-                    ...prev,
-                    `[*] Configured session profile for ${selectedModule.name}: ${targetProfile}`,
-                  ])
-                }
-                className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Configure Session</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={handleRunModule}
-              className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Run Module</span>
-            </button>
-          </div>
+          )}
         </section>
-      </div>
-
-      {/* Bottom Module Terminal */}
-      <section
-        aria-label="Module Terminal"
-        className="h-48 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden shrink-0"
-      >
-        <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
-          <span className="font-mono text-mono-md text-dark-on-surface">msfconsole (Module Terminal)</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(consoleOut.join('\n'));
-                setCopiedTerm(true);
-                window.setTimeout(() => setCopiedTerm(false), 1500);
-              }}
-              className="inline-flex items-center gap-1 font-label text-label-sm text-dark-on-surface-variant hover:text-dark-on-surface cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{copiedTerm ? 'Copied' : 'Copy'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setConsoleOut([])}
-              className="font-label text-label-sm text-dark-on-surface-variant hover:text-dark-on-surface cursor-pointer"
-            >
-              Clear
-            </button>
-          </div>
-        </header>
-        <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm overflow-y-auto space-y-0.5 whitespace-pre">
-          {consoleOut.map((line, idx) => (
-            <div
-              key={`${idx}-${line.slice(0, 12)}`}
-              className={
-                line.startsWith('[+]')
-                  ? 'text-success'
-                  : line.startsWith('msf6') || line.startsWith('[*]')
-                  ? 'text-dark-primary'
-                  : 'text-dark-on-surface-variant'
-              }
-            >
-              {line}
-            </div>
-          ))}
-        </div>
       </section>
 
-      {/* View Source Modal */}
-      {sourceModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-md bg-dark-surface-container-low border border-dark-outline-variant overflow-hidden shadow-2xl">
-            <header className="px-gutter-md py-gutter-sm border-b border-dark-outline-variant flex items-center justify-between">
-              <div className="font-mono text-title-sm text-dark-primary truncate">{selectedModule.path}.rb</div>
-              <button
-                type="button"
-                aria-label="Close source viewer"
-                onClick={() => setSourceModalOpen(false)}
-                className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </header>
-            <pre className="p-gutter-md bg-dark-surface-container-lowest font-mono text-mono-sm text-dark-on-surface overflow-x-auto max-h-[60vh]">
-              {selectedModule.sourceSnippet}
-            </pre>
-          </div>
+      <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant overflow-hidden">
+        <header className="px-gutter-md py-2 border-b border-dark-outline-variant flex items-center gap-2">
+          <Terminal className="h-4 w-4 text-dark-primary" />
+          <span className="font-mono text-xs text-dark-on-surface">Framework Module Output</span>
+        </header>
+        <div className="max-h-48 overflow-y-auto p-3 font-mono text-xs text-dark-on-surface-variant space-y-1">
+          {consoleOut.length === 0 ? <div>Module requests and Framework responses will appear here.</div> : consoleOut.map((line, index) => <div key={index} className="break-all">{line}</div>)}
         </div>
-      )}
+      </section>
     </main>
   );
 }
