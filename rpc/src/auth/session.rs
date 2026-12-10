@@ -177,6 +177,21 @@ impl<T: RpcTransport> FrameworkSession<T> {
         Ok(serde_json::json!({"console_id": console_id}))
     }
 
+    /// Retrieve the Framework auxiliary and exploit module catalogs atomically.
+    pub async fn module_catalog(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        let auxiliary = methods::module::list(&self.client, &token, "auxiliary").await?;
+        let exploits = methods::module::list(&self.client, &token, "exploit").await?;
+        Ok(serde_json::json!({"auxiliary": auxiliary, "exploits": exploits}))
+    }
+
     pub async fn console_create(&self) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
         let token = self
