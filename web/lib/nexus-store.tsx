@@ -404,8 +404,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           if (activeId && records.some((item) => item.id === activeId)) {
             return activeId as WorkspaceId;
           }
-          if (payload.database_connected === false) return '';
-          return current && records.some((item) => item.id === current) ? current : '';
+          return '';
         });
       } catch {
         // Keep browser-local records when the workspace service is unavailable.
