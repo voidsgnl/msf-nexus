@@ -276,7 +276,8 @@ pub async fn schedule(
     drop(db);
     emit(json!({"event":"task.created","workspace_id":workspace_id,"task_id":id,"status":status}));
     let response = json!({"id":id,"workspace_id":workspace_id,"name":name,"task_type":request.task_type,"target_scope":request.target_scope,"command":command,"priority":priority,"status":status,"scheduled_at":scheduled_at});
-    // The durable scheduler claims this row on its next tick, including after restarts.\n    (StatusCode::ACCEPTED, Json(response)).into_response()
+    // The durable scheduler claims this row on its next tick, including after restarts.
+    (StatusCode::ACCEPTED, Json(response)).into_response()
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
