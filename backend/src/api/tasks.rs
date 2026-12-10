@@ -229,7 +229,8 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     let db = match connection() { Ok(db) => db, Err(_) => return };
     let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status='dispatching'",params![task_id]);
     drop(db);
-    emit(json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command}));
+    let jobs_l = session.jobs().await.unwrap_or_else(|_| json!({}));
+    emit(json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command,"jobs_l":jobs_l}));
     match session.execute_recon_in_workspace(&workspace.slug, &command).await {
         Ok(created) => {
             let console_id = created.get("console_id").and_then(Value::as_str).unwrap_or("").to_owned();
@@ -356,7 +357,8 @@ pub async fn action(
         _ => return (StatusCode::CONFLICT,Json(json!({"error":"Action is not valid for the current task state. Running Framework jobs cannot be paused or resumed through job.list/job.stop."}))).into_response(),
     }
     drop(db);
-    emit(json!({"event":"task.action","workspace_id":workspace_id,"task_id":task_id,"action":request.action}));
+    let jobs_l = match state.engine.session.as_ref() { Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})), None => json!({}) };
+    emit(json!({"event":"task.action","workspace_id":workspace_id,"task_id":task_id,"action":request.action,"jobs_l":jobs_l}));
     Json(json!({"ok":true,"task_id":task_id})).into_response()
 }
 
