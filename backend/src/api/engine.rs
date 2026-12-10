@@ -231,19 +231,10 @@ pub async fn hosts(
 
 pub async fn stop_session(
     State(state): State<AppState>,
-    axum::extract::Path((workspace_id, session_id)): axum::extract::Path<(String, u32)>,
+    axum::extract::Path((_workspace_id, session_id)): axum::extract::Path<(String, u32)>,
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, true)?;
-
-    let workspaces = state
-        .workspaces
-        .as_ref()
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let workspace = workspaces
-        .get(&workspace_id)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .ok_or(StatusCode::NOT_FOUND)?;
 
     let session = state
         .engine
@@ -257,34 +248,10 @@ pub async fn stop_session(
     let session_key = session_id.to_string();
     let details = inventory.get(&session_key).ok_or(StatusCode::NOT_FOUND)?;
 
-    let host = details
-        .get("session_host")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            details
-                .get("tunnel_local")
-                .and_then(Value::as_str)
-                .and_then(|value| value.split(':').next())
-        })
-        .and_then(|value| value.parse::<std::net::Ipv4Addr>().ok());
-    if let Some(host) = host
-        && !cidr_contains(&workspace.cidr, &host.to_string())
-    {
-        return Err(StatusCode::FORBIDDEN);
-    }
-
     let result = session
         .stop_session(session_id)
         .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    if let Some(audit) = state.audit.as_ref() {
-        let _ = audit.record(
-            Some(&workspace_id),
-            "session.stop",
-            "success",
-            Some(&session_id.to_string()),
-        );
-    }
     Ok(Json(EngineInventoryResponse {
         inventory: "session_stop",
         items: result,
@@ -365,30 +332,6 @@ pub async fn stop_job(
     }))
 }
 
-fn cidr_contains(cidr: &str, address: &str) -> bool {
-    let (network, prefix) = match cidr.split_once('/') {
-        Some(parts) => parts,
-        None => return false,
-    };
-    let network = match network.parse::<std::net::Ipv4Addr>() {
-        Ok(value) => u32::from(value),
-        Err(_) => return false,
-    };
-    let address = match address.parse::<std::net::Ipv4Addr>() {
-        Ok(value) => u32::from(value),
-        Err(_) => return false,
-    };
-    let prefix = match prefix.parse::<u32>() {
-        Ok(value) if value <= 32 => value,
-        _ => return false,
-    };
-    let mask = if prefix == 0 {
-        0
-    } else {
-        u32::MAX << (32 - prefix)
-    };
-    network & mask == address & mask
-}
 
 #[cfg(test)]
 mod tests {
