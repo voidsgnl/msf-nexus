@@ -44,9 +44,9 @@ export function ScanReconView() {
   const [scopeInput, setScopeInput] = useState('');
   const activeWorkspace = workspaces.find((item) => item.id === workspace);
   useEffect(() => {
-    const configuredScope = activeWorkspace?.cidr?.trim();
-    setScopeInput(configuredScope && configuredScope !== 'Scope not configured' ? configuredScope : '');
-  }, [workspace, activeWorkspace?.cidr]);
+    setScopeInput('');
+  }, [workspace]);
+}, [workspace, activeWorkspace?.cidr]);
 
   const [selectedPreset, setSelectedPreset] = useState('db_nmap');
   const [portProfile, setPortProfile] = useState<'top1000' | 'all' | 'custom'>('top1000');
@@ -249,7 +249,7 @@ export function ScanReconView() {
 
   const handleExecuteScan = async () => {
     if (!workspace || !scopeState?.valid || !previewCommand || previewRequestKey !== JSON.stringify(reconRequest)) {
-      setReconLogs((prev) => [...prev, '[!] Validate scope and generate a valid dry-run preview before execution.']);
+      setReconLogs((prev) => [...prev, '[!] Enter targets and generate a valid dry-run preview before execution.']);
       return;
     }
     setIsExecuting(true);
@@ -405,7 +405,7 @@ export function ScanReconView() {
       {scopeState && (
         <div className={`rounded border px-3 py-2 font-body text-body-xs ${scopeState.valid ? 'border-success/40 bg-success-container/20 text-success' : 'border-warning/40 bg-warning-container/20 text-warning'}`}>
           {scopeState.valid
-            ? `Scope validated against ${activeWorkspace?.cidr ?? 'workspace boundary'}: ${scopeState.total_ips.toLocaleString()} addresses across ${scopeState.blocks} entries.`
+            ? `Target selection validated: ${scopeState.total_ips.toLocaleString()} addresses across ${scopeState.blocks} entries.`
             : scopeState.errors.join(' ')}
         </div>
       )}
