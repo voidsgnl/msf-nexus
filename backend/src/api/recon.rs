@@ -756,7 +756,9 @@ pub async fn hosts(
         session.workspace_inventory().await
     } else {
         let _safety_guard = state.safety_gate.lock().await;
-        session.db_host_inventory_in_workspace(&workspace.slug).await
+        session
+            .db_host_inventory_in_workspace(&workspace.slug)
+            .await
     };
     match inventory {
         Ok(items) => Json(json!({"inventory":items})).into_response(),
