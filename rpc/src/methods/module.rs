@@ -165,6 +165,40 @@ pub async fn execute<T: RpcTransport>(
     .await
 }
 
+/// Retrieve payloads compatible with an exploit module.
+pub async fn compatible_payloads<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_name: &str,
+) -> RpcResult<Value> {
+    module_request(
+        client,
+        token,
+        "module.compatible_payloads",
+        vec![RpcParam::from(Value::String(module_name.to_owned()))],
+    )
+    .await
+}
+
+/// Retrieve payloads compatible with a specific exploit target index.
+pub async fn target_compatible_payloads<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_name: &str,
+    target: i64,
+) -> RpcResult<Value> {
+    module_request(
+        client,
+        token,
+        "module.target_compatible_payloads",
+        vec![
+            RpcParam::from(Value::String(module_name.to_owned())),
+            RpcParam::from(Value::Number(target.into())),
+        ],
+    )
+    .await
+}
+
 /// Retrieve the asynchronous result for a Framework module run UUID.
 pub async fn results<T: RpcTransport>(
     client: &RpcClient<T>,
