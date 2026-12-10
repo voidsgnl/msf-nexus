@@ -74,6 +74,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
         .route("/api/v1/engine/sessions", get(engine::sessions))
         .route("/api/v1/engine/jobs", get(engine::jobs))
+        .route("/api/v1/engine/jobs/{job_id}", get(engine::job_info))
+        .route("/api/v1/workspaces/{workspace_id}/engine/jobs/{job_id}/stop", post(engine::stop_job))
         .route("/api/v1/workspaces/{workspace_id}/tasks", get(tasks::list))
         .route("/api/v1/workspaces/{workspace_id}/tasks/schedule", post(tasks::schedule))
         .route("/api/v1/workspaces/{workspace_id}/tasks/{task_id}/action", post(tasks::action))
