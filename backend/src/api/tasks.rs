@@ -112,8 +112,8 @@ fn command_for(kind: &str, scope: &str, safe: bool) -> Result<(String, String), 
     }
     let command = match kind {
         "db_nmap" => format!("db_nmap -sV -O -p 1-1000 -T{} {} {}", if safe { 3 } else { 4 }, if safe { "--max-rate 100" } else { "" }, scope).replace("  ", " "),
-        "smb_version" => format!("use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nrun\nback"),
-        "http_version" => format!("use auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nrun\nback"),
+        "smb_version" => format!("use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback", if safe { 1 } else { 4 }),
+        "http_version" => format!("use auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback", if safe { 1 } else { 4 }),
         // The suggester is advisory only; no exploit module is executed.
         "local_exploit_suggester" => return Err(StatusCode::FORBIDDEN),
         _ => return Err(StatusCode::BAD_REQUEST),
