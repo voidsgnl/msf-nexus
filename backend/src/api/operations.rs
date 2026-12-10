@@ -51,6 +51,21 @@ fn operator_session(
     Ok(())
 }
 
+fn validate_workspace(
+    state: &AppState,
+    workspace_id: &str,
+) -> Result<(), (StatusCode, &'static str)> {
+    let workspaces = state.workspaces.as_ref().ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Workspace registry unavailable.",
+    ))?;
+    match workspaces.get(workspace_id) {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "Workspace not found.")),
+        Err(_) => Err((StatusCode::INTERNAL_SERVER_ERROR, "Workspace lookup failed.")),
+    }
+}
+
 fn validate_target(target: &str) -> Result<(), (StatusCode, &'static str)> {
     let is_valid_ipv4_or_cidr = target.parse::<std::net::Ipv4Addr>().is_ok()
         || target.split_once('/').is_some_and(|(network, prefix)| {
@@ -110,6 +125,9 @@ pub async fn create(
 ) -> Response {
     if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
+    }
+    if let Err((status, message)) = validate_workspace(&state, &workspace_id) {
+        return body_error(status, message);
     }
     let target = body.target.trim();
     if let Err((status, message)) = validate_target(target) {
