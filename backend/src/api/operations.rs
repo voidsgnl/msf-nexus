@@ -187,30 +187,6 @@ pub async fn get(
     Ok(Json(operation))
 }
 
-pub async fn approve(
-    State(state): State<AppState>,
-    Path((workspace_id, operation_id)): Path<(String, String)>,
-    headers: HeaderMap,
-) -> Response {
-    if let Err(status) = operator_session(&state, &headers, true) {
-        return status.into_response();
-    }
-    let store = match state.operations.as_ref() {
-        Some(store) => store,
-        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
-    };
-    match store.get(&operation_id) {
-        Ok(Some(operation)) if operation.workspace_id == workspace_id => {}
-        Ok(_) => return StatusCode::NOT_FOUND.into_response(),
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
-    match store.approve(&operation_id) {
-        Ok(Some(operation)) => Json(operation).into_response(),
-        Ok(None) => StatusCode::NOT_FOUND.into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
-}
-
 pub async fn dispatch(
     State(state): State<AppState>,
     Path((workspace_id, operation_id)): Path<(String, String)>,
@@ -228,12 +204,6 @@ pub async fn dispatch(
         Ok(_) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if !operation.approved || operation.status != "approved" {
-        return body_error(
-            StatusCode::CONFLICT,
-            "Operation must be approved before dispatch.",
-        );
-    }
     if operation.action != "auxiliary/scanner/portscan/tcp" {
         return body_error(
             StatusCode::FORBIDDEN,
