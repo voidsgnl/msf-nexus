@@ -520,7 +520,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-gutter-lg whitespace-nowrap">
           <div className="flex items-center gap-gutter-xs" title={`Primary scope for ${activeWorkspaceName}`}>
             <Network className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-            <span className="font-label text-label-sm text-dark-on-surface-variant">Scope:</span>
+            <span className="font-label text-label-sm text-dark-on-surface-variant">Workspace CIDR:</span>
             <span className="font-mono text-mono-sm text-dark-primary">{activeWorkspaceCidr}</span>
           </div>
           <div className="flex items-center gap-gutter-xs">
