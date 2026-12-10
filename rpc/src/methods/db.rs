@@ -73,7 +73,8 @@ pub async fn hosts<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
 ) -> RpcResult<Value> {
-    db_call(client, token, "db.hosts", Vec::new()).await
+    // RPC_Db#rpc_hosts expects an options hash, even when no filters are used.
+    db_call(client, token, "db.hosts", vec![RpcParam::from(serde_json::json!({}))]).await
 }
 
 /// Return services recorded in the active Framework database workspace.
@@ -81,7 +82,8 @@ pub async fn services<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
 ) -> RpcResult<Value> {
-    db_call(client, token, "db.services", Vec::new()).await
+    // RPC_Db#rpc_services expects an options hash, even when no filters are used.
+    db_call(client, token, "db.services", vec![RpcParam::from(serde_json::json!({}))]).await
 }
 
 /// Create a Framework workspace by name.
@@ -137,7 +139,7 @@ pub async fn creds<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
 ) -> RpcResult<Value> {
-    db_call(client, token, "db.creds", Vec::new()).await
+    db_call(client, token, "db.creds", vec![RpcParam::from(serde_json::json!({}))]).await
 }
 
 /// Return loot metadata stored in the active Framework database workspace.
@@ -145,7 +147,7 @@ pub async fn loots<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
 ) -> RpcResult<Value> {
-    db_call(client, token, "db.loots", Vec::new()).await
+    db_call(client, token, "db.loots", vec![RpcParam::from(serde_json::json!({}))]).await
 }
 
 #[cfg(test)]
@@ -181,6 +183,8 @@ mod tests {
                 "db.status" => json!({"driver": "postgresql", "db": "msf"}),
                 "db.workspaces" => json!({"workspaces": [{"id": 1, "name": "default"}]}),
                 "db.current_workspace" => json!({"workspace": "default", "workspace_id": 1}),
+                "db.hosts" => json!({"hosts": []}),
+                "db.services" => json!({"services": []}),
                 "db.creds" => json!({"creds": [{"user": "tester", "host": "192.0.2.10"}]}),
                 "db.loots" => json!({"loots": [{"name": "evidence.txt", "host": "192.0.2.10"}]}),
                 "db.add_workspace" | "db.set_workspace" | "db.del_workspace" => {
@@ -212,6 +216,8 @@ mod tests {
             current_workspace(&client, &token).await.unwrap()["workspace"],
             "default"
         );
+        assert_eq!(hosts(&client, &token).await.unwrap()["hosts"].as_array().unwrap().len(), 0);
+        assert_eq!(services(&client, &token).await.unwrap()["services"].as_array().unwrap().len(), 0);
         assert_eq!(
             creds(&client, &token).await.unwrap()["creds"][0]["user"],
             "tester"
@@ -240,6 +246,8 @@ mod tests {
                 "db.status",
                 "db.workspaces",
                 "db.current_workspace",
+                "db.hosts",
+                "db.services",
                 "db.creds",
                 "db.loots",
                 "db.add_workspace",
@@ -247,18 +255,13 @@ mod tests {
                 "db.del_workspace",
             ]
         );
-        assert_eq!(
-            requests[5].params[0].clone().into_value(),
-            json!("assessment_one")
-        );
-        assert_eq!(
-            requests[6].params[0].clone().into_value(),
-            json!("assessment_one")
-        );
-        assert_eq!(
-            requests[7].params[0].clone().into_value(),
-            json!("assessment_one")
-        );
+        for index in 3..=6 {
+            assert_eq!(requests[index].params.len(), 1);
+            assert_eq!(requests[index].params[0].clone().into_value(), json!({}));
+        }
+        assert_eq!(requests[7].params[0].clone().into_value(), json!("assessment_one"));
+        assert_eq!(requests[8].params[0].clone().into_value(), json!("assessment_one"));
+        assert_eq!(requests[9].params[0].clone().into_value(), json!("assessment_one"));
     }
 
     #[tokio::test]
