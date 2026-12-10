@@ -221,7 +221,8 @@ fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String
             if value.is_empty() || value.len() > 256 {
                 return Err("Enter custom ports (for example 22,80,443,8000-8100).".to_owned());
             }
-            for item in value.split(',').map(str::trim) {
+            let normalized = value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+            for item in normalized.split(',') {
                 if let Some((start, end)) = item.split_once('-') {
                     let a = start
                         .parse::<u16>()
@@ -243,7 +244,7 @@ fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String
                         .ok_or_else(|| format!("Invalid port: {item}"))?;
                 }
             }
-            Ok(value.to_owned())
+            Ok(normalized)
         }
         _ => Err("Unknown port selector.".to_owned()),
     }
