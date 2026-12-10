@@ -357,7 +357,7 @@ export function ScanReconView() {
                     <td className="p-2 font-body text-label-sm text-dark-primary">
                       —
                     </td>
-                    <td className="p-2 text-dark-on-surface tabular-nums">{h.confidence}%</td>
+                    <td className="p-2 text-dark-on-surface tabular-nums">{h.confidence > 0 ? `${h.confidence}%` : '—'}</td>
                     <td className="p-2">
                       <span className="px-1.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
                         {h.status}
