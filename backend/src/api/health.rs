@@ -13,21 +13,27 @@ pub struct HealthResponse {
     ready: bool,
 }
 
-pub async fn health(
-    State(state): State<AppState>,
-) -> (StatusCode, Json<HealthResponse>) {
+pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
     let database_ready = state
         .workspaces
         .as_ref()
         .is_some_and(|store| store.health_check().is_ok());
-    let status = if database_ready { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
+    let status = if database_ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
 
     (
         status,
         Json(HealthResponse {
             service: "msf-nexus-backend",
             status: if database_ready { "ok" } else { "degraded" },
-            database: if database_ready { "sqlite" } else { "unavailable" },
+            database: if database_ready {
+                "sqlite"
+            } else {
+                "unavailable"
+            },
             ready: database_ready,
         }),
     )
@@ -100,8 +106,8 @@ mod tests {
     async fn health_endpoint_checks_the_nexus_sqlite_database() {
         let path = std::env::temp_dir().join(format!("msf-nexus-health-{}.db", Uuid::new_v4()));
         let workspaces = WorkspaceStore::open(&path).unwrap();
-        let state = AppState::new(EngineRuntime::not_configured())
-            .with_workspaces(Some(workspaces));
+        let state =
+            AppState::new(EngineRuntime::not_configured()).with_workspaces(Some(workspaces));
         let response = router(state)
             .oneshot(
                 Request::builder()
