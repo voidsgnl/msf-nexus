@@ -28,6 +28,8 @@ pub struct AppState {
     pub notifications: Option<NotificationStore>,
     pub preferences: Option<PreferenceStore>,
     pub safe_mode: Option<SafeModeStore>,
+    /// Serializes Safe Mode changes with operation admission and dispatch.
+    pub safety_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -44,6 +46,7 @@ impl AppState {
             notifications: None,
             preferences: None,
             safe_mode: None,
+            safety_gate: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
