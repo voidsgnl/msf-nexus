@@ -332,7 +332,6 @@ pub async fn stop_job(
     }))
 }
 
-
 #[cfg(test)]
 mod tests {
     use axum::{
