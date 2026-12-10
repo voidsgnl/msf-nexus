@@ -1123,8 +1123,15 @@ mod tests {
         let req = request("db_nmap", 3);
         let (command, _) = command_for(&req, &req.scope, true, 100).unwrap();
         assert!(command.contains("--max-rate 100"));
+        assert!(command.contains("--packet-trace"));
+        assert!(command.contains("--top-ports 1000"));
+        assert!(command.contains("--stats-every 1s"));
         assert!(command.contains("-T3"));
         assert!(command.contains("db_nmap -sV -O"));
+        let (unthrottled, _) = command_for(&request("db_nmap", 4), "10.20.0.10", false, 100).unwrap();
+        assert!(unthrottled.contains("-T4"));
+        assert!(!unthrottled.contains("--max-rate"));
+        assert!(!unthrottled.contains("--packet-trace"));
         let (capped, warnings) =
             command_for(&request("db_nmap", 4), "10.20.0.10", true, 100).unwrap();
         assert!(capped.contains("-T3"));
