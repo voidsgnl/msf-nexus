@@ -333,17 +333,22 @@ pub async fn action(
 ) -> Response {
     if let Err(status)=operator(&state,&headers,true) { return status.into_response(); }
     let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
-    let row:Result<(String,Option<String>),_>=db.query_row("SELECT status,framework_job_id FROM nexus_tasks WHERE id=?1 AND workspace_id=?2",params![task_id,workspace_id],|r|Ok((r.get(0)?,r.get(1)?)));
-    let Ok((status,job_id))=row else{return StatusCode::NOT_FOUND.into_response()};
+    let row:Result<(String,Option<String>,Option<String>),_>=db.query_row("SELECT status,framework_job_id,framework_console_id FROM nexus_tasks WHERE id=?1 AND workspace_id=?2",params![task_id,workspace_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)));
+    let Ok((status,job_id,console_id))=row else{return StatusCode::NOT_FOUND.into_response()};
     match request.action.as_str() {
         "pause" if status=="queued" || status=="scheduled" => { let _=db.execute("UPDATE nexus_tasks SET status='paused' WHERE id=?1",params![task_id]); }
         "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='queued',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
         "cancel" | "disable" if status=="queued" || status=="scheduled" || status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='cancelled',disabled=1,finished_at=?2 WHERE id=?1",params![task_id,now()]); }
         "stop" if status=="running" => {
             drop(db);
-            if let (Some(session),Some(id))=(state.engine.session.as_ref(),job_id.as_deref()) {
+            let Some(session)=state.engine.session.as_ref() else{return StatusCode::UNAUTHORIZED.into_response();};
+            if let Some(id)=job_id.as_deref() {
                 if session.stop_job(id).await.is_err(){return StatusCode::BAD_GATEWAY.into_response();}
-            } else { return (StatusCode::CONFLICT,Json(json!({"error":"This task is a console worker; no Framework job_id was reported. Stop it from its owning console or cancel its queued successor."}))).into_response(); }
+            } else if let Some(console)=console_id.as_deref() {
+                if session.console_write(console, "\\u{0003}").await.is_err(){return StatusCode::BAD_GATEWAY.into_response();}
+            } else {
+                return (StatusCode::CONFLICT,Json(json!({"error":"No live Framework job or console worker is associated with this task."}))).into_response();
+            }
             let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
             let _=db.execute("UPDATE nexus_tasks SET status='terminated',finished_at=?2 WHERE id=?1",params![task_id,now()]);
         }
