@@ -182,19 +182,21 @@ export function TaskJobManagerView() {
                             </span>
                           </td>
                           <td className="p-2 min-w-[120px]">
-                            <div className="flex items-center gap-2 tabular-nums">
-                              <div className="flex-1 h-1.5 rounded-full bg-dark-surface-container-highest overflow-hidden">
-                                <div
-                                  className={`h-full transition-all ${
-                                    t.progress === 100 ? 'bg-success' : 'bg-dark-primary-container'
-                                  }`}
-                                  style={{ width: `${t.progress}%` }}
-                                />
+                            {t.progress >= 0 ? (
+                              <div className="flex items-center gap-2 tabular-nums">
+                                <div className="flex-1 h-1.5 rounded-full bg-dark-surface-container-highest overflow-hidden">
+                                  <div
+                                    className={`h-full transition-all ${t.progress === 100 ? 'bg-success' : 'bg-dark-primary-container'}`}
+                                    style={{ width: `${t.progress}%` }}
+                                  />
+                                </div>
+                                <span className={t.progress === 100 ? 'text-success' : 'text-dark-on-surface'}>
+                                  {t.progress}%
+                                </span>
                               </div>
-                              <span className={t.progress === 100 ? 'text-success' : 'text-dark-on-surface'}>
-                                {t.progress}%
-                              </span>
-                            </div>
+                            ) : (
+                              <span className="font-label text-label-sm text-dark-on-surface-variant">Not reported</span>
+                            )}
                           </td>
                           <td className="p-2 text-dark-on-surface-variant whitespace-nowrap tabular-nums">
                             {speedLabel}
@@ -291,11 +293,11 @@ export function TaskJobManagerView() {
               <div className="grid grid-cols-3 gap-gutter-xs font-mono tabular-nums">
                 <div className="p-2 rounded bg-dark-surface-container border border-dark-outline-variant">
                   <div className="font-label text-label-sm text-dark-on-surface-variant">IPs Scanned</div>
-                  <div className="text-title-sm text-dark-on-surface mt-0.5">{selectedTask.ipsScanned}</div>
+                  <div className="text-title-sm text-dark-on-surface mt-0.5">{selectedTask.ipsScanned || 'Not reported'}</div>
                 </div>
                 <div className="p-2 rounded bg-dark-surface-container border border-dark-outline-variant">
                   <div className="font-label text-label-sm text-dark-on-surface-variant">Ports Found</div>
-                  <div className="text-title-sm text-dark-on-surface mt-0.5">{selectedTask.portsFound}</div>
+                  <div className="text-title-sm text-dark-on-surface mt-0.5">{selectedTask.portsFound || 'Not reported'}</div>
                 </div>
                 <div className="p-2 rounded bg-dark-surface-container border border-dark-outline-variant">
                   <div className="font-label text-label-sm text-dark-on-surface-variant">Workers</div>
