@@ -817,7 +817,16 @@ impl OperationStore {
                  (id, workspace_id, action, target, port, threads, status, safe_mode,
                   approved, framework_job_id, result, error, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'approved', ?7, 1, NULL, NULL, NULL, ?8, ?8)",
-                params![id, workspace_id, action, target, port, threads, safe_mode as i64, now],
+                params![
+                    id,
+                    workspace_id,
+                    action,
+                    target,
+                    port,
+                    threads,
+                    safe_mode as i64,
+                    now
+                ],
             )?;
         }
         self.record_event(&id, None, "approved", "operation created")?;
