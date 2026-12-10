@@ -234,6 +234,15 @@ pub async fn create(
         return StatusCode::FORBIDDEN.into_response();
     }
     let _safety_guard = state.safety_gate.lock().await;
+    let recon_pending = state.recon_tasks.read().await.iter().any(|task| {
+        matches!(
+            task.get("status").and_then(Value::as_str),
+            Some("QUEUED" | "RUNNING")
+        )
+    });
+    if recon_pending {
+        return StatusCode::CONFLICT.into_response();
+    }
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -322,6 +331,15 @@ pub async fn select(
         return StatusCode::FORBIDDEN.into_response();
     }
     let _safety_guard = state.safety_gate.lock().await;
+    let recon_pending = state.recon_tasks.read().await.iter().any(|task| {
+        matches!(
+            task.get("status").and_then(Value::as_str),
+            Some("QUEUED" | "RUNNING")
+        )
+    });
+    if recon_pending {
+        return StatusCode::CONFLICT.into_response();
+    }
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -386,6 +404,15 @@ pub async fn delete(
         return StatusCode::FORBIDDEN.into_response();
     }
     let _safety_guard = state.safety_gate.lock().await;
+    let recon_pending = state.recon_tasks.read().await.iter().any(|task| {
+        matches!(
+            task.get("status").and_then(Value::as_str),
+            Some("QUEUED" | "RUNNING")
+        )
+    });
+    if recon_pending {
+        return StatusCode::CONFLICT.into_response();
+    }
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
