@@ -252,7 +252,7 @@ fn command_for(
     }
     let command = match request.preset.as_str() {
         "db_nmap" => format!(
-            "db_nmap -sV -O -p {ports} -T{timing} {} {}",
+            "db_nmap -sV -O {port_args} -T{timing} --stats-every 1s {} {}",
             if safe_mode {
                 format!("--max-rate {rate}")
             } else {
@@ -262,7 +262,7 @@ fn command_for(
         )
         .replace("  ", " "),
         "syn" => format!(
-            "db_nmap -sS -Pn -p {ports} -T{timing} {} {}",
+            "db_nmap -sS -Pn {port_args} -T{timing} --stats-every 1s {} {}",
             if safe_mode {
                 format!("--max-rate {rate}")
             } else {
