@@ -57,7 +57,7 @@ export function TaskJobManagerView() {
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrf() },
       body: JSON.stringify(body), cache: 'no-store',
     });
-    const data = await response.json().catch(() => ({})) as { error?: string };
+    const data = await response.json().catch(() => ({})) as { error?: string; items?: { jobs?: unknown } };
     if (!response.ok) throw new Error(data.error ?? 'Task action was rejected.');
     return data;
   }, [csrf]);
@@ -182,8 +182,9 @@ export function TaskJobManagerView() {
     setBusy(true);
     try {
       if (row.external && name === 'stop' && row.framework_job_id) {
-        await post('/api/engine/jobs/' + encodeURIComponent(row.framework_job_id) + '/stop?workspace_id=' + encodeURIComponent(workspace), {});
-        setStream((v) => v.concat('[+] job.stop ' + row.framework_job_id + ' accepted').slice(-500));
+        const result = await post('/api/engine/jobs/' + encodeURIComponent(row.framework_job_id) + '/stop?workspace_id=' + encodeURIComponent(workspace), {});
+        setStream((v) => v.concat('[+] job.stop ' + row.framework_job_id + ' accepted', 'msf6 > jobs -l', JSON.stringify(result.items?.jobs ?? {})).slice(-500));
+        window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { taskId: row.id, line: '[+] job.stop ' + row.framework_job_id + ' accepted', jobs_l: result.items?.jobs } }));
       } else if (!row.external) {
         await post('/api/tasks/' + encodeURIComponent(workspace) + '/tasks/' + encodeURIComponent(row.id) + '/action', { action: name });
       }
