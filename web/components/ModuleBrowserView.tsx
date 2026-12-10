@@ -53,6 +53,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [error, setError] = useState('');
   const [consoleOut, setConsoleOut] = useState<string[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [detailTab, setDetailTab] = useState<'overview' | 'options' | 'targets' | 'references' | 'output'>('overview');
 
   const csrfToken = useCallback(async (): Promise<string> => {
     const cached = sessionStorage.getItem('nexus_csrf_token');
@@ -144,6 +145,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     setError('');
     if (selectedModule.type === 'evasion') {
       setModuleInfo({ description: 'Framework evasion module. This category exposes execution options through the Framework module runner.' });
+      setDetailTab('overview');
       setOptions({});
       setLoadingDetails(false);
       return () => { cancelled = true; };
@@ -154,6 +156,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     ]).then(([info, optionPayload]) => {
       if (cancelled) return;
       setModuleInfo(info);
+      setDetailTab('overview');
       const rawOptions = (optionPayload.options && typeof optionPayload.options === 'object'
         ? optionPayload.options
         : optionPayload) as Record<string, unknown>;
@@ -310,46 +313,123 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                 </span>
               </header>
 
-              <div className="p-gutter-md flex-1 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-headline text-title-md text-dark-on-surface">Module options</h3>
-                  <button type="button" onClick={() => setShowAdvanced((value) => !value)}
-                    className="text-xs text-dark-primary hover:underline">
-                    {showAdvanced ? 'Hide advanced options' : `Show advanced options (${advancedOptions.length})`}
+              <div className="flex items-center gap-1 px-gutter-md pt-3 border-b border-dark-outline-variant overflow-x-auto">
+                {([
+                  ['overview', 'Overview'],
+                  ['options', `Options (${Object.keys(options).length})`],
+                  ['targets', 'Targets'],
+                  ['references', 'References'],
+                  ['output', 'Output'],
+                ] as const).map(([tab, label]) => (
+                  <button key={tab} type="button" onClick={() => setDetailTab(tab)}
+                    className={`px-3 py-2 text-xs font-label border-b-2 whitespace-nowrap ${detailTab === tab ? 'border-dark-primary text-dark-primary' : 'border-transparent text-dark-on-surface-variant hover:text-dark-on-surface'}`}>
+                    {label}
                   </button>
-                </div>
+                ))}
+              </div>
+
+              <div className="p-gutter-md flex-1 flex flex-col gap-3 min-h-[360px]">
                 {loadingDetails ? (
-                  <p className="text-sm text-dark-on-surface-variant">Requesting module.info and module.options from Framework…</p>
+                  <p className="text-sm text-dark-on-surface-variant">Requesting live module metadata and options from Framework…</p>
+                ) : detailTab === 'overview' ? (
+                  <div className="flex flex-col gap-4">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                      {[
+                        ['Rank', asString(moduleInfo.rank) || '—'],
+                        ['Platform', asString(moduleInfo.platform) || '—'],
+                        ['Architecture', asString(moduleInfo.arch) || '—'],
+                        ['Default target', asString(moduleInfo.default_target) || '—'],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded bg-dark-surface-container border border-dark-outline-variant p-3">
+                          <div className="text-[10px] uppercase tracking-wide text-dark-on-surface-variant">{label}</div>
+                          <div className="mt-1 font-mono text-xs text-dark-on-surface break-all">{value}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <h3 className="mb-1 text-sm font-semibold text-dark-on-surface">Description</h3>
+                      <p className="text-sm leading-relaxed text-dark-on-surface-variant">{description}</p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-3">
+                        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-dark-on-surface-variant">Authors</h3>
+                        <div className="text-xs text-dark-on-surface">{Array.isArray(moduleInfo.authors) ? moduleInfo.authors.map(asString).join(', ') : 'Not supplied'}</div>
+                      </div>
+                      <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-3">
+                        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-dark-on-surface-variant">Module metadata</h3>
+                        <div className="space-y-1 text-xs text-dark-on-surface-variant">
+                          <div>Version: <span className="text-dark-on-surface">{asString(moduleInfo.version) || '—'}</span></div>
+                          <div>Disclosure: <span className="text-dark-on-surface">{asString(moduleInfo.disclosure_date) || '—'}</span></div>
+                          <div>License: <span className="text-dark-on-surface">{asString(moduleInfo.license) || '—'}</span></div>
+                          <div>File: <span className="font-mono text-dark-on-surface break-all">{asString(moduleInfo.filepath) || '—'}</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : detailTab === 'options' ? (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-headline text-title-md text-dark-on-surface">Module options</h3>
+                      <button type="button" onClick={() => setShowAdvanced((value) => !value)}
+                        className="text-xs text-dark-primary hover:underline">
+                        {showAdvanced ? 'Hide advanced options' : `Show advanced options (${advancedOptions.length})`}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {visibleOptions.map(([name, option]) => (
+                        <label key={name} className="flex flex-col gap-1 min-w-0">
+                          <span className="font-mono text-xs text-dark-on-surface">
+                            {name}{option.required ? <span className="text-red-400"> *</span> : ''}
+                          </span>
+                          {Array.isArray(option.enums) && option.enums.length > 0 ? (
+                            <select value={option.value} onChange={(event) => updateOption(name, event.target.value)}
+                              className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm text-dark-on-surface">
+                              <option value="">Select…</option>
+                              {option.enums.map((entry) => <option key={asString(entry)} value={asString(entry)}>{asString(entry)}</option>)}
+                            </select>
+                          ) : (
+                            <input value={option.value} onChange={(event) => updateOption(name, event.target.value)}
+                              placeholder={asString(option.default) || `Enter ${name}`}
+                              className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm font-mono text-dark-on-surface outline-none focus:border-dark-primary" />
+                          )}
+                          {option.desc && <span className="text-[11px] leading-snug text-dark-on-surface-variant">{option.desc}</span>}
+                        </label>
+                      ))}
+                      {Object.keys(options).length === 0 && <p className="text-sm text-dark-on-surface-variant">No configurable options were returned for this module.</p>}
+                    </div>
+                  </div>
+                ) : detailTab === 'targets' ? (
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-sm font-semibold text-dark-on-surface">Available targets</h3>
+                    {Array.isArray(moduleInfo.targets) && moduleInfo.targets.length > 0 ? (
+                      <div className="overflow-x-auto rounded border border-dark-outline-variant">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-dark-surface-container text-dark-on-surface-variant"><tr><th className="p-2">ID</th><th className="p-2">Target</th></tr></thead>
+                          <tbody>{moduleInfo.targets.map((target, index) => (
+                            <tr key={index} className="border-t border-dark-outline-variant"><td className="p-2 font-mono text-dark-primary">{index}</td><td className="p-2 text-dark-on-surface">{asString(target)}</td></tr>
+                          ))}</tbody>
+                        </table>
+                      </div>
+                    ) : <p className="text-sm text-dark-on-surface-variant">Framework did not report target variants for this module.</p>}
+                  </div>
+                ) : detailTab === 'references' ? (
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-sm font-semibold text-dark-on-surface">References</h3>
+                    {Array.isArray(moduleInfo.references) && moduleInfo.references.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">{moduleInfo.references.map((reference, index) => (
+                        <span key={index} className="rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1 font-mono text-xs text-dark-on-surface">{asString(reference)}</span>
+                      ))}</div>
+                    ) : <p className="text-sm text-dark-on-surface-variant">No references were supplied by Framework.</p>}
+                  </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {visibleOptions.map(([name, option]) => (
-                      <label key={name} className="flex flex-col gap-1 min-w-0">
-                        <span className="font-mono text-xs text-dark-on-surface">
-                          {name}{option.required ? <span className="text-red-400"> *</span> : ''}
-                        </span>
-                        {Array.isArray(option.enums) && option.enums.length > 0 ? (
-                          <select value={option.value} onChange={(event) => updateOption(name, event.target.value)}
-                            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm text-dark-on-surface">
-                            <option value="">Select…</option>
-                            {option.enums.map((entry) => <option key={asString(entry)} value={asString(entry)}>{asString(entry)}</option>)}
-                          </select>
-                        ) : (
-                          <input value={option.value} onChange={(event) => updateOption(name, event.target.value)}
-                            placeholder={asString(option.default) || `Enter ${name}`}
-                            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm font-mono text-dark-on-surface outline-none focus:border-dark-primary" />
-                        )}
-                        {option.desc && <span className="text-[11px] leading-snug text-dark-on-surface-variant">{option.desc}</span>}
-                      </label>
-                    ))}
-                    {Object.keys(options).length === 0 && (
-                      <p className="text-sm text-dark-on-surface-variant">Framework returned no configurable options for this module.</p>
-                    )}
+                  <div className="max-h-[420px] overflow-y-auto font-mono text-xs text-dark-on-surface-variant space-y-1">
+                    {consoleOut.length === 0 ? <p>No requests have been sent yet.</p> : consoleOut.map((line, index) => <div key={index} className="break-all">{line}</div>)}
                   </div>
                 )}
+
                 <div className="mt-auto pt-3 border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs text-dark-on-surface-variant">
-                    <Info className="h-4 w-4" />
-                    Options are fetched live from the selected Framework module.
+                    <Info className="h-4 w-4" /> Live Framework module data · {Object.keys(options).length} options
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || !['exploit', 'auxiliary'].includes(selectedModule.type)}
