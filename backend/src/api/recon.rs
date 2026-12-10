@@ -427,6 +427,25 @@ pub async fn execute(
         Ok(value) => value,
         Err(error) => return (StatusCode::FORBIDDEN, Json(json!({"error":error}))).into_response(),
     };
+    let active_tasks = state
+        .recon_tasks
+        .read()
+        .await
+        .iter()
+        .filter(|task| task.get("status").and_then(Value::as_str) == Some("RUNNING"))
+        .count();
+    let concurrency_limit = if validation.safe_mode { 1 } else { 3 };
+    if active_tasks >= concurrency_limit {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": format!(
+                    "Recon task limit reached ({concurrency_limit} active task(s)). Wait for an active scan to finish before dispatching another."
+                )
+            })),
+        )
+            .into_response();
+    }
     let Some(session) = state.engine.session.clone() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
