@@ -70,16 +70,26 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     setError('');
     try {
       const results = await Promise.all(MODULE_TYPES.map(async ({ value }) => {
-        const response = await fetch(`/api/modules/${value}`, { cache: 'no-store' });
-        if (!response.ok) {
-          const payload = await response.json().catch(() => ({})) as { error?: string };
-          throw new Error(payload.error ?? `Could not load ${value} modules.`);
+        try {
+          const response = await fetch(`/api/modules/${value}`, { cache: 'no-store' });
+          if (!response.ok) {
+            const payload = await response.json().catch(() => ({})) as { error?: string; detail?: string };
+            const detail = payload.detail ? ` — ${payload.detail}` : '';
+            throw new Error(`${payload.error ?? `Could not load ${value} modules.`}${detail}`);
+          }
+          const payload = await response.json() as { modules?: unknown[] };
+          return (Array.isArray(payload.modules) ? payload.modules : [])
+            .filter((item): item is string => typeof item === 'string')
+            .map((path) => ({ id: `${value}:${path}`, type: value, path }));
+        } catch (cause) {
+          setConsoleOut((current) => [...current, `[!] ${value} catalogue unavailable: ${cause instanceof Error ? cause.message : 'unknown error'}`]);
+          return [];
         }
-        const payload = await response.json() as { modules?: unknown[] };
-        return (payload.modules ?? []).filter((item): item is string => typeof item === 'string')
-          .map((path) => ({ id: `${value}:${path}`, type: value, path }));
       }));
       const allModules = results.flat();
+      if (allModules.length === 0) {
+        throw new Error('Framework returned no modules. Check the RPC connection and module catalogue methods.');
+      }
       setModules(allModules);
       setSelectedPath((current) => current && allModules.some((item) => item.id === current)
         ? current
@@ -94,6 +104,13 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
+
+  useEffect(() => {
+    const first = modules.find((item) => item.type === moduleType);
+    if (first && !modules.some((item) => item.id === selectedPath && item.type === moduleType)) {
+      setSelectedPath(first.id);
+    }
+  }, [modules, moduleType, selectedPath]);
 
   const selectedModule = modules.find((item) => item.id === selectedPath && item.type === moduleType)
     ?? modules.find((item) => item.type === moduleType)
@@ -125,6 +142,12 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoadingDetails(true);
     setError('');
+    if (selectedModule.type === 'evasion') {
+      setModuleInfo({ description: 'Framework evasion module. This category exposes execution options through the Framework module runner.' });
+      setOptions({});
+      setLoadingDetails(false);
+      return () => { cancelled = true; };
+    }
     void Promise.all([
       postModuleAction('info', selectedModule),
       postModuleAction('options', selectedModule),
@@ -329,11 +352,11 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                     Options are fetched live from the selected Framework module.
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || selectedModule.type !== 'exploit'}
+                    <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || !['exploit', 'auxiliary'].includes(selectedModule.type)}
                       className="inline-flex items-center gap-2 rounded border border-dark-outline-variant bg-dark-surface-container-high px-3 py-2 text-sm text-dark-on-surface disabled:opacity-40">
                       <ShieldCheck className="h-4 w-4" /> {checking ? 'Checking…' : 'Check'}
                     </button>
-                    <button type="button" onClick={() => void handleExecute()} disabled={running || loadingDetails}
+                    <button type="button" onClick={() => void handleExecute()} disabled={running || loadingDetails || !['exploit', 'auxiliary', 'post', 'payload', 'evasion'].includes(selectedModule.type)}
                       className="inline-flex items-center gap-2 rounded bg-dark-primary-container px-3 py-2 text-sm font-medium text-dark-on-primary-container disabled:opacity-50">
                       <Play className="h-4 w-4" /> {running ? 'Submitting…' : 'Run Module'}
                     </button>
