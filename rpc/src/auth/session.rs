@@ -506,6 +506,13 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::module::execute_allowlisted(&self.client, &token, rhosts, rport, threads).await
     }
 
+    /// Inspect a single Framework background job without issuing console commands.
+    pub async fn job_info(&self, job_id: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::inventory::job_info(&self.client, &token, job_id).await
+    }
+
     pub async fn stop_session(&self, session_id: u32) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
         let token = self
