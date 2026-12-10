@@ -243,6 +243,11 @@ fn command_for(
     safe_mode: bool,
     rate: u32,
 ) -> Result<(String, Vec<String>), String> {
+    let scope = scope
+        .split(',')
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(",");
     let port_selector = request.ports.as_deref().unwrap_or("top1000");
     let ports = validate_ports(port_selector, request.custom_ports.as_deref())?;
     let port_args = match port_selector {
