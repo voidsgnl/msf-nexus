@@ -15,6 +15,19 @@ use uuid::Uuid;
 
 use crate::{auth::session_cookie, state::AppState};
 
+type FrameworkSession = msf_nexus_rpc::auth::session::FrameworkSession<
+    msf_nexus_rpc::transport::msgpack::MessagePackTransport,
+>;
+
+#[derive(Clone)]
+struct ReconQueueContext {
+    session: Arc<FrameworkSession>,
+    tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
+    events: tokio::sync::broadcast::Sender<String>,
+    queue_gate: Arc<tokio::sync::Mutex<()>>,
+    safety_gate: Arc<tokio::sync::Mutex<()>>,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct IpSpan {
     first: u32,
@@ -475,41 +488,33 @@ pub async fn execute(
         .recon_events
         .send(format!("[*] Recon task {id} queued."));
 
-    let tasks = state.recon_tasks.clone();
-    let events = state.recon_events.clone();
-    let queue_gate = state.recon_queue_gate.clone();
-    let safety_gate = state.safety_gate.clone();
+    let context = ReconQueueContext {
+        session,
+        tasks: state.recon_tasks.clone(),
+        events: state.recon_events.clone(),
+        queue_gate: state.recon_queue_gate.clone(),
+        safety_gate: state.safety_gate.clone(),
+    };
     let workspace_slug = workspace.slug;
     tokio::spawn(async move {
-        run_queued_task(
-            session,
-            workspace_slug,
-            command,
-            id,
-            tasks,
-            events,
-            queue_gate,
-            safety_gate,
-        )
-        .await;
+        run_queued_task(context, workspace_slug, command, id).await;
     });
     (StatusCode::ACCEPTED, Json(task)).into_response()
 }
 
 async fn run_queued_task(
-    session: Arc<
-        msf_nexus_rpc::auth::session::FrameworkSession<
-            msf_nexus_rpc::transport::msgpack::MessagePackTransport,
-        >,
-    >,
+    context: ReconQueueContext,
     workspace: String,
     command: String,
     task_id: String,
-    tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
-    events: tokio::sync::broadcast::Sender<String>,
-    queue_gate: Arc<tokio::sync::Mutex<()>>,
-    safety_gate: Arc<tokio::sync::Mutex<()>>,
 ) {
+    let ReconQueueContext {
+        session,
+        tasks,
+        events,
+        queue_gate,
+        safety_gate,
+    } = context;
     loop {
         let gate = queue_gate.lock().await;
         let (active, oldest_queued) = {
@@ -552,7 +557,7 @@ async fn run_queued_task(
             };
             update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
             drop(gate);
-            let _ = events.send(format!("[*] Recon task {task_id} started.\n{command}"));
+            let _ = events.send(format!("[*] Recon task {task_id} started.\\n{command}"));
             run_task(session, console_id, task_id, tasks, events).await;
             return;
         }
