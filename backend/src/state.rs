@@ -300,7 +300,10 @@ impl WorkspaceStore {
             )?;
         }
 
-        transaction.execute("DELETE FROM workspaces WHERE id = ?1", params![workspace_id])?;
+        transaction.execute(
+            "DELETE FROM workspaces WHERE id = ?1",
+            params![workspace_id],
+        )?;
         transaction.commit()?;
         Ok(Some(workspace))
     }
