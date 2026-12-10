@@ -87,6 +87,10 @@ pub fn router(state: AppState) -> Router {
             get(workspaces::list).post(workspaces::create),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/select",
+            post(workspaces::select),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/loot",
             get(loot::list).post(loot::create),
         )
