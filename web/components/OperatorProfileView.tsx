@@ -144,12 +144,15 @@ Browser-persisted workspace registry
                   key={ws.name}
                   type="button"
                   onClick={() => {
-                    setWorkspace(ws.id);
-                    setSavedNotice(`Switched active workspace scope to ${ws.name}.`);
-                    pushActivity({
-                      tag: '[*]',
-                      tone: 'primary',
-                      text: `Switched active workspace to ${ws.name}`,
+                    void setWorkspace(ws.id).then(() => {
+                      setSavedNotice(`Switched active Framework workspace to ${ws.name}.`);
+                      pushActivity({
+                        tag: '[*]',
+                        tone: 'primary',
+                        text: `Switched active Framework workspace to ${ws.name}`,
+                      });
+                    }).catch((error: unknown) => {
+                      setSavedNotice(error instanceof Error ? error.message : 'Framework workspace selection failed.');
                     });
                   }}
                   className={`w-full text-left rounded p-gutter-sm border transition-colors cursor-pointer flex items-start justify-between gap-3 ${
