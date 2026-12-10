@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use secrecy::SecretString;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::sync::{Mutex, RwLock};
 
 use crate::{
@@ -200,9 +200,40 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .as_ref()
             .cloned()
             .ok_or(RpcError::Authentication)?;
-        let auxiliary = methods::module::list(&self.client, &token, "auxiliary").await?;
-        let exploits = methods::module::list(&self.client, &token, "exploit").await?;
-        Ok(serde_json::json!({"auxiliary": auxiliary, "exploits": exploits}))
+        let mut catalogs = serde_json::Map::new();
+        for module_type in ["auxiliary", "exploit", "post", "payload", "encoder", "nop", "evasion"] {
+            let catalog = methods::module::list(&self.client, &token, module_type).await?;
+            catalogs.insert(module_type.to_owned(), catalog);
+        }
+        Ok(Value::Object(catalogs))
+    }
+
+    /// Retrieve metadata for a module installed in the connected Framework.
+    pub async fn module_info(&self, module_type: &str, name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::module::info(&self.client, &token, module_type, name).await
+    }
+
+    /// Retrieve the live option schema for a Framework module.
+    pub async fn module_options(&self, module_type: &str, name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::module::options(&self.client, &token, module_type, name).await
+    }
+
+    /// Run the Framework's native module check operation.
+    pub async fn module_check(&self, module_type: &str, name: &str, datastore: Map<String, Value>) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::module::check(&self.client, &token, module_type, name, datastore).await
+    }
+
+    /// Execute a selected Framework module with its supplied datastore.
+    pub async fn module_execute(&self, module_type: &str, name: &str, datastore: Map<String, Value>) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        methods::module::execute(&self.client, &token, module_type, name, datastore).await
     }
 
     pub async fn console_create(&self) -> RpcResult<Value> {
