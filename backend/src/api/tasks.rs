@@ -37,11 +37,14 @@ impl Drop for TaskPermit {
     fn drop(&mut self) {
         if let Some(active) = ACTIVE_TASKS.get() {
             if let Ok(mut active) = active.lock() {
-                if let Some(count) = active.get_mut(&self.workspace_id) {
+                let remove = if let Some(count) = active.get_mut(&self.workspace_id) {
                     *count = count.saturating_sub(1);
-                    if *count == 0 {
-                        active.remove(&self.workspace_id);
-                    }
+                    *count == 0
+                } else {
+                    false
+                };
+                if remove {
+                    active.remove(&self.workspace_id);
                 }
             }
         }
