@@ -421,17 +421,17 @@ pub async fn execute(
         )
             .into_response();
     }
-    let (command, warnings) =
-        match command_for(&request, &request.scope, validation.safe_mode, 100) {
-            Ok(value) => value,
-            Err(error) => {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({"error": error})),
-                )
-                    .into_response();
-            }
-        };
+    let (command, warnings) = match command_for(&request, &request.scope, validation.safe_mode, 100)
+    {
+        Ok(value) => value,
+        Err(error) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({"error": error})),
+            )
+                .into_response();
+        }
+    };
     let Some(session) = state.engine.session.clone() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -499,7 +499,11 @@ pub async fn execute(
 }
 
 async fn run_queued_task(
-    session: Arc<msf_nexus_rpc::auth::session::FrameworkSession<msf_nexus_rpc::transport::msgpack::MessagePackTransport>>,
+    session: Arc<
+        msf_nexus_rpc::auth::session::FrameworkSession<
+            msf_nexus_rpc::transport::msgpack::MessagePackTransport,
+        >,
+    >,
     workspace: String,
     command: String,
     task_id: String,
@@ -526,7 +530,10 @@ async fn run_queued_task(
         if active == 0 && oldest_queued.as_deref() == Some(task_id.as_str()) {
             update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
             drop(gate);
-            let console = match session.execute_recon_in_workspace(&workspace, &command).await {
+            let console = match session
+                .execute_recon_in_workspace(&workspace, &command)
+                .await
+            {
                 Ok(value) => value,
                 Err(error) => {
                     tracing::warn!("Queued recon dispatch failed: {error}");
@@ -539,7 +546,9 @@ async fn run_queued_task(
                 Some(value) => value.to_owned(),
                 None => {
                     update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
-                    let _ = events.send(format!("[!] Recon task {task_id} received an invalid console identifier."));
+                    let _ = events.send(format!(
+                        "[!] Recon task {task_id} received an invalid console identifier."
+                    ));
                     return;
                 }
             };
@@ -610,8 +619,7 @@ async fn run_task(
         let completion_marker = output.contains("Nmap done")
             || output.contains("Auxiliary module execution completed")
             || output.contains("Auxiliary module execution finished");
-        let complete =
-            !busy && (saw_busy || completion_marker || idle_polls >= 4);
+        let complete = !busy && (saw_busy || completion_marker || idle_polls >= 4);
         let progress = if complete {
             Some(100)
         } else {
