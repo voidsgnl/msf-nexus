@@ -199,7 +199,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     setError('');
     if (selectedModule.type === 'evasion') {
       setModuleInfo({ description: 'Framework evasion module. This category exposes execution options through the Framework module runner.' });
-      setDetailTab('overview');
+      setShowPayloadPicker(false);
       setOptions({});
       setLoadingDetails(false);
       return () => { cancelled = true; };
