@@ -44,56 +44,120 @@ struct ScopeValidation {
 }
 
 fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), StatusCode> {
-    let auth = state.operator_auth.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let cookie = headers.get(header::COOKIE).and_then(|value| value.to_str().ok());
+    let auth = state
+        .operator_auth
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let cookie = headers
+        .get(header::COOKIE)
+        .and_then(|value| value.to_str().ok());
     let session_id = session_cookie(cookie);
     if csrf {
-        let token = headers.get("x-csrf-token").and_then(|value| value.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), token).map_err(|_| StatusCode::UNAUTHORIZED)
+        let token = headers
+            .get("x-csrf-token")
+            .and_then(|value| value.to_str().ok());
+        auth.validate_csrf(session_id.as_deref(), token)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
-        auth.validate(session_id.as_deref()).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate(session_id.as_deref())
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
 
 fn parse_span(value: &str) -> Result<IpSpan, String> {
     let value = value.trim();
     if let Some((start, end)) = value.split_once('-') {
-        let first = u32::from(start.trim().parse::<Ipv4Addr>().map_err(|_| format!("Invalid IPv4 range start: {start}"))?);
-        let last = u32::from(end.trim().parse::<Ipv4Addr>().map_err(|_| format!("Invalid IPv4 range end: {end}"))?);
-        if first > last { return Err(format!("IP range is reversed: {value}")); }
+        let first = u32::from(
+            start
+                .trim()
+                .parse::<Ipv4Addr>()
+                .map_err(|_| format!("Invalid IPv4 range start: {start}"))?,
+        );
+        let last = u32::from(
+            end.trim()
+                .parse::<Ipv4Addr>()
+                .map_err(|_| format!("Invalid IPv4 range end: {end}"))?,
+        );
+        if first > last {
+            return Err(format!("IP range is reversed: {value}"));
+        }
         return Ok(IpSpan { first, last });
     }
     if let Some((address, prefix)) = value.split_once('/') {
-        let ip = u32::from(address.parse::<Ipv4Addr>().map_err(|_| format!("Invalid CIDR address: {address}"))?);
-        let prefix = prefix.parse::<u8>().map_err(|_| format!("Invalid CIDR prefix: {prefix}"))?;
-        if prefix > 32 { return Err(format!("CIDR prefix is outside 0–32: {value}")); }
-        let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+        let ip = u32::from(
+            address
+                .parse::<Ipv4Addr>()
+                .map_err(|_| format!("Invalid CIDR address: {address}"))?,
+        );
+        let prefix = prefix
+            .parse::<u8>()
+            .map_err(|_| format!("Invalid CIDR prefix: {prefix}"))?;
+        if prefix > 32 {
+            return Err(format!("CIDR prefix is outside 0–32: {value}"));
+        }
+        let mask = if prefix == 0 {
+            0
+        } else {
+            u32::MAX << (32 - prefix)
+        };
         let first = ip & mask;
         let last = first | !mask;
         return Ok(IpSpan { first, last });
     }
-    let ip = u32::from(value.parse::<Ipv4Addr>().map_err(|_| format!("Invalid IPv4 target: {value}"))?);
-    Ok(IpSpan { first: ip, last: ip })
+    let ip = u32::from(
+        value
+            .parse::<Ipv4Addr>()
+            .map_err(|_| format!("Invalid IPv4 target: {value}"))?,
+    );
+    Ok(IpSpan {
+        first: ip,
+        last: ip,
+    })
 }
 
 fn span_within(child: IpSpan, parent: IpSpan) -> bool {
     child.first >= parent.first && child.last <= parent.last
 }
 
-fn validate_scope(state: &AppState, workspace_id: &str, scope: &str) -> Result<(u64, usize), Vec<String>> {
-    let workspaces = state.workspaces.as_ref().ok_or_else(|| vec!["Workspace persistence is unavailable.".to_owned()])?;
-    let workspace = workspaces.get(workspace_id)
+fn validate_scope(
+    state: &AppState,
+    workspace_id: &str,
+    scope: &str,
+) -> Result<(u64, usize), Vec<String>> {
+    let workspaces = state
+        .workspaces
+        .as_ref()
+        .ok_or_else(|| vec!["Workspace persistence is unavailable.".to_owned()])?;
+    let workspace = workspaces
+        .get(workspace_id)
         .map_err(|_| vec!["Workspace lookup failed.".to_owned()])?
         .ok_or_else(|| vec!["Workspace not found.".to_owned()])?;
-    let parent = parse_span(&workspace.cidr).map_err(|_| vec!["The active workspace has no valid IPv4 CIDR boundary configured.".to_owned()])?;
-    let entries: Vec<&str> = scope.split(',').map(str::trim).filter(|value| !value.is_empty()).collect();
-    if entries.is_empty() { return Err(vec!["Enter at least one IP, CIDR subnet or IP range.".to_owned()]); }
-    if entries.len() > 128 { return Err(vec!["A maximum of 128 scope entries is permitted.".to_owned()]); }
+    let parent = parse_span(&workspace.cidr).map_err(|_| {
+        vec!["The active workspace has no valid IPv4 CIDR boundary configured.".to_owned()]
+    })?;
+    let entries: Vec<&str> = scope
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .collect();
+    if entries.is_empty() {
+        return Err(vec![
+            "Enter at least one IP, CIDR subnet or IP range.".to_owned(),
+        ]);
+    }
+    if entries.len() > 128 {
+        return Err(vec![
+            "A maximum of 128 scope entries is permitted.".to_owned(),
+        ]);
+    }
     let mut spans = Vec::new();
     let mut errors = Vec::new();
     for entry in &entries {
         match parse_span(entry) {
-            Ok(span) if !span_within(span, parent) => errors.push(format!("{entry} is outside the workspace boundary {}.", workspace.cidr)),
+            Ok(span) if !span_within(span, parent) => errors.push(format!(
+                "{entry} is outside the workspace boundary {}.",
+                workspace.cidr
+            )),
             Ok(span) => spans.push(span),
             Err(error) => errors.push(error),
         }
@@ -113,8 +177,16 @@ fn validate_scope(state: &AppState, workspace_id: &str, scope: &str) -> Result<(
     for span in &merged {
         total = total.saturating_add(u64::from(span.last) - u64::from(span.first) + 1);
     }
-    if total > 4096 { errors.push("A single reconnaissance request is limited to 4,096 unique addresses.".to_owned()); }
-    if errors.is_empty() { Ok((total, entries.len())) } else { Err(errors) }
+    if total > 4096 {
+        errors.push(
+            "A single reconnaissance request is limited to 4,096 unique addresses.".to_owned(),
+        );
+    }
+    if errors.is_empty() {
+        Ok((total, entries.len()))
+    } else {
+        Err(errors)
+    }
 }
 
 fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String> {
@@ -123,14 +195,29 @@ fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String
         "all" => Ok("1-65535".to_owned()),
         "custom" => {
             let value = custom.unwrap_or_default().trim();
-            if value.is_empty() || value.len() > 256 { return Err("Enter custom ports (for example 22,80,443,8000-8100).".to_owned()); }
+            if value.is_empty() || value.len() > 256 {
+                return Err("Enter custom ports (for example 22,80,443,8000-8100).".to_owned());
+            }
             for item in value.split(',').map(str::trim) {
                 if let Some((start, end)) = item.split_once('-') {
-                    let a = start.parse::<u16>().ok().filter(|v| *v > 0).ok_or_else(|| format!("Invalid port range: {item}"))?;
-                    let b = end.parse::<u16>().ok().filter(|v| *v > 0).ok_or_else(|| format!("Invalid port range: {item}"))?;
-                    if a > b { return Err(format!("Reversed port range: {item}")); }
+                    let a = start
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|v| *v > 0)
+                        .ok_or_else(|| format!("Invalid port range: {item}"))?;
+                    let b = end
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|v| *v > 0)
+                        .ok_or_else(|| format!("Invalid port range: {item}"))?;
+                    if a > b {
+                        return Err(format!("Reversed port range: {item}"));
+                    }
                 } else {
-                    item.parse::<u16>().ok().filter(|v| *v > 0).ok_or_else(|| format!("Invalid port: {item}"))?;
+                    item.parse::<u16>()
+                        .ok()
+                        .filter(|v| *v > 0)
+                        .ok_or_else(|| format!("Invalid port: {item}"))?;
                 }
             }
             Ok(value.to_owned())
@@ -139,28 +226,69 @@ fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String
     }
 }
 
-fn command_for(request: &ReconRequest, scope: &str, safe_mode: bool, rate: u32) -> Result<(String, Vec<String>), String> {
-    let ports = validate_ports(request.ports.as_deref().unwrap_or("top1000"), request.custom_ports.as_deref())?;
+fn command_for(
+    request: &ReconRequest,
+    scope: &str,
+    safe_mode: bool,
+    rate: u32,
+) -> Result<(String, Vec<String>), String> {
+    let ports = validate_ports(
+        request.ports.as_deref().unwrap_or("top1000"),
+        request.custom_ports.as_deref(),
+    )?;
     let timing = request.timing.unwrap_or(3);
-    if !(1..=4).contains(&timing) { return Err("Nmap timing must be between T1 and T4.".to_owned()); }
-    if safe_mode && timing > 3 { return Err("Safe Mode caps Nmap timing at T3.".to_owned()); }
+    if !(1..=4).contains(&timing) {
+        return Err("Nmap timing must be between T1 and T4.".to_owned());
+    }
+    if safe_mode && timing > 3 {
+        return Err("Safe Mode caps Nmap timing at T3.".to_owned());
+    }
     let timing = timing.min(if safe_mode { 3 } else { 4 });
     let mut warnings = Vec::new();
     let command = match request.preset.as_str() {
-        "db_nmap" => format!("db_nmap -sV -O -p {ports} -T{timing} {} {}", if safe_mode { format!("--max-rate {rate}") } else { String::new() }, scope).replace("  ", " "),
-        "syn" => format!("db_nmap -sS -Pn -p {ports} -T{timing} {} {}", if safe_mode { format!("--max-rate {rate}") } else { String::new() }, scope).replace("  ", " "),
+        "db_nmap" => format!(
+            "db_nmap -sV -O -p {ports} -T{timing} {} {}",
+            if safe_mode {
+                format!("--max-rate {rate}")
+            } else {
+                String::new()
+            },
+            scope
+        )
+        .replace("  ", " "),
+        "syn" => format!(
+            "db_nmap -sS -Pn -p {ports} -T{timing} {} {}",
+            if safe_mode {
+                format!("--max-rate {rate}")
+            } else {
+                String::new()
+            },
+            scope
+        )
+        .replace("  ", " "),
         "udp" => {
             if request.ports.as_deref().unwrap_or("top1000") != "top1000" {
                 warnings.push("UDP Fast Scan always uses the Nmap top 100 UDP ports.".to_owned());
             }
-            format!("db_nmap -sU --top-ports 100 -T{timing} {} {}", if safe_mode { format!("--max-rate {rate}") } else { String::new() }, scope).replace("  ", " ")
+            format!(
+                "db_nmap -sU --top-ports 100 -T{timing} {} {}",
+                if safe_mode {
+                    format!("--max-rate {rate}")
+                } else {
+                    String::new()
+                },
+                scope
+            )
+            .replace("  ", " ")
         }
         "smb_http" => {
             if safe_mode {
                 warnings.push("SMB/HTTP auxiliary scanners have no universal packet-rate option. Safe Mode blocks this preset rather than claiming a guaranteed 100 pkt/s ceiling.".to_owned());
                 return Err(warnings.join(" "));
             }
-            format!("use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nrun\nback\nuse auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nrun\nback")
+            format!(
+                "use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nrun\nback\nuse auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nrun\nback"
+            )
         }
         "arp" => {
             if safe_mode {
@@ -175,45 +303,82 @@ fn command_for(request: &ReconRequest, scope: &str, safe_mode: bool, rate: u32) 
 }
 
 fn safe_mode(state: &AppState) -> Result<bool, StatusCode> {
-    state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?
-        .get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+    state
+        .safe_mode
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .get()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-fn build_validation(state: &AppState, request: &ReconRequest) -> Result<ScopeValidation, StatusCode> {
+fn build_validation(
+    state: &AppState,
+    request: &ReconRequest,
+) -> Result<ScopeValidation, StatusCode> {
     let safe = safe_mode(state)?;
     let (total, blocks) = match validate_scope(state, &request.workspace_id, &request.scope) {
         Ok(result) => result,
-        Err(errors) => return Ok(ScopeValidation {
-            valid: false, scope: request.scope.clone(), total_ips: 0, blocks: 0,
-            safe_mode: safe, max_rate: if safe { Some(100) } else { None },
-            timing_ceiling: if safe { 3 } else { 4 }, errors,
-        }),
+        Err(errors) => {
+            return Ok(ScopeValidation {
+                valid: false,
+                scope: request.scope.clone(),
+                total_ips: 0,
+                blocks: 0,
+                safe_mode: safe,
+                max_rate: if safe { Some(100) } else { None },
+                timing_ceiling: if safe { 3 } else { 4 },
+                errors,
+            });
+        }
     };
     let mut errors = Vec::new();
-    if let Err(error) = command_for(request, &request.scope, safe, 100) { errors.push(error); }
+    if let Err(error) = command_for(request, &request.scope, safe, 100) {
+        errors.push(error);
+    }
     Ok(ScopeValidation {
-        valid: errors.is_empty(), scope: request.scope.clone(), total_ips: total, blocks,
-        safe_mode: safe, max_rate: if safe { Some(100) } else { None },
-        timing_ceiling: if safe { 3 } else { 4 }, errors,
+        valid: errors.is_empty(),
+        scope: request.scope.clone(),
+        total_ips: total,
+        blocks,
+        safe_mode: safe,
+        max_rate: if safe { Some(100) } else { None },
+        timing_ceiling: if safe { 3 } else { 4 },
+        errors,
     })
 }
 
-pub async fn validate(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ReconRequest>) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+pub async fn validate(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ReconRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
     match build_validation(&state, &request) {
         Ok(result) => Json(result).into_response(),
         Err(status) => status.into_response(),
     }
 }
 
-pub async fn preview(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ReconRequest>) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+pub async fn preview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ReconRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
     let validation = match build_validation(&state, &request) {
         Ok(value) => value,
         Err(status) => return status.into_response(),
     };
     if !validation.valid {
-        return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({"valid":false,"errors":validation.errors}))).into_response();
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({"valid":false,"errors":validation.errors})),
+        )
+            .into_response();
     }
     let safe = validation.safe_mode;
     match command_for(&request, &request.scope, safe, 100) {
@@ -222,40 +387,75 @@ pub async fn preview(State(state): State<AppState>, headers: HeaderMap, Json(req
             "total_ips": validation.total_ips, "safe_mode": safe,
             "max_rate": validation.max_rate, "timing_ceiling": validation.timing_ceiling,
             "warnings": warnings
-        })).into_response(),
-        Err(error) => (StatusCode::FORBIDDEN, Json(json!({"valid":false,"errors":[error]}))).into_response(),
+        }))
+        .into_response(),
+        Err(error) => (
+            StatusCode::FORBIDDEN,
+            Json(json!({"valid":false,"errors":[error]})),
+        )
+            .into_response(),
     }
 }
 
-pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ReconRequest>) -> Response {
-    if let Err(status) = operator_session(&state, &headers, true) { return status.into_response(); }
+pub async fn execute(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ReconRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
     let _safety_guard = state.safety_gate.lock().await;
     let validation = match build_validation(&state, &request) {
         Ok(value) => value,
         Err(status) => return status.into_response(),
     };
     if !validation.valid {
-        return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({"error":validation.errors.join(" "),"errors":validation.errors}))).into_response();
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({"error":validation.errors.join(" "),"errors":validation.errors})),
+        )
+            .into_response();
     }
-    let (command, warnings) = match command_for(&request, &request.scope, validation.safe_mode, 100) {
+    let (command, warnings) = match command_for(&request, &request.scope, validation.safe_mode, 100)
+    {
         Ok(value) => value,
         Err(error) => return (StatusCode::FORBIDDEN, Json(json!({"error":error}))).into_response(),
     };
-    let Some(session) = state.engine.session.clone() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    let workspace = match state.workspaces.as_ref().and_then(|store| store.get(&request.workspace_id).ok().flatten()) {
+    let Some(session) = state.engine.session.clone() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let workspace = match state
+        .workspaces
+        .as_ref()
+        .and_then(|store| store.get(&request.workspace_id).ok().flatten())
+    {
         Some(value) => value,
         None => return StatusCode::NOT_FOUND.into_response(),
     };
-    let console = match session.execute_recon_in_workspace(&workspace.slug, &command).await {
+    let console = match session
+        .execute_recon_in_workspace(&workspace.slug, &command)
+        .await
+    {
         Ok(value) => value,
         Err(error) => {
             tracing::warn!("Recon command dispatch failed: {error}");
-            return (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework rejected the reconnaissance command."}))).into_response();
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({"error":"Framework rejected the reconnaissance command."})),
+            )
+                .into_response();
         }
     };
     let console_id = match console.get("console_id").and_then(Value::as_str) {
         Some(value) => value.to_owned(),
-        None => return (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework returned an invalid console identifier."}))).into_response(),
+        None => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({"error":"Framework returned an invalid console identifier."})),
+            )
+                .into_response();
+        }
     };
     let id = format!("recon-{}", Uuid::new_v4());
     let task = json!({
@@ -269,7 +469,9 @@ pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(req
         tasks.insert(0, task.clone());
         tasks.truncate(50);
     }
-    let _ = state.recon_events.send(format!("[*] Recon task {id} started\n{command}"));
+    let _ = state
+        .recon_events
+        .send(format!("[*] Recon task {id} started\n{command}"));
     let session = session.clone();
     let tasks = state.recon_tasks.clone();
     let events = state.recon_events.clone();
@@ -280,11 +482,18 @@ pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(req
 }
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 async fn run_task(
-    session: Arc<msf_nexus_rpc::auth::session::FrameworkSession<msf_nexus_rpc::transport::msgpack::MessagePackTransport>>,
+    session: Arc<
+        msf_nexus_rpc::auth::session::FrameworkSession<
+            msf_nexus_rpc::transport::msgpack::MessagePackTransport,
+        >,
+    >,
     console_id: String,
     task_id: String,
     tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
@@ -304,20 +513,41 @@ async fn run_task(
                 break;
             }
         };
-        if let Some(data) = response.get("data").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+        if let Some(data) = response
+            .get("data")
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+        {
             output.push_str(data);
-            if output.len() > 200_000 { output = output[output.len()-200_000..].to_owned(); }
+            if output.len() > 200_000 {
+                output = output[output.len() - 200_000..].to_owned();
+            }
             let _ = events.send(data.to_owned());
         }
-        let busy = response.get("busy").and_then(Value::as_bool).unwrap_or(true);
+        let busy = response
+            .get("busy")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
         saw_busy |= busy;
         let hosts_alive = output.matches("Nmap scan report for").count() as u64;
         let completion_marker = output.contains("Nmap done")
             || output.contains("Auxiliary module execution completed")
             || output.contains("Auxiliary module execution finished");
         let complete = !busy && (saw_busy || completion_marker);
-        let progress = if complete { Some(100) } else { progress_from_output(&output) };
-        update_task_metrics(&tasks, &task_id, if complete { "COMPLETED" } else { "RUNNING" }, progress, hosts_alive, &output).await;
+        let progress = if complete {
+            Some(100)
+        } else {
+            progress_from_output(&output)
+        };
+        update_task_metrics(
+            &tasks,
+            &task_id,
+            if complete { "COMPLETED" } else { "RUNNING" },
+            progress,
+            hosts_alive,
+            &output,
+        )
+        .await;
         if complete {
             let _ = session.console_destroy(&console_id).await;
             let _ = events.send(format!("[+] Recon task {task_id} completed."));
@@ -335,23 +565,46 @@ async fn run_task(
 fn progress_from_output(output: &str) -> Option<u64> {
     output.lines().rev().find_map(|line| {
         let marker = line.find("% done")?;
-        let value = line[..marker].split_whitespace().last()?.parse::<f64>().ok()?;
+        let value = line[..marker]
+            .split_whitespace()
+            .last()?
+            .parse::<f64>()
+            .ok()?;
         Some(value.clamp(0.0, 99.0).round() as u64)
     })
 }
 
-async fn update_task(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: Option<u64>, output: &str) {
+async fn update_task(
+    tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>,
+    id: &str,
+    status: &str,
+    progress: Option<u64>,
+    output: &str,
+) {
     let mut items = tasks.write().await;
-    if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(id)) {
+    if let Some(task) = items
+        .iter_mut()
+        .find(|item| item.get("id").and_then(Value::as_str) == Some(id))
+    {
         task["status"] = json!(status);
         task["progress"] = progress.map_or(Value::Null, |value| json!(value));
         task["output"] = json!(output);
     }
 }
 
-async fn update_task_metrics(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: Option<u64>, hosts: u64, output: &str) {
+async fn update_task_metrics(
+    tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>,
+    id: &str,
+    status: &str,
+    progress: Option<u64>,
+    hosts: u64,
+    output: &str,
+) {
     let mut items = tasks.write().await;
-    if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(id)) {
+    if let Some(task) = items
+        .iter_mut()
+        .find(|item| item.get("id").and_then(Value::as_str) == Some(id))
+    {
         task["status"] = json!(status);
         task["progress"] = progress.map_or(Value::Null, |value| json!(value));
         task["hosts_alive"] = json!(hosts);
@@ -359,23 +612,53 @@ async fn update_task_metrics(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &
     }
 }
 
-pub async fn tasks(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
-    let items = state.recon_tasks.read().await.iter()
+pub async fn tasks(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(workspace_id): Path<String>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
+    let items = state
+        .recon_tasks
+        .read()
+        .await
+        .iter()
         .filter(|task| task.get("workspace_id").and_then(Value::as_str) == Some(&workspace_id))
-        .cloned().collect::<Vec<_>>();
+        .cloned()
+        .collect::<Vec<_>>();
     Json(json!({"tasks":items})).into_response()
 }
 
-pub async fn hosts(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
-    let Some(workspace) = state.workspaces.as_ref().and_then(|store| store.get(&workspace_id).ok().flatten()) else {
+pub async fn hosts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(workspace_id): Path<String>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
+    let Some(workspace) = state
+        .workspaces
+        .as_ref()
+        .and_then(|store| store.get(&workspace_id).ok().flatten())
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Some(session) = state.engine.session.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    match session.db_host_inventory_in_workspace(&workspace.slug).await {
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    match session
+        .db_host_inventory_in_workspace(&workspace.slug)
+        .await
+    {
         Ok(items) => Json(json!({"inventory":items})).into_response(),
-        Err(_) => (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework host/service inventory is unavailable."}))).into_response(),
+        Err(_) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({"error":"Framework host/service inventory is unavailable."})),
+        )
+            .into_response(),
     }
 }
 
@@ -397,7 +680,10 @@ pub async fn match_modules(
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let inventory = match session.db_host_inventory_in_workspace(&workspace.slug).await {
+    let inventory = match session
+        .db_host_inventory_in_workspace(&workspace.slug)
+        .await
+    {
         Ok(value) => value,
         Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
     };
@@ -517,10 +803,14 @@ pub async fn match_modules(
                     .split(|character: char| !character.is_ascii_alphanumeric())
                     .filter(|token| token.len() > 3)
                     .collect();
-                for path in exploit_names.iter().filter(|path| {
-                    let path = path.to_lowercase();
-                    tokens.iter().any(|token| path.contains(token))
-                }).take(5) {
+                for path in exploit_names
+                    .iter()
+                    .filter(|path| {
+                        let path = path.to_lowercase();
+                        tokens.iter().any(|token| path.contains(token))
+                    })
+                    .take(5)
+                {
                     candidates.push(json!({
                         "path":path,
                         "type":"exploit",
@@ -554,7 +844,6 @@ pub async fn match_modules(
     }))
     .into_response()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -609,14 +898,13 @@ mod tests {
     fn overlapping_scope_entries_are_counted_once_and_bound_to_workspace() {
         let path = std::env::temp_dir().join(format!("msf-nexus-recon-{}.db", Uuid::new_v4()));
         let store = WorkspaceStore::open(&path).unwrap();
-        store.create("scope_test", "10.20.0.0/24", "Recon scope test").unwrap();
+        store
+            .create("scope_test", "10.20.0.0/24", "Recon scope test")
+            .unwrap();
         let workspace = store.list().unwrap().remove(0);
         let state = AppState::new(EngineRuntime::not_configured()).with_workspaces(Some(store));
-        let (count, blocks) = validate_scope(
-            &state,
-            &workspace.id,
-            "10.20.0.0/25,10.20.0.64/26",
-        ).unwrap();
+        let (count, blocks) =
+            validate_scope(&state, &workspace.id, "10.20.0.0/25,10.20.0.64/26").unwrap();
         assert_eq!(count, 128);
         assert_eq!(blocks, 2);
         assert!(validate_scope(&state, &workspace.id, "10.20.1.0/24").is_err());
