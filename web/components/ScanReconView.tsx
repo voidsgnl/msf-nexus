@@ -48,10 +48,10 @@ export function ScanReconView() {
 
   const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset);
 
-  const ipCount = useMemo(() => {
-    const parts = scopeInput.split(',').filter((s) => s.trim().length > 0);
-    return parts.length * 256;
-  }, [scopeInput]);
+  const scopeBlocks = useMemo(
+    () => scopeInput.split(',').filter((entry) => entry.trim().length > 0).length,
+    [scopeInput]
+  );
 
   const filteredHosts = useMemo(() => {
     const q = hostSearch.trim().toLowerCase();
@@ -77,7 +77,7 @@ export function ScanReconView() {
     setReconLogs((prev) => [
       ...prev,
       `[*] Dry Run Preview: ${preset?.cmd ?? ''} ${scopeInput} (Ports: ${portProfile}, Timing: ${timingProfile}, Rate: ${taskSettings.packetRateLimit} pkt/s)`,
-      '[DEMO] Preview only. No network validation or scan was performed.',
+      '[*] Preview only. This checks the selected parameters; it does not validate reachability or send network traffic.',
     ]);
   };
 
@@ -139,7 +139,7 @@ export function ScanReconView() {
                 Clear Scope
               </button>
               <span className="px-2 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant whitespace-nowrap tabular-nums shrink-0">
-                {ipCount} IPs
+                {scopeBlocks} scope blocks
               </span>
             </div>
           </div>
@@ -278,16 +278,16 @@ export function ScanReconView() {
 
           <div className="grid grid-cols-3 gap-gutter-xs pt-gutter-sm border-t border-dark-outline-variant font-mono tabular-nums">
             <div>
-              <div className="font-label text-label-sm text-dark-on-surface-variant">Total Packets Sent</div>
-              <div className="text-[16px] font-bold text-dark-on-surface">24,812</div>
+              <div className="font-label text-label-sm text-dark-on-surface-variant">Known Hosts</div>
+              <div className="text-[16px] font-bold text-dark-on-surface">{hosts.length}</div>
             </div>
             <div>
-              <div className="font-label text-label-sm text-dark-on-surface-variant">Packet Rate</div>
-              <div className="text-[16px] font-bold text-dark-on-surface">92 pkt/s</div>
+              <div className="font-label text-label-sm text-dark-on-surface-variant">Tracked Jobs</div>
+              <div className="text-[16px] font-bold text-dark-on-surface">{tasks.length}</div>
             </div>
             <div>
-              <div className="font-label text-label-sm text-dark-on-surface-variant">Hosts Alive</div>
-              <div className="text-[16px] font-bold text-dark-on-surface">32 / {ipCount}</div>
+              <div className="font-label text-label-sm text-dark-on-surface-variant">Scope Blocks</div>
+              <div className="text-[16px] font-bold text-dark-on-surface">{scopeBlocks}</div>
             </div>
           </div>
         </section>
@@ -355,7 +355,7 @@ export function ScanReconView() {
                     </td>
                     <td className="p-2 text-dark-on-surface-variant">{h.banners}</td>
                     <td className="p-2 font-body text-label-sm text-dark-primary">
-                      {h.osShort === 'Win' ? '3 scanners' : '2 auxiliary'}
+                      —
                     </td>
                     <td className="p-2 text-dark-on-surface tabular-nums">{h.confidence}%</td>
                     <td className="p-2">
