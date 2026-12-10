@@ -205,6 +205,33 @@ impl WorkspaceStore {
         })
     }
 
+    pub fn set_active(&self, workspace_id: &str) -> rusqlite::Result<Option<WorkspaceRecord>> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?1)",
+            params![workspace_id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(None);
+        }
+        transaction.execute(
+            "UPDATE workspaces SET status = CASE WHEN id = ?1 THEN 'active' ELSE 'standby' END,
+             updated_at = ?2",
+            params![
+                workspace_id,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs()
+            ],
+        )?;
+        transaction.commit()?;
+        drop(connection);
+        self.get(workspace_id)
+    }
+
     pub fn get(&self, workspace_id: &str) -> rusqlite::Result<Option<WorkspaceRecord>> {
         let connection = self.lock()?;
         let result = connection.query_row(
