@@ -45,7 +45,7 @@ const PAYLOAD_PRESETS: { label: string; payload: string; protocol: ListenerHandl
 ];
 
 export function ListenersView() {
-  const { workspace, listeners, addListener, toggleListenerStatus, sessions, pushActivity } =
+  const { workspace, listeners, addListener, toggleListenerStatus, sessions } =
     useNexus();
 
   const [selectedId, setSelectedId] = useState<string>(listeners[0]?.id || '');
@@ -248,7 +248,7 @@ export function ListenersView() {
               type="submit"
               className="w-full px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap"
             >
-              Start Listener
+              Save Configuration
             </button>
           </div>
         </form>
@@ -276,7 +276,7 @@ export function ListenersView() {
                     <th className="py-2 px-3">Bind LHOST:LPORT</th>
                     <th className="py-2 px-3">Protocol</th>
                     <th className="py-2 px-3">Sessions</th>
-                    <th className="py-2 px-3">Started</th>
+                    <th className="py-2 px-3">Configured</th>
                     <th className="py-2 px-3">Status</th>
                     <th className="py-2 px-3">Actions</th>
                   </tr>
@@ -306,7 +306,7 @@ export function ListenersView() {
                             {lst.protocol}
                           </span>
                         </td>
-                        <td className="py-2 px-3 text-dark-on-surface tabular-nums">{lst.sessionsCount}</td>
+                        <td className="py-2 px-3 text-dark-on-surface tabular-nums">—</td>
                         <td className="py-2 px-3 text-dark-on-surface-variant tabular-nums whitespace-nowrap">
                           {lst.startedAt}
                         </td>
@@ -343,7 +343,6 @@ export function ListenersView() {
                                 </>
                               )}
                             </button>
-                   </button>
                           </div>
                         </td>
                       </tr>
@@ -377,29 +376,9 @@ export function ListenersView() {
                 Manage Pivots in Sessions
               </Link>
             </header>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm">
-              {INITIAL_PIVOT_ROUTES.map((route) => (
-                <div
-                  key={route.id}
-                  className="rounded bg-dark-surface-container border border-dark-outline-variant p-gutter-sm flex flex-col gap-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-mono-md text-dark-primary font-medium tabular-nums">
-                      {route.subnet}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
-                      {route.status}
-                    </span>
-                  </div>
-                  <div className="font-body text-body-sm text-dark-on-surface">
-                    Gateway: <span className="font-mono text-mono-sm">{route.gatewaySession}</span>
-                  </div>
-                  <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-                    Interface path: {route.iface}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <p className="font-body text-body-sm text-dark-on-surface-variant">
+              Pivot route inventory is not yet connected to Framework RPC. No sample routes are displayed.
+            </p>
           </section>
         </div>
 
@@ -436,17 +415,10 @@ export function ListenersView() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      toggleListenerStatus(selectedListener.id);
-                      pushActivity({
-                        tag: '[*]',
-                        tone: 'primary',
-                        text: `Toggled listener ${selectedListener.name}`,
-                      });
-                    }}
+                    onClick={() => void handleToggleListener(selectedListener)}
                     className="flex-1 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer"
                   >
-                    {selectedListener.status === 'Listening' ? 'Pause Handler' : 'Resume Handler'}
+                    {selectedListener.status === 'Listening' ? 'Pause Handler' : 'Start Handler'}
                   </button>
                   <button
                     type="button"
