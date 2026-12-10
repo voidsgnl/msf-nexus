@@ -352,10 +352,7 @@ pub async fn hosts(State(state): State<AppState>, headers: HeaderMap, Path(works
         return StatusCode::NOT_FOUND.into_response();
     };
     let Some(session) = state.engine.session.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    if session.db_set_workspace(&workspace.slug).await.is_err() {
-        return (StatusCode::BAD_GATEWAY, Json(json!({"error":"Could not select the requested Framework workspace."}))).into_response();
-    }
-    match session.db_host_inventory().await {
+    match session.db_host_inventory_in_workspace(&workspace.slug).await {
         Ok(items) => Json(json!({"inventory":items})).into_response(),
         Err(_) => (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework host/service inventory is unavailable."}))).into_response(),
     }
@@ -367,12 +364,15 @@ pub async fn match_modules(State(state): State<AppState>, headers: HeaderMap, Pa
         return StatusCode::NOT_FOUND.into_response();
     };
     let Some(session) = state.engine.session.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    if session.db_set_workspace(&workspace.slug).await.is_err() { return StatusCode::BAD_GATEWAY.into_response(); }
-    let inventory = match session.db_host_inventory().await {
+    let inventory = match session.db_host_inventory_in_workspace(&workspace.slug).await {
         Ok(value) => value,
         Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
     };
+    let hosts = inventory.get("hosts").and_then(Value::as_array).cloned().unwrap_or_default();
     let services = inventory.get("services").and_then(Value::as_array).cloned().unwrap_or_default();
+    let host_addresses: std::collections::HashMap<String, String> = hosts.iter().filter_map(|host| {
+        Some((host.get("id")?.to_string().trim_matches('"').to_owned(), host.get("address")?.as_str()?.to_owned()))
+    }).collect();
     let mut matches = Vec::new();
     for service in services {
         let port = service.get("port").and_then(Value::as_u64).unwrap_or(0);
@@ -395,7 +395,9 @@ pub async fn match_modules(State(state): State<AppState>, headers: HeaderMap, Pa
             candidates.push(json!({"path":"auxiliary/scanner/rdp/rdp_scanner","type":"auxiliary","reason":"RDP service or port 3389 detected"}));
         }
         if !candidates.is_empty() {
-            matches.push(json!({"host":service.get("host").or_else(|| service.get("host_id")), "port":port,"service":name,"candidates":candidates}));
+            let host_id = service.get("host_id").map(|value| value.to_string().trim_matches('"').to_owned()).unwrap_or_default();
+            let address = host_addresses.get(&host_id).cloned().unwrap_or_default();
+            matches.push(json!({"host":address,"host_id":host_id,"port":port,"service":name,"candidates":candidates}));
         }
     }
     Json(json!({"matches":matches,"source":"observed service names and ports","automatic_execution":false})).into_response()
