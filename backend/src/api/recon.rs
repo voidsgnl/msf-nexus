@@ -155,11 +155,6 @@ fn validate_scope(scope: &str) -> Result<(u64, usize), Vec<String>> {
             "Enter at least one IP, CIDR subnet or IP range.".to_owned(),
         ]);
     }
-    if entries.len() > 128 {
-        return Err(vec![
-            "A maximum of 128 scope entries is permitted.".to_owned(),
-        ]);
-    }
     let mut spans = Vec::new();
     let mut errors = Vec::new();
     for entry in &entries {
@@ -182,11 +177,6 @@ fn validate_scope(scope: &str) -> Result<(u64, usize), Vec<String>> {
     }
     for span in &merged {
         total = total.saturating_add(u64::from(span.last) - u64::from(span.first) + 1);
-    }
-    if total > 4096 {
-        errors.push(
-            "A single reconnaissance request is limited to 4,096 unique addresses.".to_owned(),
-        );
     }
     if errors.is_empty() {
         Ok((total, entries.len()))
@@ -1119,7 +1109,6 @@ pub async fn match_modules(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{EngineRuntime, WorkspaceStore};
 
     fn request(preset: &str, timing: u8) -> ReconRequest {
         ReconRequest {
