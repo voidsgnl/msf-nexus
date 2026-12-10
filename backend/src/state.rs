@@ -816,11 +816,11 @@ impl OperationStore {
                 "INSERT INTO operations
                  (id, workspace_id, action, target, port, threads, status, safe_mode,
                   approved, framework_job_id, result, error, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'awaiting_approval', ?7, 0, NULL, NULL, NULL, ?8, ?8)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'approved', ?7, 1, NULL, NULL, NULL, ?8, ?8)",
                 params![id, workspace_id, action, target, port, threads, safe_mode as i64, now],
             )?;
         }
-        self.record_event(&id, None, "awaiting_approval", "operation created")?;
+        self.record_event(&id, None, "approved", "operation created")?;
         self.get(&id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
     }
 
@@ -871,40 +871,6 @@ impl OperationStore {
             Ok(operation_record(row, result_json))
         })?;
         rows.collect()
-    }
-
-    pub fn approve(&self, operation_id: &str) -> rusqlite::Result<Option<OperationRecord>> {
-        let current = {
-            let connection = self.lock()?;
-            connection
-                .query_row(
-                    "SELECT status FROM operations WHERE id = ?1",
-                    params![operation_id],
-                    |row| row.get::<_, String>(0),
-                )
-                .optional()?
-        };
-        let Some(current) = current else {
-            return Ok(None);
-        };
-        if current != "awaiting_approval" {
-            return self.get(operation_id);
-        }
-        {
-            let connection = self.lock()?;
-            connection.execute(
-                "UPDATE operations SET approved = 1, status = 'approved', updated_at = ?1
-                 WHERE id = ?2",
-                params![Self::now(), operation_id],
-            )?;
-        }
-        self.record_event(
-            operation_id,
-            Some("awaiting_approval"),
-            "approved",
-            "operation approved",
-        )?;
-        self.get(operation_id)
     }
 
     pub fn transition(
@@ -1203,15 +1169,8 @@ mod tests {
                 true,
             )
             .expect("operation should be created");
-        assert_eq!(operation.status, "awaiting_approval");
-        assert!(!operation.approved);
-
-        let approved = store
-            .approve(&operation.id)
-            .expect("approval lookup")
-            .expect("operation should exist");
-        assert_eq!(approved.status, "approved");
-        assert!(approved.approved);
+        assert_eq!(operation.status, "approved");
+        assert!(operation.approved);
 
         let running = store
             .transition(
