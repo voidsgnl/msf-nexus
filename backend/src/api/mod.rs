@@ -186,10 +186,6 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/preferences",
             get(domain::preferences).post(domain::update_preferences),
         )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/audit",
-            get(domain::list_audit),
-        )
         .merge(auth_routes)
         .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
         .with_state(state)
