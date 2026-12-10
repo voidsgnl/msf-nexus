@@ -221,9 +221,13 @@ pub async fn results(
         return status.into_response();
     }
     if !valid_run_uuid(&body.uuid) {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({
-            "error": "A valid 24-character Framework module run UUID is required."
-        }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "A valid 24-character Framework module run UUID is required."
+            })),
+        )
+            .into_response();
     }
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::UNAUTHORIZED.into_response();
@@ -244,9 +248,13 @@ pub async fn ack(
         return status.into_response();
     }
     if !valid_run_uuid(&body.uuid) {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({
-            "error": "A valid 24-character Framework module run UUID is required."
-        }))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "A valid 24-character Framework module run UUID is required."
+            })),
+        )
+            .into_response();
     }
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::UNAUTHORIZED.into_response();
