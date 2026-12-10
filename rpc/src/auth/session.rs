@@ -266,6 +266,31 @@ impl<T: RpcTransport> FrameworkSession<T> {
         }))
     }
 
+    /// Select a Framework workspace and retrieve its host/service inventory atomically.
+    pub async fn db_host_inventory_in_workspace(&self, workspace: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::db::set_workspace(&self.client, &token, workspace).await?;
+        let hosts = methods::db::hosts(&self.client, &token).await?;
+        let services = methods::db::services(&self.client, &token).await?;
+        let hosts = hosts.get("hosts").cloned().ok_or_else(|| {
+            RpcError::Decode("db.hosts returned no host inventory.".to_owned())
+        })?;
+        let services = services.get("services").cloned().ok_or_else(|| {
+            RpcError::Decode("db.services returned no service inventory.".to_owned())
+        })?;
+        if !hosts.is_array() || !services.is_array() {
+            return Err(RpcError::Decode("Framework returned an invalid host/service inventory shape.".to_owned()));
+        }
+        Ok(serde_json::json!({"hosts": hosts, "services": services}))
+    }
+
     /// Read host and service inventory under one workspace-selection lock.
     pub async fn db_host_inventory(&self) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
