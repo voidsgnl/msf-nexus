@@ -163,6 +163,42 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::db::add_workspace(&self.client, &token, name).await
     }
 
+    /// Ensure a Framework workspace exists and select it without allowing
+    /// another RPC request to interleave between the database operations.
+    pub async fn ensure_workspace_selected(&self, name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        let status = methods::db::status(&self.client, &token).await?;
+        if !status
+            .get("db")
+            .and_then(Value::as_str)
+            .is_some_and(|database| !database.is_empty())
+        {
+            return Err(RpcError::Framework(
+                "Metasploit Framework database is not connected.".to_owned(),
+            ));
+        }
+        let inventory = methods::db::workspaces(&self.client, &token).await?;
+        let exists = inventory
+            .get("workspaces")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.iter().any(|item| {
+                    item.get("name").and_then(Value::as_str) == Some(name)
+                })
+            });
+        if !exists {
+            methods::db::add_workspace(&self.client, &token, name).await?;
+        }
+        methods::db::set_workspace(&self.client, &token, name).await
+    }
+
     /// Select a workspace in the Framework database.
     pub async fn db_set_workspace(&self, name: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
