@@ -1167,6 +1167,7 @@ mod tests {
         );
         assert_eq!(framework_job_ids(&wrapped), HashSet::from(["9".to_owned()]));
         assert!(framework_job_ids(&json!({"jobs": []})).is_empty());
+        assert!(framework_job_ids(&json!({})).is_empty());
     }
 
     #[test]
