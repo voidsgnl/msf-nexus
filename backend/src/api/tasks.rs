@@ -362,7 +362,10 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
 
     loop {
         let framework_jobs = session.jobs().await.unwrap_or_else(|_| json!({}));
-        let framework_count = framework_jobs.as_object().map(|jobs| jobs.len()).unwrap_or(0);
+        let framework_count = framework_jobs
+            .as_object()
+            .map(|jobs| jobs.len())
+            .unwrap_or(0);
         let claimed = {
             let active = ACTIVE_TASKS.get_or_init(|| Mutex::new(HashMap::new()));
             if let Ok(mut active) = active.lock() {
