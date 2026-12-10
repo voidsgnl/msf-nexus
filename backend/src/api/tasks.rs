@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn safe_mode_builds_a_rate_limited_nmap_command() {
-        let (_, command) = command_for("db_nmap", "10.20.0.0/24", true, 100).unwrap();
+        let (_, command) = command_for("db_nmap", "10.20.0.0/24", true).unwrap();
         assert!(command.contains("-T3"));
         assert!(command.contains("--max-rate 100"));
     }
