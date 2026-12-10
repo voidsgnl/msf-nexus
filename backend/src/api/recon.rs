@@ -68,7 +68,11 @@ struct ScopeValidation {
     errors: Vec<String>,
 }
 
-fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<String, StatusCode> {
+fn operator_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    csrf: bool,
+) -> Result<String, StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
@@ -221,7 +225,11 @@ fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String
             if value.is_empty() || value.len() > 256 {
                 return Err("Enter custom ports (for example 22,80,443,8000-8100).".to_owned());
             }
-            let normalized = value.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+            let normalized = value
+                .split(',')
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(",");
             for item in normalized.split(',') {
                 if let Some((start, end)) = item.split_once('-') {
                     let a = start
