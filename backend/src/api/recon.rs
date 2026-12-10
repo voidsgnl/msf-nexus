@@ -238,15 +238,15 @@ fn command_for(
         request.ports.as_deref().unwrap_or("top1000"),
         request.custom_ports.as_deref(),
     )?;
-    let timing = request.timing.unwrap_or(3);
-    if !(1..=4).contains(&timing) {
+    let requested_timing = request.timing.unwrap_or(3);
+    if !(1..=4).contains(&requested_timing) {
         return Err("Nmap timing must be between T1 and T4.".to_owned());
     }
-    if safe_mode && timing > 3 {
-        return Err("Safe Mode caps Nmap timing at T3.".to_owned());
-    }
-    let timing = timing.min(if safe_mode { 3 } else { 4 });
+    let timing = requested_timing.min(if safe_mode { 3 } else { 4 });
     let mut warnings = Vec::new();
+    if safe_mode && requested_timing > 3 {
+        warnings.push("Safe Mode reduced the requested timing template to T3.".to_owned());
+    }
     let command = match request.preset.as_str() {
         "db_nmap" => format!(
             "db_nmap -sV -O -p {ports} -T{timing} {} {}",
@@ -894,7 +894,11 @@ mod tests {
         assert!(command.contains("--max-rate 100"));
         assert!(command.contains("-T3"));
         assert!(command.contains("db_nmap -sV -O"));
-        assert!(command_for(&request("db_nmap", 4), "10.20.0.10", true, 100).is_err());
+        let (capped, warnings) =
+            command_for(&request("db_nmap", 4), "10.20.0.10", true, 100).unwrap();
+        assert!(capped.contains("-T3"));
+        assert!(!capped.contains("-T4"));
+        assert!(!warnings.is_empty());
     }
 
     #[test]
