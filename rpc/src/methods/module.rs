@@ -269,7 +269,11 @@ mod tests {
     #[test]
     fn catalog_response_extracts_framework_modules_array() {
         let response = json!({"modules": ["scanner/smb/smb_version", "scanner/http/title"]});
-        let modules = response.get("modules").and_then(Value::as_array).cloned().unwrap();
+        let modules = response
+            .get("modules")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap();
         assert_eq!(modules.len(), 2);
         assert_eq!(modules[0], "scanner/smb/smb_version");
     }
