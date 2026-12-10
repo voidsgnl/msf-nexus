@@ -204,6 +204,8 @@ pub async fn list(
         "finished_at": r.get::<_,Option<i64>>(10)?, "framework_job_id": r.get::<_,Option<String>>(11)?,
         "output": r.get::<_,String>(12)?, "error": r.get::<_,Option<String>>(13)?
     }))) { Ok(rows) => rows.filter_map(Result::ok).collect::<Vec<_>>(), Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    drop(statement);
+    drop(db);
     let live_jobs = match state.engine.session.as_ref() {
         Some(session) if session.is_authenticated().await => {
             session.jobs().await.unwrap_or_else(|_| json!({}))
