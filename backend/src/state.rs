@@ -140,6 +140,7 @@ impl WorkspaceStore {
             );",
         )?;
         // Remove the obsolete workspace CIDR column from existing installations.
+        // This keeps the new workspace schema independent of old scope metadata.
         let has_legacy_cidr: bool = connection.query_row(
             "SELECT EXISTS(
                 SELECT 1 FROM pragma_table_info('workspaces') WHERE name = 'cidr'
