@@ -311,6 +311,30 @@ pub async fn dispatch(
             );
         }
     };
+    let workspace = match state
+        .workspaces
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+        .and_then(|store| {
+            store
+                .get(&workspace_id)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        }) {
+        Ok(Some(workspace)) => workspace,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(status) => return status.into_response(),
+    };
+    if session.db_set_workspace(&workspace.slug).await.is_err() {
+        return body_error(
+            StatusCode::BAD_GATEWAY,
+            "Framework could not select the operation's workspace.",
+        );
+    }
+    if let Some(store) = state.workspaces.as_ref() {
+        if store.set_active(&workspace_id).is_err() {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    }
     match operations.transition(
         &operation_id,
         "dispatching",
