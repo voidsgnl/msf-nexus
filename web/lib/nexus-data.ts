@@ -48,7 +48,7 @@ export interface TargetHost {
   subnet: string;
   hostname: string;
   os: string;
-  osShort: 'Linux' | 'Win' | 'IoT';
+  osShort: 'Linux' | 'Win' | 'IoT' | 'Unknown';
   ports: string[];
   banners: string;
   confidence: number;
