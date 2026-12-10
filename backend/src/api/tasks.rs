@@ -1024,7 +1024,7 @@ mod tests {
 
     #[test]
     fn task_scheduler_rejects_unapproved_module_types() {
-        assert!(command_for("exploit", "10.20.0.10", false, 4).is_err());
-        assert!(command_for("local_exploit_suggester", "10.20.0.10", false, 4).is_err());
+        assert!(command_for("exploit", "10.20.0.10", false).is_err());
+        assert!(command_for("local_exploit_suggester", "10.20.0.10", false).is_err());
     }
 }
