@@ -62,7 +62,10 @@ fn validate_workspace(
     match workspaces.get(workspace_id) {
         Ok(Some(_)) => Ok(()),
         Ok(None) => Err((StatusCode::NOT_FOUND, "Workspace not found.")),
-        Err(_) => Err((StatusCode::INTERNAL_SERVER_ERROR, "Workspace lookup failed.")),
+        Err(_) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Workspace lookup failed.",
+        )),
     }
 }
 
