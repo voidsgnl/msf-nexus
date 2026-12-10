@@ -215,12 +215,14 @@ impl<T: RpcTransport> FrameworkSession<T> {
         let sessions = sessions.get("sessions").cloned().ok_or_else(|| {
             RpcError::Decode("session.list returned no session inventory.".to_owned())
         })?;
-        let jobs = jobs.get("jobs").cloned().ok_or_else(|| {
-            RpcError::Decode("job.list returned no job inventory.".to_owned())
-        })?;
-        let hosts = hosts.get("hosts").cloned().ok_or_else(|| {
-            RpcError::Decode("db.hosts returned no host inventory.".to_owned())
-        })?;
+        let jobs = jobs
+            .get("jobs")
+            .cloned()
+            .ok_or_else(|| RpcError::Decode("job.list returned no job inventory.".to_owned()))?;
+        let hosts = hosts
+            .get("hosts")
+            .cloned()
+            .ok_or_else(|| RpcError::Decode("db.hosts returned no host inventory.".to_owned()))?;
         let services = services.get("services").cloned().ok_or_else(|| {
             RpcError::Decode("db.services returned no service inventory.".to_owned())
         })?;
