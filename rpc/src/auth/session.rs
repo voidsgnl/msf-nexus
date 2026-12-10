@@ -189,9 +189,9 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .get("workspaces")
             .and_then(Value::as_array)
             .is_some_and(|items| {
-                items.iter().any(|item| {
-                    item.get("name").and_then(Value::as_str) == Some(name)
-                })
+                items
+                    .iter()
+                    .any(|item| item.get("name").and_then(Value::as_str) == Some(name))
             });
         if !exists {
             methods::db::add_workspace(&self.client, &token, name).await?;
