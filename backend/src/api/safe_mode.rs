@@ -75,6 +75,8 @@ pub async fn update(
         .safe_mode
         .as_ref()
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    // Do not let a policy change race an operation's final dispatch check.
+    let _safety_guard = state.safety_gate.lock().await;
     store
         .set(body.safe_mode)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
