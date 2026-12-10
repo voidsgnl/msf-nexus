@@ -120,8 +120,8 @@ pub async fn del_workspace<T: RpcTransport>(
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use serde_json::json;
     use secrecy::SecretString;
+    use serde_json::json;
 
     use crate::{
         client::RpcClient,
@@ -160,20 +160,40 @@ mod tests {
 
     #[tokio::test]
     async fn workspace_methods_use_standard_framework_rpc_names_and_parameters() {
-        let transport = Arc::new(WorkspaceTransport { requests: Mutex::new(Vec::new()) });
+        let transport = Arc::new(WorkspaceTransport {
+            requests: Mutex::new(Vec::new()),
+        });
         let client = RpcClient::new(transport.clone());
         let token = SecretString::new("framework-token".to_owned().into());
 
-        assert_eq!(status(&client, &token).await.unwrap()["driver"], "postgresql");
-        assert_eq!(workspaces(&client, &token).await.unwrap()["workspaces"][0]["name"], "default");
-        assert_eq!(current_workspace(&client, &token).await.unwrap()["workspace"], "default");
-        add_workspace(&client, &token, "assessment_one").await.unwrap();
-        set_workspace(&client, &token, "assessment_one").await.unwrap();
-        del_workspace(&client, &token, "assessment_one").await.unwrap();
+        assert_eq!(
+            status(&client, &token).await.unwrap()["driver"],
+            "postgresql"
+        );
+        assert_eq!(
+            workspaces(&client, &token).await.unwrap()["workspaces"][0]["name"],
+            "default"
+        );
+        assert_eq!(
+            current_workspace(&client, &token).await.unwrap()["workspace"],
+            "default"
+        );
+        add_workspace(&client, &token, "assessment_one")
+            .await
+            .unwrap();
+        set_workspace(&client, &token, "assessment_one")
+            .await
+            .unwrap();
+        del_workspace(&client, &token, "assessment_one")
+            .await
+            .unwrap();
 
         let requests = transport.requests.lock().unwrap();
         assert_eq!(
-            requests.iter().map(|request| request.method.as_str()).collect::<Vec<_>>(),
+            requests
+                .iter()
+                .map(|request| request.method.as_str())
+                .collect::<Vec<_>>(),
             vec![
                 "db.status",
                 "db.workspaces",
@@ -183,18 +203,31 @@ mod tests {
                 "db.del_workspace",
             ]
         );
-        assert_eq!(requests[3].params[0].clone().into_value(), json!("assessment_one"));
-        assert_eq!(requests[4].params[0].clone().into_value(), json!("assessment_one"));
-        assert_eq!(requests[5].params[0].clone().into_value(), json!("assessment_one"));
+        assert_eq!(
+            requests[3].params[0].clone().into_value(),
+            json!("assessment_one")
+        );
+        assert_eq!(
+            requests[4].params[0].clone().into_value(),
+            json!("assessment_one")
+        );
+        assert_eq!(
+            requests[5].params[0].clone().into_value(),
+            json!("assessment_one")
+        );
     }
 
     #[tokio::test]
     async fn failed_workspace_mutations_are_not_reported_as_success() {
         struct FailedTransport;
         impl RpcTransport for FailedTransport {
-            fn protocol(&self) -> RpcProtocol { RpcProtocol::MessagePack }
+            fn protocol(&self) -> RpcProtocol {
+                RpcProtocol::MessagePack
+            }
             async fn send(&self, _request: RpcRequest) -> RpcResult<RpcResponse> {
-                Ok(RpcResponse { value: json!({"result": "failed"}) })
+                Ok(RpcResponse {
+                    value: json!({"result": "failed"}),
+                })
             }
         }
         let client = RpcClient::new(Arc::new(FailedTransport));
