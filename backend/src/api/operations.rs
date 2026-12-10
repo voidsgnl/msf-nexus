@@ -166,6 +166,13 @@ pub async fn create(
     if !(1..=64).contains(&body.threads) {
         return body_error(StatusCode::BAD_REQUEST, "Threads must be between 1 and 64.");
     }
+    let safe_mode = match state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE).and_then(|store| store.get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)) {
+        Ok(enabled) => enabled,
+        Err(status) => return status.into_response(),
+    };
+    if safe_mode && body.threads > 3 {
+        return body_error(StatusCode::FORBIDDEN, "Safe Mode limits scan concurrency to 3 threads.");
+    }
     let store = match state.operations.as_ref() {
         Some(store) => store,
         None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -176,7 +183,7 @@ pub async fn create(
         target,
         body.port,
         body.threads,
-        true,
+        safe_mode,
     ) {
         Ok(operation) => (StatusCode::CREATED, Json(operation)).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -249,6 +256,19 @@ pub async fn dispatch(
             StatusCode::CONFLICT,
             "Operation must be approved before dispatch.",
         );
+    }
+    if operation.action != "auxiliary/scanner/portscan/tcp" {
+        return body_error(StatusCode::FORBIDDEN, "This operation type is not enabled for dispatch.");
+    }
+    if let Err((status, message)) = validate_scope(&state, &workspace_id, &operation.target) {
+        return body_error(status, message);
+    }
+    let safe_mode = match state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE).and_then(|store| store.get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)) {
+        Ok(enabled) => enabled,
+        Err(status) => return status.into_response(),
+    };
+    if safe_mode && operation.threads > 3 {
+        return body_error(StatusCode::FORBIDDEN, "Safe Mode blocks this operation because it exceeds the 3-thread ceiling.");
     }
     let session = match state.engine.session.as_ref() {
         Some(session) => session,
