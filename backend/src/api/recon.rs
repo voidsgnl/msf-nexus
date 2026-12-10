@@ -480,14 +480,28 @@ pub async fn execute(
     let Some(session) = state.engine.session.clone() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let workspace = match state
-        .workspaces
-        .as_ref()
-        .and_then(|store| store.get(&request.workspace_id).ok().flatten())
-    {
-        Some(value) => value,
-        None => return StatusCode::NOT_FOUND.into_response(),
+    let Some(workspace_store) = state.workspaces.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
+    let workspace = match workspace_store.get(&request.workspace_id) {
+        Ok(Some(value)) => value,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let active_workspace_id = match workspace_store.list() {
+        Ok(items) => items
+            .iter()
+            .find(|item| item.status == "active")
+            .map(|item| item.id.as_str()),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if active_workspace_id != Some(request.workspace_id.as_str()) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({"error":"Select this workspace before queuing reconnaissance."})),
+        )
+            .into_response();
+    }
     let id = format!("recon-{}", Uuid::new_v4());
     let task = json!({
         "id": id,
