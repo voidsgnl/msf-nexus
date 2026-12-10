@@ -330,6 +330,32 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     void (async () => {
       try {
+        const response = await fetch('/api/safemode', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { safe_mode?: boolean };
+        if (!active || typeof payload.safe_mode !== 'boolean') return;
+        setSafeMode(payload.safe_mode);
+        setTaskSettings((current) => ({
+          ...current,
+          enforceSafeMode: payload.safe_mode as boolean,
+        }));
+      } catch {
+        // Keep the secure default until the backend policy can be read.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    let active = true;
+    void (async () => {
+      try {
         const response = await fetch('/api/workspaces', {
           cache: 'no-store',
           signal: AbortSignal.timeout(10_000),
