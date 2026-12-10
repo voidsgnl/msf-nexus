@@ -11,7 +11,6 @@ import {
   Route,
   ShieldCheck,
   Terminal,
-  Trash2,
   X,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
@@ -406,7 +405,7 @@ export function ListenersView() {
                     BIND: <span className="text-dark-on-surface">{selectedListener.lhost}:{selectedListener.lport}</span>
                   </div>
                   <div className="text-dark-on-surface-variant">
-                    SESSIONS SERVED: <span className="text-success tabular-nums">{selectedListener.sessionsCount}</span>
+                    SESSIONS SERVED: <span className="text-dark-on-surface-variant">Not reported</span>
                   </div>
                   <div className="text-dark-on-surface-variant">
                     CONFIGURED AT: <span className="text-dark-on-surface tabular-nums">{selectedListener.startedAt}</span>
@@ -427,7 +426,7 @@ export function ListenersView() {
                     className="flex-1 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm cursor-not-allowed opacity-60"
                   >
                     Socket Diagnostics Unavailable
-                  </button>         </button>
+                  </button>
                 </div>
               </>
             ) : (
