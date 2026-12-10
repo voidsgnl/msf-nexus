@@ -277,7 +277,12 @@ pub async fn dispatch(
     if let Err((status, message)) = validate_scope(&state, &workspace_id, &operation.target) {
         return body_error(status, message);
     }
-    let safe_mode = match state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE).and_then(|store| store.get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)) {
+    let safe_mode = match state
+        .safe_mode
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+        .and_then(|store| store.get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR))
+    {
         Ok(enabled) => enabled,
         Err(status) => return status.into_response(),
     };
