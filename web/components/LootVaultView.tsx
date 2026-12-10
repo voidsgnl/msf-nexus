@@ -6,7 +6,7 @@ import { useNexus } from '@/lib/nexus-store';
 import type { CredentialRecord, LootArtifact } from '@/lib/nexus-data';
 
 export function LootVaultView() {
-  const { addCredential, lootFiles } = useNexus();
+  const { addCredential, lootFiles, workspace } = useNexus();
   const [credentials, setCredentials] = useState<CredentialRecord[]>([]);
   const [frameworkLoot, setFrameworkLoot] = useState<LootArtifact[]>([]);
   const [inventoryState, setInventoryState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -57,7 +57,7 @@ export function LootVaultView() {
     };
     void load();
     return () => { active = false; };
-  }, []);
+  }, [workspace]);
 
   const displayedLoot = [...frameworkLoot, ...lootFiles];
 
