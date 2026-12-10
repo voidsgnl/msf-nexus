@@ -246,7 +246,7 @@ export function WorkspaceSelectorView() {
               Select Active Workspace
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Create a workspace for an assessment. Workspace records are persisted by the Nexus backend.
+              Create a workspace for an assessment. Nexus stores its scope and synchronizes its name with Metasploit Framework.
             </p>
           </div>
           <button
@@ -497,7 +497,7 @@ export function WorkspaceSelectorView() {
 
       {/* Minimal Footer */}
       <footer className="w-full max-w-6xl mx-auto pt-gutter-md border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-dark-on-surface-variant">
-        <span>Browser-persisted workspace registry · {workspaces.length} records</span>
+        <span>Framework-synchronized workspace registry · {workspaces.length} records</span>
         <span>Operator: Operator</span>
       </footer>
     </div>
