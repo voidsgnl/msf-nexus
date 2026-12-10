@@ -348,7 +348,7 @@ pub async fn stop_job(
         .as_ref()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let jobs = session.jobs().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
-    if jobs.get(&job_id).is_none() && jobs.get(format!("job_{job_id}")).is_none() {
+    if jobs.get(job_id.as_str()).is_none() && jobs.get(format!("job_{job_id}").as_str()).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
     let result = session
