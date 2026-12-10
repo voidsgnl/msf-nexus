@@ -602,7 +602,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     });
     setWorkspaceData((prev) => ({
       ...prev,
-      [record.name]: prev[record.name] ?? emptyWorkspaceData(),
+      [record.id]: prev[record.id] ?? emptyWorkspaceData(),
     }));
   };
 
