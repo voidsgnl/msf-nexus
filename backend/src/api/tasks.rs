@@ -917,7 +917,12 @@ pub async fn controls(
         }
         _ => return StatusCode::BAD_REQUEST.into_response(),
     }
-    emit(json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action}));
+    drop(db);
+    let jobs_l = match state.engine.session.as_ref() {
+        Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})),
+        None => json!({}),
+    };
+    emit(json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action,"jobs_l":jobs_l}));
     Json(json!({"ok":true,"action":request.action})).into_response()
 }
 
