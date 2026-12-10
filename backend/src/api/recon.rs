@@ -561,13 +561,19 @@ async fn run_queued_task(
                 Ok(value) => value,
                 Err(error) => {
                     tracing::warn!("Queued recon dispatch failed: {error}");
-                    update_task_metrics(&tasks, &task_id, "FAILED", ReconTaskMetrics {
-                        progress: None,
-                        hosts_alive: 0,
-                        packets_sent: None,
-                        packet_rate: None,
-                        output: String::new(),
-                    }).await;
+                    update_task_metrics(
+                        &tasks,
+                        &task_id,
+                        "FAILED",
+                        ReconTaskMetrics {
+                            progress: None,
+                            hosts_alive: 0,
+                            packets_sent: None,
+                            packet_rate: None,
+                            output: String::new(),
+                        },
+                    )
+                    .await;
                     let _ = events.send(format!("[!] Recon task {task_id} dispatch failed."));
                     return;
                 }
@@ -803,8 +809,12 @@ async fn update_task_metrics(
         task["status"] = json!(status);
         task["progress"] = metrics.progress.map_or(Value::Null, |value| json!(value));
         task["hosts_alive"] = json!(metrics.hosts_alive);
-        task["packets_sent"] = metrics.packets_sent.map_or(Value::Null, |value| json!(value));
-        task["packet_rate"] = metrics.packet_rate.map_or(Value::Null, |value| json!(value));
+        task["packets_sent"] = metrics
+            .packets_sent
+            .map_or(Value::Null, |value| json!(value));
+        task["packet_rate"] = metrics
+            .packet_rate
+            .map_or(Value::Null, |value| json!(value));
         task["output"] = json!(metrics.output);
     }
 }
@@ -1128,7 +1138,8 @@ mod tests {
         assert!(command.contains("--stats-every 1s"));
         assert!(command.contains("-T3"));
         assert!(command.contains("db_nmap -sV -O"));
-        let (unthrottled, _) = command_for(&request("db_nmap", 4), "10.20.0.10", false, 100).unwrap();
+        let (unthrottled, _) =
+            command_for(&request("db_nmap", 4), "10.20.0.10", false, 100).unwrap();
         assert!(unthrottled.contains("-T4"));
         assert!(!unthrottled.contains("--max-rate"));
         assert!(!unthrottled.contains("--packet-trace"));
