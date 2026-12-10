@@ -19,7 +19,8 @@ use secrecy::SecretString;
 
 use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 use crate::state::{
-    AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, SafeModeStore, WorkspaceStore,
+    AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, SafeModeStore,
+    WorkspaceStore,
 };
 
 /// Build the application state from server-side environment configuration.
@@ -77,7 +78,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
             .with_preferences(Some(preferences))
-        .with_safe_mode(Some(safe_mode)));
+            .with_safe_mode(Some(safe_mode)));
     }
 
     let transport = MessagePackTransport::new(config)?;
@@ -142,7 +143,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .with_listeners(Some(listeners))
         .with_findings(Some(findings))
         .with_notifications(Some(notifications))
-        .with_preferences(Some(preferences)))
+        .with_preferences(Some(preferences))
+        .with_safe_mode(Some(safe_mode)))
 }
 
 pub fn router(state: AppState) -> axum::Router {
