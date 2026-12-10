@@ -440,9 +440,9 @@ export function ScanReconView() {
                     <div className="min-w-0">
                       <div className="font-mono text-mono-sm text-dark-on-surface truncate">{t.id}</div>
                       <div className="font-label text-label-sm text-dark-on-surface-variant truncate">{t.command}</div>
-                <div className="font-body text-body-xs text-dark-on-surface-variant">
-                  {t.hosts_alive} hosts alive · Packets {t.packets_sent ?? '—'} · {t.packet_rate ?? '—'} pkt/s
-                </div>
+                      <div className="font-body text-body-xs text-dark-on-surface-variant">
+                        {t.hosts_alive} hosts alive · Packets {t.packets_sent ?? '—'} · {t.packet_rate ?? '—'} pkt/s
+                      </div>
                     </div>
                   </div>
                   {t.status === 'COMPLETED' ? (
