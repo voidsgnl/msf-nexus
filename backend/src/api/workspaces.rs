@@ -385,7 +385,9 @@ pub async fn delete(
     if workspace.slug == "default" {
         return (
             StatusCode::CONFLICT,
-            Json(serde_json::json!({"error": "The Framework default workspace cannot be deleted."})),
+            Json(
+                serde_json::json!({"error": "The Framework default workspace cannot be deleted."}),
+            ),
         )
             .into_response();
     }
@@ -393,10 +395,7 @@ pub async fn delete(
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
 
-    let next_framework_workspace = match session
-        .delete_workspace_safely(&workspace.slug)
-        .await
-    {
+    let next_framework_workspace = match session.delete_workspace_safely(&workspace.slug).await {
         Ok(next) => next,
         Err(_) => {
             return (
@@ -429,4 +428,3 @@ pub async fn delete(
             .into_response(),
     }
 }
-
