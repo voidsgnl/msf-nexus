@@ -1105,10 +1105,12 @@ mod tests {
 
     #[test]
     fn workspace_store_migrates_legacy_cidr_column() {
-        let path = std::env::temp_dir().join(format!("msf-nexus-legacy-workspaces-{}.db", Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("msf-nexus-legacy-workspaces-{}.db", Uuid::new_v4()));
         let legacy = Connection::open(&path).expect("legacy database should open");
-        legacy.execute_batch(
-            "CREATE TABLE workspaces (
+        legacy
+            .execute_batch(
+                "CREATE TABLE workspaces (
                 id TEXT PRIMARY KEY,
                 slug TEXT NOT NULL UNIQUE,
                 display_name TEXT NOT NULL,
@@ -1121,8 +1123,9 @@ mod tests {
             INSERT INTO workspaces
                 (id, slug, display_name, cidr, status, description, created_at, updated_at)
             VALUES
-                ('ws-legacy', 'legacy', 'legacy', '10.0.0.0/8', 'active', 'Imported', 1, 1);"
-        ).expect("legacy schema should be created");
+                ('ws-legacy', 'legacy', 'legacy', '10.0.0.0/8', 'active', 'Imported', 1, 1);",
+            )
+            .expect("legacy schema should be created");
         drop(legacy);
 
         let store = WorkspaceStore::open(&path).expect("legacy workspace database should migrate");
@@ -1130,11 +1133,13 @@ mod tests {
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].slug, "legacy");
         let connection = Connection::open(&path).expect("migrated database should reopen");
-        let has_cidr: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('workspaces') WHERE name = 'cidr')",
-            [],
-            |row| row.get(0),
-        ).expect("workspace schema should be readable");
+        let has_cidr: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('workspaces') WHERE name = 'cidr')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("workspace schema should be readable");
         assert!(!has_cidr, "legacy CIDR column should be removed");
         let _ = std::fs::remove_file(path);
     }
