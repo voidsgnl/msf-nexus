@@ -118,7 +118,7 @@ interface NexusContextValue {
   vulnerabilities: VulnerabilityFinding[];
   updateVulnerabilityStatus: (id: string, status: VulnerabilityFinding['status']) => void;
   listeners: ListenerHandler[];
-  addListener: (listener: Omit<ListenerHandler, 'id' | 'sessionsCount' | 'startedAt'>) => void;
+  addListener: (listener: Omit<ListenerHandler, 'sessionsCount' | 'startedAt'> & { id?: string }) => void;
   toggleListenerStatus: (id: string) => void;
   removeListener: (id: string) => void;
   threatTags: Record<string, string[]>;
@@ -1045,10 +1045,10 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const addListener = (listener: Omit<ListenerHandler, 'id' | 'sessionsCount' | 'startedAt'>) => {
+  const addListener = (listener: Omit<ListenerHandler, 'sessionsCount' | 'startedAt'> & { id?: string }) => {
     const now = new Date().toTimeString().slice(0, 8);
     setListeners((prev) => [
-      { ...listener, id: `lst-${Date.now()}`, sessionsCount: 0, startedAt: now },
+      { ...listener, id: listener.id ?? `lst-${Date.now()}`, sessionsCount: 0, startedAt: now },
       ...prev,
     ]);
     pushActivity({
