@@ -115,10 +115,6 @@ pub fn router(state: AppState) -> Router {
             get(operations::get),
         )
         .route(
-            "/api/v1/workspaces/{workspace_id}/operations/{operation_id}/approve",
-            post(operations::approve),
-        )
-        .route(
             "/api/v1/workspaces/{workspace_id}/operations/{operation_id}/dispatch",
             post(operations::dispatch),
         )
