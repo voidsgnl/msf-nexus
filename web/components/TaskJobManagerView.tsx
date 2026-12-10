@@ -134,11 +134,11 @@ export function TaskJobManagerView() {
         socket.onmessage = (event) => {
           if (closed || typeof event.data !== 'string') return;
           try {
-            const msg = JSON.parse(event.data) as { event?: string; task_id?: string; data?: string };
+            const msg = JSON.parse(event.data) as { event?: string; task_id?: string; data?: string; jobs_l?: unknown };
             if (msg.event === 'task.output' && msg.data) setStream((v) => v.concat(msg.data!.split(/\r?\n/).filter(Boolean)).slice(-500));
             else if (msg.event === 'resync_required') void refresh();
             else if (msg.event?.startsWith('task.')) {
-              setStream((v) => v.concat('[*] ' + msg.event + ' ' + (msg.task_id ?? '')).slice(-500));
+              setStream((v) => v.concat('[*] ' + msg.event + ' ' + (msg.task_id ?? ''), ...(msg.jobs_l ? ['msf6 > jobs -l', JSON.stringify(msg.jobs_l)] : [])).slice(-500));
               void refresh();
             }
           } catch { setStream((v) => v.concat(String(event.data)).slice(-500)); }
