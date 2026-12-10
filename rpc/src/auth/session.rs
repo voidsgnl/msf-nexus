@@ -291,6 +291,36 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::module::execute(&self.client, &token, module_type, name, datastore).await
     }
 
+    /// Retrieve payloads compatible with an exploit module.
+    pub async fn module_compatible_payloads(&self, module_name: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::module::compatible_payloads(&self.client, &token, module_name).await
+    }
+
+    /// Retrieve payloads compatible with one exploit target index.
+    pub async fn module_target_compatible_payloads(
+        &self,
+        module_name: &str,
+        target: i64,
+    ) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::module::target_compatible_payloads(&self.client, &token, module_name, target).await
+    }
+
     /// Retrieve the asynchronous result of a Framework module run.
     pub async fn module_results(&self, uuid: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
