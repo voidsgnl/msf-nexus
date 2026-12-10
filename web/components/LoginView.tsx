@@ -202,7 +202,7 @@ export function LoginView() {
 
       {/* Minimal Footer */}
       <footer className="w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-gutter-sm font-mono text-mono-sm text-dark-on-surface-variant">
-        <span>Authorized security assessment workbench · Audit logging integration pending</span>
+        <span>Open-source Metasploit Framework management workbench</span>
         <span>Nexus operator session · Framework RPC configured server-side</span>
       </footer>
     </div>
