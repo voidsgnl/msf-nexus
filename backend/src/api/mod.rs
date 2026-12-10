@@ -79,6 +79,8 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
         .route("/api/v1/engine/sessions", get(engine::sessions))
+        .route("/api/v1/engine/credentials", get(engine::credentials))
+        .route("/api/v1/engine/loot", get(engine::loot))
         .route(
             "/api/v1/engine/sessions/{session_id}/read",
             get(engine::session_read),
