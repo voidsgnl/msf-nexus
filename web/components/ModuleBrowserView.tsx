@@ -118,6 +118,15 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     ?? modules.find((item) => item.type === moduleType)
     ?? null;
 
+  const targetEntries = useMemo(() => {
+    const raw = moduleInfo.targets;
+    if (Array.isArray(raw)) return raw.map((target, index) => [String(index), asString(target)] as const);
+    if (raw && typeof raw === 'object') {
+      return Object.entries(raw as Record<string, unknown>).map(([id, target]) => [id, asString(target)] as const);
+    }
+    return [];
+  }, [moduleInfo.targets]);
+
   const postModuleAction = useCallback(async (
     action: 'info' | 'options' | 'check' | 'execute',
     module: FrameworkModule,
@@ -469,12 +478,12 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                 ) : detailTab === 'targets' ? (
                   <div className="flex flex-col gap-2">
                     <h3 className="text-sm font-semibold text-dark-on-surface">Available targets</h3>
-                    {Array.isArray(moduleInfo.targets) && moduleInfo.targets.length > 0 ? (
+                    {targetEntries.length > 0 ? (
                       <div className="overflow-x-auto rounded border border-dark-outline-variant">
                         <table className="w-full text-left text-xs">
                           <thead className="bg-dark-surface-container text-dark-on-surface-variant"><tr><th className="p-2">ID</th><th className="p-2">Target</th></tr></thead>
-                          <tbody>{moduleInfo.targets.map((target, index) => (
-                            <tr key={index} className="border-t border-dark-outline-variant"><td className="p-2 font-mono text-dark-primary">{index}</td><td className="p-2 text-dark-on-surface">{asString(target)}</td></tr>
+                          <tbody>{targetEntries.map(([id, target]) => (
+                            <tr key={id} className="border-t border-dark-outline-variant"><td className="p-2 font-mono text-dark-primary">{id}</td><td className="p-2 text-dark-on-surface">{target}</td></tr>
                           ))}</tbody>
                         </table>
                       </div>
