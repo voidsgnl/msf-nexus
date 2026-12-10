@@ -30,10 +30,14 @@ pub struct AppState {
     pub safe_mode: Option<SafeModeStore>,
     /// Serializes Safe Mode changes with operation admission and dispatch.
     pub safety_gate: Arc<tokio::sync::Mutex<()>>,
+    /// Active reconnaissance tasks and their live console output channel.
+    pub recon_tasks: Arc<tokio::sync::RwLock<Vec<serde_json::Value>>>,
+    pub recon_events: tokio::sync::broadcast::Sender<String>,
 }
 
 impl AppState {
     pub fn new(engine: EngineRuntime) -> Self {
+        let (recon_events, _) = tokio::sync::broadcast::channel(256);
         Self {
             engine,
             operator_auth: None,
@@ -47,6 +51,8 @@ impl AppState {
             preferences: None,
             safe_mode: None,
             safety_gate: Arc::new(tokio::sync::Mutex::new(())),
+            recon_tasks: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+            recon_events,
         }
     }
 
