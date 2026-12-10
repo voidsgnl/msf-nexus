@@ -630,23 +630,37 @@ async fn run_task(
             || output.contains("Auxiliary module execution completed")
             || output.contains("Auxiliary module execution finished");
         let complete = !busy && (saw_busy || completion_marker || idle_polls >= 4);
+        let failed_marker = [
+            "Database not connected",
+            "No database connection",
+            "Unknown command:",
+            "No such module",
+            "Failed to load module",
+            "Module could not be loaded",
+        ]
+        .iter()
+        .any(|marker| output.contains(marker));
+        let status = if complete && failed_marker {
+            "FAILED"
+        } else if complete {
+            "COMPLETED"
+        } else {
+            "RUNNING"
+        };
         let progress = if complete {
             Some(100)
         } else {
             progress_from_output(&output)
         };
-        update_task_metrics(
-            &tasks,
-            &task_id,
-            if complete { "COMPLETED" } else { "RUNNING" },
-            progress,
-            hosts_alive,
-            &output,
-        )
-        .await;
+        update_task_metrics(&tasks, &task_id, status, progress, hosts_alive, &output).await;
         if complete {
             let _ = session.console_destroy(&console_id).await;
-            let _ = events.send(format!("[+] Recon task {task_id} completed."));
+            let message = if failed_marker {
+                format!("[!] Recon task {task_id} finished with a Framework error.")
+            } else {
+                format!("[+] Recon task {task_id} completed.")
+            };
+            let _ = events.send(message);
             finished = true;
             break;
         }
