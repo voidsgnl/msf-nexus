@@ -22,7 +22,6 @@ pub struct AppState {
     pub workspaces: Option<WorkspaceStore>,
     pub operations: Option<OperationStore>,
     pub loot: Option<LootStore>,
-    pub audit: Option<AuditStore>,
     pub listeners: Option<ListenerStore>,
     pub findings: Option<FindingStore>,
     pub notifications: Option<NotificationStore>,
@@ -47,7 +46,6 @@ impl AppState {
             workspaces: None,
             operations: None,
             loot: None,
-            audit: None,
             listeners: None,
             findings: None,
             notifications: None,
@@ -83,11 +81,6 @@ impl AppState {
 
     pub fn with_loot(mut self, loot: Option<LootStore>) -> Self {
         self.loot = loot;
-        self
-    }
-
-    pub fn with_audit(mut self, audit: Option<AuditStore>) -> Self {
-        self.audit = audit;
         self
     }
 
@@ -492,106 +485,6 @@ impl LootStore {
             params![storage_ref, workspace_id, loot_id],
         )?;
         Ok(())
-    }
-}
-
-#[derive(Clone)]
-pub struct AuditStore {
-    connection: Arc<Mutex<Connection>>,
-}
-
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct AuditRecord {
-    pub id: String,
-    pub workspace_id: Option<String>,
-    pub action: String,
-    pub outcome: String,
-    pub detail: Option<String>,
-    pub created_at: u64,
-}
-
-impl AuditStore {
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-        }
-        let connection = Connection::open(path)?;
-        connection.execute_batch(
-            "CREATE TABLE IF NOT EXISTS audit_events (
-                    id TEXT PRIMARY KEY,
-                    workspace_id TEXT,
-                    action TEXT NOT NULL,
-                    outcome TEXT NOT NULL,
-                    detail TEXT,
-                    created_at INTEGER NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_audit_workspace
-                    ON audit_events(workspace_id);",
-        )?;
-        Ok(Self {
-            connection: Arc::new(Mutex::new(connection)),
-        })
-    }
-
-    pub fn record(
-        &self,
-        workspace_id: Option<&str>,
-        action: &str,
-        outcome: &str,
-        detail: Option<&str>,
-    ) -> rusqlite::Result<()> {
-        let connection = self.connection.lock().map_err(|_| {
-            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
-                "audit database lock poisoned",
-            )))
-        })?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        connection.execute(
-            "INSERT INTO audit_events
-                 (id, workspace_id, action, outcome, detail, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                format!("audit-{}", uuid::Uuid::new_v4()),
-                workspace_id,
-                action,
-                outcome,
-                detail,
-                now
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn list(&self, workspace_id: &str) -> rusqlite::Result<Vec<AuditRecord>> {
-        let connection = self.connection.lock().map_err(|_| {
-            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
-                "audit database lock poisoned",
-            )))
-        })?;
-        let mut statement = connection.prepare(
-            "SELECT id, workspace_id, action, outcome, detail, created_at
-             FROM audit_events
-             WHERE workspace_id = ?1
-             ORDER BY created_at DESC
-             LIMIT 500",
-        )?;
-        let rows = statement.query_map(params![workspace_id], |row| {
-            Ok(AuditRecord {
-                id: row.get(0)?,
-                workspace_id: row.get(1)?,
-                action: row.get(2)?,
-                outcome: row.get(3)?,
-                detail: row.get(4)?,
-                created_at: row.get::<_, i64>(5)? as u64,
-            })
-        })?;
-        rows.collect()
     }
 }
 
@@ -1383,32 +1276,6 @@ mod tests {
             listeners.list("ws-two").expect("empty listener list").len(),
             0
         );
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
-    fn audit_events_are_workspace_scoped_and_listed() {
-        let path = std::env::temp_dir().join(format!("msf-nexus-audit-{}.db", Uuid::new_v4()));
-        let store = AuditStore::open(&path).expect("audit store should open");
-        store
-            .record(
-                Some("ws-one"),
-                "finding.status.update",
-                "success",
-                Some("finding-one"),
-            )
-            .expect("audit event should persist");
-        store
-            .record(Some("ws-two"), "workspace.create", "success", None)
-            .expect("second audit event should persist");
-
-        let ws_one = store.list("ws-one").expect("workspace audit list");
-        assert_eq!(ws_one.len(), 1);
-        assert_eq!(ws_one[0].action, "finding.status.update");
-        assert_eq!(ws_one[0].workspace_id.as_deref(), Some("ws-one"));
-
-        let ws_two = store.list("ws-two").expect("workspace audit list");
-        assert_eq!(ws_two.len(), 1);
         let _ = std::fs::remove_file(path);
     }
 }
