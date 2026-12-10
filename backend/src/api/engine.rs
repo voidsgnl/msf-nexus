@@ -180,10 +180,7 @@ pub async fn jobs(
     }
 }
 
-pub async fn inventory(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Response {
+pub async fn inventory(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if let Err(status) = operator_session(&state, &headers, false) {
         return status.into_response();
     }
