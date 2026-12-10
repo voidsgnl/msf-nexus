@@ -580,55 +580,149 @@ pub async fn action(
     if let Err(status) = operator(&state, &headers, true) {
         return status.into_response();
     }
-    let db = match connection() {
-        Ok(db) => db,
-        Err(s) => return s.into_response(),
+
+    let row = {
+        let db = match connection() {
+            Ok(db) => db,
+            Err(status) => return status.into_response(),
+        };
+        db.query_row(
+            "SELECT status,framework_job_id,framework_console_id
+             FROM nexus_tasks WHERE id=?1 AND workspace_id=?2",
+            params![task_id, workspace_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .ok()
     };
-    let row:Result<(String,Option<String>,Option<String>),_>=db.query_row("SELECT status,framework_job_id,framework_console_id FROM nexus_tasks WHERE id=?1 AND workspace_id=?2",params![task_id,workspace_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)));
-    let Ok((status, job_id, console_id)) = row else {
+    let Some((status, job_id, console_id)) = row else {
         return StatusCode::NOT_FOUND.into_response();
     };
+
     match request.action.as_str() {
-        "pause" if status=="queued" || status=="scheduled" => { let _=db.execute("UPDATE nexus_tasks SET status='paused' WHERE id=?1",params![task_id]); }
-        "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='queued',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
-        "cancel" | "disable" if status=="queued" || status=="scheduled" || status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='cancelled',disabled=1,finished_at=?2 WHERE id=?1",params![task_id,now()]); }
-        "stop" if status=="running" => {
-            drop(db);
-            let Some(session)=state.engine.session.as_ref() else{return StatusCode::UNAUTHORIZED.into_response();};
-            if let Some(id)=job_id.as_deref() {
-                if session.stop_job(id).await.is_err(){return StatusCode::BAD_GATEWAY.into_response();}
-            } else if let Some(console)=console_id.as_deref() {
-                if session.console_write(console, "\\u{0003}").await.is_err(){return StatusCode::BAD_GATEWAY.into_response();}
+        "pause" if status == "queued" || status == "scheduled" => {
+            let db = match connection() {
+                Ok(db) => db,
+                Err(status) => return status.into_response(),
+            };
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='paused' WHERE id=?1",
+                params![task_id],
+            );
+        }
+        "resume" if status == "paused" => {
+            let db = match connection() {
+                Ok(db) => db,
+                Err(status) => return status.into_response(),
+            };
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='queued',scheduled_at=?2 WHERE id=?1",
+                params![task_id, now()],
+            );
+        }
+        "cancel" | "disable"
+            if status == "queued" || status == "scheduled" || status == "paused" =>
+        {
+            let db = match connection() {
+                Ok(db) => db,
+                Err(status) => return status.into_response(),
+            };
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='cancelled',disabled=1,finished_at=?2 WHERE id=?1",
+                params![task_id, now()],
+            );
+        }
+        "stop" if status == "running" => {
+            let Some(session) = state.engine.session.as_ref() else {
+                return StatusCode::UNAUTHORIZED.into_response();
+            };
+            if let Some(id) = job_id.as_deref() {
+                if session.stop_job(id).await.is_err() {
+                    return StatusCode::BAD_GATEWAY.into_response();
+                }
+            } else if let Some(console) = console_id.as_deref() {
+                if session.console_write(console, "\u{0003}").await.is_err() {
+                    return StatusCode::BAD_GATEWAY.into_response();
+                }
             } else {
-                return (StatusCode::CONFLICT,Json(json!({"error":"No live Framework job or console worker is associated with this task."}))).into_response();
+                return (
+                    StatusCode::CONFLICT,
+                    Json(json!({"error":"No live Framework job or console worker is associated with this task."})),
+                )
+                    .into_response();
             }
-            let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
-            let _=db.execute("UPDATE nexus_tasks SET status='terminated',finished_at=?2 WHERE id=?1",params![task_id,now()]);
+            let db = match connection() {
+                Ok(db) => db,
+                Err(status) => return status.into_response(),
+            };
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='terminated',finished_at=?2 WHERE id=?1",
+                params![task_id, now()],
+            );
         }
-        "start_now" if status=="scheduled" || status=="queued" || status=="paused" => {
-            let _=db.execute("UPDATE nexus_tasks SET status='queued',scheduled_at=?2 WHERE id=?1",params![task_id,now()]);
+        "start_now"
+            if status == "scheduled" || status == "queued" || status == "paused" =>
+        {
+            let db = match connection() {
+                Ok(db) => db,
+                Err(status) => return status.into_response(),
+            };
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='dispatching',scheduled_at=?2 WHERE id=?1",
+                params![task_id, now()],
+            );
             drop(db);
-            let state_clone=state.clone(); let ws=workspace_id.clone(); let id=task_id.clone();
-            tokio::spawn(async move{dispatch(state_clone,ws,id).await;});
-            return Json(json!({"ok":true,"task_id":task_id,"status":"queued"})).into_response();
+            let worker = state.clone();
+            let ws = workspace_id.clone();
+            let id = task_id.clone();
+            tokio::spawn(async move { dispatch(worker, ws, id).await });
+            return Json(json!({"ok":true,"task_id":task_id,"status":"dispatching"}))
+                .into_response();
         }
-        "rerun" if status=="completed" || status=="failed" || status=="terminated" => {
-            let _=db.execute("UPDATE nexus_tasks SET status='dispatching',scheduled_at=?2,started_at=NULL,finished_at=NULL,error=NULL WHERE id=?1",params![task_id,now()]);
+        "rerun" if status == "completed" || status == "failed" || status == "terminated" => {
+            let db = match connection() {
+                Ok(db) => db,
+                Err(status) => return status.into_response(),
+            };
+            let _ = db.execute(
+                "UPDATE nexus_tasks
+                 SET status='dispatching',scheduled_at=?2,started_at=NULL,finished_at=NULL,error=NULL
+                 WHERE id=?1",
+                params![task_id, now()],
+            );
             drop(db);
-            let state_clone=state.clone(); let ws=workspace_id.clone(); let id=task_id.clone();
-            tokio::spawn(async move{dispatch(state_clone,ws,id).await;});
-            return Json(json!({"ok":true,"task_id":task_id,"status":"queued"})).into_response();
+            let worker = state.clone();
+            let ws = workspace_id.clone();
+            let id = task_id.clone();
+            tokio::spawn(async move { dispatch(worker, ws, id).await });
+            return Json(json!({"ok":true,"task_id":task_id,"status":"dispatching"}))
+                .into_response();
         }
-        _ => return (StatusCode::CONFLICT,Json(json!({"error":"Action is not valid for the current task state. Running Framework jobs cannot be paused or resumed through job.list/job.stop."}))).into_response(),
+        _ => {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({"error":"Action is not valid for the current task state. Running Framework jobs cannot be paused or resumed through job.list/job.stop."})),
+            )
+                .into_response();
+        }
     }
-    drop(db);
+
     let jobs_l = match state.engine.session.as_ref() {
         Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})),
         None => json!({}),
     };
-    emit(
-        json!({"event":"task.action","workspace_id":workspace_id,"task_id":task_id,"action":request.action,"jobs_l":jobs_l}),
-    );
+    emit(json!({
+        "event": "task.action",
+        "workspace_id": workspace_id,
+        "task_id": task_id,
+        "action": request.action,
+        "jobs_l": jobs_l
+    }));
     Json(json!({"ok":true,"task_id":task_id})).into_response()
 }
 
