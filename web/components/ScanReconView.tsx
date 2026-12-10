@@ -97,6 +97,7 @@ export function ScanReconView() {
     }
     let cancelled = false;
     setPreviewCommand('');
+    setPreviewRequestKey('');
     const timer = setTimeout(async () => {
       try {
         const response = await fetch('/api/recon/validate-scope', {
