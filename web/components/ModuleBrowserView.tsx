@@ -27,10 +27,6 @@ const MODULE_TYPES: Array<{ value: ModuleType; label: string }> = [
   { value: 'evasion', label: 'Evasion' },
 ];
 
-function displayType(type: ModuleType): string {
-  return MODULE_TYPES.find((item) => item.value === type)?.label ?? type;
-}
-
 function asString(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value;
@@ -54,8 +50,6 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [runStatus, setRunStatus] = useState('Idle');
   const [error, setError] = useState('');
   const [consoleOut, setConsoleOut] = useState<string[]>([]);
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [detailTab, setDetailTab] = useState<'overview' | 'options' | 'targets' | 'references' | 'output'>('overview');
   const [targetIndex, setTargetIndex] = useState('0');
   const [compatiblePayloads, setCompatiblePayloads] = useState<string[]>([]);
   const [payloadsLoading, setPayloadsLoading] = useState(false);
@@ -210,7 +204,6 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     ]).then(([info, optionPayload]) => {
       if (cancelled) return;
       setModuleInfo(info);
-      setDetailTab('overview');
       setTargetIndex(String(info.default_target ?? 0));
       const rawOptions = (optionPayload.options && typeof optionPayload.options === 'object'
         ? optionPayload.options
@@ -353,10 +346,6 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const description = typeof moduleInfo.description === 'string'
     ? moduleInfo.description
     : typeof moduleInfo.name === 'string' ? moduleInfo.name : 'No description supplied by Framework.';
-  const advancedOptions = Object.entries(options).filter(([, option]) => option.advanced || option.evasion);
-  const visibleOptions = Object.entries(options).filter(([, option]) =>
-    showAdvanced || (!option.advanced && !option.evasion)
-  );
 
   const treeGroups = useMemo(() => {
     const groups = new Map<string, FrameworkModule[]>();
