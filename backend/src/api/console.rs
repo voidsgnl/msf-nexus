@@ -105,7 +105,9 @@ async fn run_console(
     let Some(console_id) = console_id else {
         let (mut sender, _) = socket.split();
         let _ = sender
-            .send(Message::Text("[!] Framework returned an invalid console identifier.".into()))
+            .send(Message::Text(
+                "[!] Framework returned an invalid console identifier.".into(),
+            ))
             .await;
         return;
     };
