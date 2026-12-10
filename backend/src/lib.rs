@@ -19,7 +19,7 @@ use secrecy::SecretString;
 
 use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 use crate::state::{
-    AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, SafeModeStore,
+    AppState, EngineRuntime, ListenerStore, LootStore, OperationStore, SafeModeStore,
     WorkspaceStore,
 };
 
@@ -34,8 +34,6 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let operations = OperationStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let loot = LootStore::open(std::path::Path::new(&database_path))
-        .map_err(|error| std::io::Error::other(error.to_string()))?;
-    let audit = AuditStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let listeners = ListenerStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -57,7 +55,6 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_workspaces(Some(workspaces))
             .with_operations(Some(operations))
             .with_loot(Some(loot))
-            .with_audit(Some(audit))
             .with_listeners(Some(listeners))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
@@ -73,8 +70,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_workspaces(Some(workspaces))
             .with_operations(Some(operations))
             .with_loot(Some(loot))
-            .with_audit(Some(audit))
-            .with_listeners(Some(listeners))
+                .with_listeners(Some(listeners))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
             .with_preferences(Some(preferences))
