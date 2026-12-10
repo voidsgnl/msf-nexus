@@ -55,6 +55,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [payloadsLoading, setPayloadsLoading] = useState(false);
   const [showPayloadPicker, setShowPayloadPicker] = useState(false);
   const [expandedFamilies, setExpandedFamilies] = useState<string[]>(['exploit']);
+  const [expandedFolders, setExpandedFolders] = useState<string[]>([]);
   const [platformFilter, setPlatformFilter] = useState('All Platforms');
   const [rankFilter, setRankFilter] = useState('All Ranks');
   const [disclosureFilter, setDisclosureFilter] = useState('All Time');
@@ -396,10 +397,14 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
             {MODULE_TYPES.map((type) => { const entries = modules.filter((item) => item.type === type.value); const open = expandedFamilies.includes(type.value);
               return <div key={type.value}>
                 <button type="button" onClick={() => { setModuleType(type.value); setExpandedFamilies((current) => current.includes(type.value) ? current.filter((item) => item !== type.value) : [...current, type.value]); }} className={`flex w-full items-center gap-1.5 px-2 py-1 text-left text-[10px] ${moduleType === type.value ? 'text-dark-primary font-semibold' : 'text-dark-on-surface'} hover:bg-dark-surface-container-high`}>{open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}<span>{type.label}</span><span className="ml-auto font-mono text-[9px] text-dark-on-surface-variant">{entries.length}</span></button>
-                {open && treeGroups.filter(([family]) => entries.some((entry) => entry.path.split('/')[0] === family)).map(([family, familyEntries]) => <div key={family}>
-                  <div className="flex items-center gap-1 px-4 py-1 text-[10px] text-dark-on-surface-variant"><ChevronDown className="h-2.5 w-2.5" /><span className="truncate">{family}/</span></div>
-                  {familyEntries.slice(0, 120).map((item) => <button key={item.id} type="button" onClick={() => { setModuleType(item.type); setSelectedPath(item.id); }} title={item.path} className={`flex w-full items-center gap-1.5 border-l-2 py-[5px] pl-6 pr-1 text-left font-mono text-[9px] ${selectedPath === item.id ? 'border-dark-primary bg-dark-secondary-container/60 text-dark-primary' : 'border-transparent text-dark-on-surface-variant hover:bg-dark-surface-container-high'}`}><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" /><span className="min-w-0 flex-1 truncate">{item.path.split('/').slice(1).join('/')}</span></button>)}
-                </div>)}</div>;
+                {open && treeGroups.filter(([family]) => entries.some((entry) => entry.path.split('/')[0] === family)).map(([family, familyEntries]) => {
+                  const folderKey = type.value + '/' + family;
+                  const folderOpen = expandedFolders.includes(folderKey);
+                  return <div key={family}>
+                    <button type="button" onClick={() => setExpandedFolders((current) => current.includes(folderKey) ? current.filter((key) => key !== folderKey) : [...current, folderKey])} className="flex w-full items-center gap-1 px-4 py-1 text-left text-[10px] text-dark-on-surface-variant hover:bg-dark-surface-container-high"><ChevronRight className={`h-2.5 w-2.5 transition-transform ${folderOpen ? 'rotate-90' : ''}`} /><span className="truncate">{family}/</span><span className="ml-auto font-mono text-[9px]">{familyEntries.length}</span></button>
+                    {folderOpen && familyEntries.slice(0, 120).map((item) => <button key={item.id} type="button" onClick={() => { setModuleType(item.type); setSelectedPath(item.id); }} title={item.path} className={`flex w-full items-center gap-1.5 border-l-2 py-[5px] pl-6 pr-1 text-left font-mono text-[9px] ${selectedPath === item.id ? 'border-dark-primary bg-dark-secondary-container/60 text-dark-primary' : 'border-transparent text-dark-on-surface-variant hover:bg-dark-surface-container-high'}`}><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" /><span className="min-w-0 flex-1 truncate">{item.path.split('/').slice(1).join('/')}</span></button>)}
+                  </div>;
+                })}</div>;
             })}
           </div>
         </aside>
