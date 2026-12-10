@@ -554,3 +554,72 @@ pub async fn match_modules(
     }))
     .into_response()
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{EngineRuntime, WorkspaceStore};
+
+    fn request(preset: &str, timing: u8) -> ReconRequest {
+        ReconRequest {
+            workspace_id: "ws-test".to_owned(),
+            scope: "10.20.0.10".to_owned(),
+            preset: preset.to_owned(),
+            ports: Some("top1000".to_owned()),
+            custom_ports: None,
+            timing: Some(timing),
+        }
+    }
+
+    #[test]
+    fn parses_single_ip_cidr_and_explicit_range() {
+        let single = parse_span("10.20.0.10").unwrap();
+        assert_eq!(single.last - single.first, 0);
+        let cidr = parse_span("10.20.0.0/24").unwrap();
+        assert_eq!(cidr.last - cidr.first + 1, 256);
+        let range = parse_span("10.20.0.10-10.20.0.19").unwrap();
+        assert_eq!(range.last - range.first + 1, 10);
+    }
+
+    #[test]
+    fn rejects_malformed_and_reversed_targets() {
+        assert!(parse_span("10.20.0.1/33").is_err());
+        assert!(parse_span("10.20.0.20-10.20.0.10").is_err());
+        assert!(parse_span("not-an-ip").is_err());
+    }
+
+    #[test]
+    fn safe_mode_preview_enforces_rate_and_timing_ceiling() {
+        let request = request("db_nmap", 3);
+        let (command, _) = command_for(&request, &request.scope, true, 100).unwrap();
+        assert!(command.contains("--max-rate 100"));
+        assert!(command.contains("-T3"));
+        assert!(command.contains("db_nmap -sV -O"));
+        assert!(command_for(&request("db_nmap", 4), "10.20.0.10", true, 100).is_err());
+    }
+
+    #[test]
+    fn safe_mode_does_not_claim_auxiliary_packet_rate_control() {
+        assert!(command_for(&request("smb_http", 3), "10.20.0.10", true, 100).is_err());
+        assert!(command_for(&request("arp", 3), "10.20.0.10", true, 100).is_err());
+    }
+
+    #[test]
+    fn overlapping_scope_entries_are_counted_once_and_bound_to_workspace() {
+        let path = std::env::temp_dir().join(format!("msf-nexus-recon-{}.db", Uuid::new_v4()));
+        let store = WorkspaceStore::open(&path).unwrap();
+        store.create("scope_test", "10.20.0.0/24", "Recon scope test").unwrap();
+        let workspace = store.list().unwrap().remove(0);
+        let state = AppState::new(EngineRuntime::not_configured()).with_workspaces(Some(store));
+        let (count, blocks) = validate_scope(
+            &state,
+            &workspace.id,
+            "10.20.0.0/25,10.20.0.64/26",
+        ).unwrap();
+        assert_eq!(count, 128);
+        assert_eq!(blocks, 2);
+        assert!(validate_scope(&state, &workspace.id, "10.20.1.0/24").is_err());
+        let _ = std::fs::remove_file(path);
+    }
+}
