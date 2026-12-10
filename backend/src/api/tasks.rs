@@ -211,6 +211,36 @@ pub struct ScheduleRequest {
     scheduled_at: Option<i64>,
 }
 
+fn load_task_rows(workspace_id: &str) -> Result<Vec<Value>, StatusCode> {
+    let db = connection()?;
+    let mut statement = db.prepare(
+        "SELECT id, name, task_type, target_scope, command, priority, status, scheduled_at,
+         created_at, started_at, finished_at, framework_job_id, output, error, progress
+         FROM nexus_tasks WHERE workspace_id=?1 ORDER BY created_at DESC LIMIT 250",
+    ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let rows = statement.query_map(params![workspace_id], |r| {
+        Ok(json!({
+            "id": r.get::<_,String>(0)?,
+            "name": r.get::<_,String>(1)?,
+            "task_type": r.get::<_,String>(2)?,
+            "target_scope": r.get::<_,String>(3)?,
+            "command": r.get::<_,String>(4)?,
+            "priority": r.get::<_,String>(5)?,
+            "status": r.get::<_,String>(6)?,
+            "scheduled_at": r.get::<_,Option<i64>>(7)?,
+            "created_at": r.get::<_,i64>(8)?,
+            "started_at": r.get::<_,Option<i64>>(9)?,
+            "finished_at": r.get::<_,Option<i64>>(10)?,
+            "framework_job_id": r.get::<_,Option<String>>(11)?,
+            "output": r.get::<_,String>(12)?,
+            "error": r.get::<_,Option<String>>(13)?,
+            "progress": r.get::<_,f64>(14)?
+        }))
+    }).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
 pub async fn list(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
@@ -229,36 +259,27 @@ pub async fn list(
             Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
     };
-    let db = match connection() {
-        Ok(db) => db,
-        Err(s) => return s.into_response(),
+    // Keep all rusqlite guards inside this synchronous helper. No database
+    // guard or statement can survive into the RPC awaits below.
+    let rows = match load_task_rows(&workspace_id) {
+        Ok(rows) => rows,
+        Err(status) => return status.into_response(),
     };
-    let mut statement = match db.prepare(
-        "SELECT id, name, task_type, target_scope, command, priority, status, scheduled_at,
-         created_at, started_at, finished_at, framework_job_id, output, error, progress
-         FROM nexus_tasks WHERE workspace_id=?1 ORDER BY created_at DESC LIMIT 250",
-    ) {
-        Ok(s) => s,
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
-    let rows = match statement.query_map(params![workspace_id], |r| Ok(json!({
-        "id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
-        "task_type": r.get::<_,String>(2)?, "target_scope": r.get::<_,String>(3)?,
-        "command": r.get::<_,String>(4)?, "priority": r.get::<_,String>(5)?,
-        "status": r.get::<_,String>(6)?, "scheduled_at": r.get::<_,Option<i64>>(7)?,
-        "created_at": r.get::<_,i64>(8)?, "started_at": r.get::<_,Option<i64>>(9)?,
-        "finished_at": r.get::<_,Option<i64>>(10)?, "framework_job_id": r.get::<_,Option<String>>(11)?,
-        "output": r.get::<_,String>(12)?, "error": r.get::<_,Option<String>>(13)?, "progress": r.get::<_,f64>(14)?
-    }))) { Ok(rows) => rows.filter_map(Result::ok).collect::<Vec<_>>(), Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
-    drop(statement);
-    drop(db);
-    let live_jobs = match state.engine.session.as_ref() {
-        Some(session) if session.is_authenticated().await => {
+    let live_jobs = if let Some(session) = state.engine.session.clone() {
+        if session.is_authenticated().await {
             session.jobs().await.unwrap_or_else(|_| json!({}))
+        } else {
+            json!({})
         }
-        _ => json!({}),
+    } else {
+        json!({})
     };
-    Json(json!({"workspace_id": workspace_id, "workspace_scope": workspace_scope, "tasks": rows, "framework_jobs": live_jobs})).into_response()
+    Json(json!({
+        "workspace_id": workspace_id,
+        "workspace_scope": workspace_scope,
+        "tasks": rows,
+        "framework_jobs": live_jobs
+    })).into_response()
 }
 
 pub async fn schedule(
@@ -940,49 +961,60 @@ pub struct ControlsRequest {
     action: String,
 }
 
+fn apply_queue_control(workspace_id: &str, action: &str) -> Result<(), StatusCode> {
+    let db = connection()?;
+    db.execute(
+        "INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",
+        params![workspace_id, now()],
+    ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    match action {
+        "pause_all" => {
+            db.execute(
+                "UPDATE nexus_task_settings SET paused=1,updated_at=?2 WHERE workspace_id=?1",
+                params![workspace_id, now()],
+            ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        }
+        "resume_all" => {
+            db.execute(
+                "UPDATE nexus_task_settings SET paused=0,updated_at=?2 WHERE workspace_id=?1",
+                params![workspace_id, now()],
+            ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        }
+        "clear_completed" => {
+            db.execute(
+                "DELETE FROM nexus_tasks WHERE workspace_id=?1 AND status IN ('completed','failed','terminated','cancelled')",
+                params![workspace_id],
+            ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        }
+        _ => return Err(StatusCode::BAD_REQUEST),
+    }
+    Ok(())
+}
+
 pub async fn controls(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
     headers: HeaderMap,
     Json(request): Json<ControlsRequest>,
 ) -> Response {
-    if let Err(s) = operator(&state, &headers, true) {
-        return s.into_response();
+    if let Err(status) = operator(&state, &headers, true) {
+        return status.into_response();
     }
-    let db = match connection() {
-        Ok(db) => db,
-        Err(s) => return s.into_response(),
-    };
-    let _ = db.execute(
-        "INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",
-        params![workspace_id, now()],
-    );
-    match request.action.as_str() {
-        "pause_all" => {
-            let _ = db.execute(
-                "UPDATE nexus_task_settings SET paused=1,updated_at=?2 WHERE workspace_id=?1",
-                params![workspace_id, now()],
-            );
-        }
-        "resume_all" => {
-            let _ = db.execute(
-                "UPDATE nexus_task_settings SET paused=0,updated_at=?2 WHERE workspace_id=?1",
-                params![workspace_id, now()],
-            );
-        }
-        "clear_completed" => {
-            let _=db.execute("DELETE FROM nexus_tasks WHERE workspace_id=?1 AND status IN ('completed','failed','terminated','cancelled')",params![workspace_id]);
-        }
-        _ => return StatusCode::BAD_REQUEST.into_response(),
+    if let Err(status) = apply_queue_control(&workspace_id, &request.action) {
+        return status.into_response();
     }
-    drop(db);
-    let jobs_l = match state.engine.session.as_ref() {
-        Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})),
-        None => json!({}),
+    // The synchronous database helper has returned before any RPC await.
+    let jobs_l = if let Some(session) = state.engine.session.clone() {
+        session.jobs().await.unwrap_or_else(|_| json!({}))
+    } else {
+        json!({})
     };
-    emit(
-        json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action,"jobs_l":jobs_l}),
-    );
+    emit(json!({
+        "event": "task.queue.control",
+        "workspace_id": workspace_id,
+        "action": request.action,
+        "jobs_l": jobs_l
+    }));
     Json(json!({"ok":true,"action":request.action})).into_response()
 }
 
