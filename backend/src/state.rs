@@ -1094,7 +1094,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("msf-nexus-workspaces-{}.db", Uuid::new_v4()));
         let store = WorkspaceStore::open(&path).expect("workspace store should open");
         store
-            .create("assessment_one", "10.20.0.0/24", "Test scope")
+            .create("assessment_one", "Test workspace")
             .expect("workspace should be created");
         let reopened = WorkspaceStore::open(&path).expect("workspace should reopen");
         let workspaces = reopened.list().expect("workspaces should list");
@@ -1109,10 +1109,10 @@ mod tests {
             std::env::temp_dir().join(format!("msf-nexus-active-workspace-{}.db", Uuid::new_v4()));
         let store = WorkspaceStore::open(&path).expect("workspace store should open");
         let first = store
-            .create("assessment_one", "10.20.0.0/24", "First scope")
+            .create("assessment_one", "First workspace")
             .expect("first workspace should be created");
         let second = store
-            .create("assessment_two", "10.30.0.0/24", "Second scope")
+            .create("assessment_two", "Second workspace")
             .expect("second workspace should be created");
 
         store
@@ -1146,7 +1146,7 @@ mod tests {
             std::env::temp_dir().join(format!("msf-nexus-delete-workspace-{}.db", Uuid::new_v4()));
         let store = WorkspaceStore::open(&path).expect("workspace store should open");
         let workspace = store
-            .create("assessment_delete", "10.40.0.0/24", "Temporary scope")
+            .create("assessment_delete", "Temporary workspace")
             .expect("workspace should be created");
         let deleted = store
             .delete(&workspace.id)
