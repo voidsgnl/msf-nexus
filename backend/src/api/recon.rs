@@ -425,11 +425,7 @@ pub async fn execute(
     {
         Ok(value) => value,
         Err(error) => {
-            return (
-                StatusCode::FORBIDDEN,
-                Json(json!({"error": error})),
-            )
-                .into_response();
+            return (StatusCode::FORBIDDEN, Json(json!({"error": error}))).into_response();
         }
     };
     let Some(session) = state.engine.session.clone() else {
