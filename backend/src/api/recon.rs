@@ -1,4 +1,4 @@
-//! Scope-enforced reconnaissance preview, dispatch and inventory routes.
+//! Operator-selected reconnaissance preview, dispatch and inventory routes.
 
 use std::{
     net::Ipv4Addr,
@@ -146,26 +146,9 @@ fn parse_span(value: &str) -> Result<IpSpan, String> {
     })
 }
 
-fn span_within(child: IpSpan, parent: IpSpan) -> bool {
-    child.first >= parent.first && child.last <= parent.last
-}
-
-fn validate_scope(
-    state: &AppState,
-    workspace_id: &str,
-    scope: &str,
-) -> Result<(u64, usize), Vec<String>> {
-    let workspaces = state
-        .workspaces
-        .as_ref()
-        .ok_or_else(|| vec!["Workspace persistence is unavailable.".to_owned()])?;
-    let workspace = workspaces
-        .get(workspace_id)
-        .map_err(|_| vec!["Workspace lookup failed.".to_owned()])?
-        .ok_or_else(|| vec!["Workspace not found.".to_owned()])?;
-    let parent = parse_span(&workspace.cidr).map_err(|_| {
-        vec!["The active workspace has no valid IPv4 CIDR boundary configured.".to_owned()]
-    })?;
+fn validate_scope(scope: &str) -> Result<(u64, usize), Vec<String>> {
+    // Workspace CIDR is optional metadata, not an authorization boundary.
+    // The operator-selected target list is validated for syntax only.
     let entries: Vec<&str> = scope.split(',').map(str::trim).collect();
     if entries.is_empty() || entries.iter().any(|entry| entry.is_empty()) {
         return Err(vec![
@@ -181,10 +164,6 @@ fn validate_scope(
     let mut errors = Vec::new();
     for entry in &entries {
         match parse_span(entry) {
-            Ok(span) if !span_within(span, parent) => errors.push(format!(
-                "{entry} is outside the workspace boundary {}.",
-                workspace.cidr
-            )),
             Ok(span) => spans.push(span),
             Err(error) => errors.push(error),
         }
@@ -362,7 +341,7 @@ fn build_validation(
     request: &ReconRequest,
 ) -> Result<ScopeValidation, StatusCode> {
     let safe = safe_mode(state)?;
-    let (total, blocks) = match validate_scope(state, &request.workspace_id, &request.scope) {
+    let (total, blocks) = match validate_scope(&request.scope) {
         Ok(result) => result,
         Err(errors) => {
             return Ok(ScopeValidation {
@@ -1209,19 +1188,15 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_scope_entries_are_counted_once_and_bound_to_workspace() {
-        let path = std::env::temp_dir().join(format!("msf-nexus-recon-{}.db", Uuid::new_v4()));
-        let store = WorkspaceStore::open(&path).unwrap();
-        store
-            .create("scope_test", "10.20.0.0/24", "Recon scope test")
-            .unwrap();
-        let workspace = store.list().unwrap().remove(0);
-        let state = AppState::new(EngineRuntime::not_configured()).with_workspaces(Some(store));
+    fn overlapping_scope_entries_are_counted_without_workspace_boundaries() {
         let (count, blocks) =
-            validate_scope(&state, &workspace.id, "10.20.0.0/25,10.20.0.64/26").unwrap();
+            validate_scope("10.20.0.0/25,10.20.0.64/26").unwrap();
         assert_eq!(count, 128);
         assert_eq!(blocks, 2);
-        assert!(validate_scope(&state, &workspace.id, "10.20.1.0/24").is_err());
-        let _ = std::fs::remove_file(path);
+
+        // A target outside a workspace's optional CIDR remains a valid operator choice.
+        let (outside_count, outside_blocks) = validate_scope("10.20.1.0/24").unwrap();
+        assert_eq!(outside_count, 256);
+        assert_eq!(outside_blocks, 1);
     }
 }
