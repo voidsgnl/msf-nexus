@@ -235,7 +235,11 @@ pub async fn credentials(
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
-    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state
+        .engine
+        .session
+        .as_ref()
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     if !session.is_authenticated().await {
         return Err(StatusCode::UNAUTHORIZED);
     }
@@ -243,7 +247,10 @@ pub async fn credentials(
         tracing::warn!(error = %error, "Framework credential inventory request failed");
         StatusCode::BAD_GATEWAY
     })?;
-    Ok(Json(EngineInventoryResponse { inventory: "credentials", items }))
+    Ok(Json(EngineInventoryResponse {
+        inventory: "credentials",
+        items,
+    }))
 }
 
 /// Retrieve loot metadata from the active Framework database workspace.
@@ -252,7 +259,11 @@ pub async fn loot(
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
-    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state
+        .engine
+        .session
+        .as_ref()
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     if !session.is_authenticated().await {
         return Err(StatusCode::UNAUTHORIZED);
     }
@@ -260,7 +271,10 @@ pub async fn loot(
         tracing::warn!(error = %error, "Framework loot inventory request failed");
         StatusCode::BAD_GATEWAY
     })?;
-    Ok(Json(EngineInventoryResponse { inventory: "loot", items }))
+    Ok(Json(EngineInventoryResponse {
+        inventory: "loot",
+        items,
+    }))
 }
 
 pub async fn stop_session(

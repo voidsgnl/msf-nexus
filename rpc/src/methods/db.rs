@@ -132,7 +132,6 @@ pub async fn del_workspace<T: RpcTransport>(
     require_success("db.del_workspace", result)
 }
 
-
 /// Return credential records stored in the active Framework database workspace.
 pub async fn creds<T: RpcTransport>(
     client: &RpcClient<T>,
