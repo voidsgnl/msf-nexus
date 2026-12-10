@@ -726,7 +726,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const resetTaskSettings = () => {
     setTaskSettings(DEFAULT_TASK_SETTINGS);
-    setSafeMode(true);
+    void persistSafeMode(true);
   };
 
   const syncNow = () => {
@@ -1080,7 +1080,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         taskSettings,
         setTaskSettings: (s) => {
           setTaskSettings(s);
-          setSafeMode(s.enforceSafeMode);
+          void persistSafeMode(s.enforceSafeMode);
         },
         resetTaskSettings,
         lastSyncedLabel,
