@@ -416,7 +416,7 @@ export function ScanReconView() {
               className="inline-flex items-center gap-1.5 px-gutter-md py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isExecuting ? 'Dispatching…' : 'Execute Scan'}</span>
+              <span>{isExecuting ? 'Dispatching…' : 'Execute Next'}</span>
             </button>
           </div>
         </div>
