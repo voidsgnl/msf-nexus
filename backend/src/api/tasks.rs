@@ -1140,7 +1140,7 @@ async fn stream_socket(mut socket: WebSocket, workspace_id: String) {
     loop {
         tokio::select! {
             event=rx.recv()=>match event{
-                Ok(raw)=>{let parsed:Value=serde_json::from_str(&raw).unwrap_or(json!({})); if parsed.get("workspace_id").and_then(Value::as_str)==Some(workspace_id.as_str()){if socket.send(Message::Text(raw.into())).await.is_err(){break;}}},
+                Ok(raw)=>{let parsed:Value=serde_json::from_str(&raw).unwrap_or(json!({})); if parsed.get("workspace_id").and_then(Value::as_str)==Some(workspace_id.as_str()) && socket.send(Message::Text(raw.into())).await.is_err(){break;}},
                 Err(broadcast::error::RecvError::Lagged(_))=>{let _=socket.send(Message::Text("{\"event\":\"resync_required\"}".into())).await;},
                 Err(_)=>break,
             },
