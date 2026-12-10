@@ -665,9 +665,7 @@ pub async fn action(
                 params![task_id, now()],
             );
         }
-        "start_now"
-            if status == "scheduled" || status == "queued" || status == "paused" =>
-        {
+        "start_now" if status == "scheduled" || status == "queued" || status == "paused" => {
             let db = match connection() {
                 Ok(db) => db,
                 Err(status) => return status.into_response(),
