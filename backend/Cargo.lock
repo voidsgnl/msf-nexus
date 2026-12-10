@@ -747,6 +747,7 @@ name = "msf-nexus-rpc"
 version = "0.1.0"
 dependencies = [
  "reqwest",
+ "tracing",
  "rmp-serde",
  "secrecy",
  "serde",
