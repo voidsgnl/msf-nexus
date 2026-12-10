@@ -19,7 +19,7 @@ use secrecy::SecretString;
 
 use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 use crate::state::{
-    AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, WorkspaceStore,
+    AppState, AuditStore, EngineRuntime, ListenerStore, LootStore, OperationStore, SafeModeStore, WorkspaceStore,
 };
 
 /// Build the application state from server-side environment configuration.
@@ -44,6 +44,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let preferences = PreferenceStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let safe_mode = SafeModeStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
 
     let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
 
@@ -58,7 +60,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_listeners(Some(listeners))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
-            .with_preferences(Some(preferences)));
+            .with_preferences(Some(preferences))
+            .with_safe_mode(Some(safe_mode.clone())));
     }
 
     let config = RpcConfig::from_env()?;
@@ -73,7 +76,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_listeners(Some(listeners))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
-            .with_preferences(Some(preferences)));
+            .with_preferences(Some(preferences))
+        .with_safe_mode(Some(safe_mode)));
     }
 
     let transport = MessagePackTransport::new(config)?;
