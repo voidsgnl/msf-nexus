@@ -510,7 +510,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                         Poll Result
                       </button>
                     )}
-                    <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || !['exploit', 'auxiliary'].includes(selectedModule.type)}
+                    <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || selectedModule.type !== 'exploit'}
                       className="inline-flex items-center gap-2 rounded border border-dark-outline-variant bg-dark-surface-container-high px-3 py-2 text-sm text-dark-on-surface disabled:opacity-40">
                       <ShieldCheck className="h-4 w-4" /> {checking ? 'Checking…' : 'Check'}
                     </button>
