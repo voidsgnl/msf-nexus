@@ -42,11 +42,9 @@ export function ScanReconView() {
   } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('');
-  const activeWorkspace = workspaces.find((item) => item.id === workspace);
   useEffect(() => {
     setScopeInput('');
   }, [workspace]);
-}, [workspace, activeWorkspace?.cidr]);
 
   const [selectedPreset, setSelectedPreset] = useState('db_nmap');
   const [portProfile, setPortProfile] = useState<'top1000' | 'all' | 'custom'>('top1000');
