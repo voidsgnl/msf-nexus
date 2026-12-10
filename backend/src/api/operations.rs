@@ -169,6 +169,11 @@ pub async fn create(
     if !(1..=64).contains(&body.threads) {
         return body_error(StatusCode::BAD_REQUEST, "Threads must be between 1 and 64.");
     }
+    // Serialize policy reads and operation admission with Safe Mode updates.
+    let _safety_guard = state.safety_gate.lock().await;
+    // Keep the policy stable until the Framework dispatch completes. A concurrent
+    // attempt to disable Safe Mode must wait for this operation to finish.
+    let _safety_guard = state.safety_gate.lock().await;
     let safe_mode = match state
         .safe_mode
         .as_ref()
