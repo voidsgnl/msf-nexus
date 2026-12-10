@@ -591,8 +591,8 @@ mod tests {
 
     #[test]
     fn safe_mode_preview_enforces_rate_and_timing_ceiling() {
-        let request = request("db_nmap", 3);
-        let (command, _) = command_for(&request, &request.scope, true, 100).unwrap();
+        let req = request("db_nmap", 3);
+        let (command, _) = command_for(&req, &req.scope, true, 100).unwrap();
         assert!(command.contains("--max-rate 100"));
         assert!(command.contains("-T3"));
         assert!(command.contains("db_nmap -sV -O"));
