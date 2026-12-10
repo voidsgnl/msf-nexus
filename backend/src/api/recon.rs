@@ -322,6 +322,7 @@ fn command_for(
                 warnings.push("SMB/HTTP auxiliary scanners have no universal packet-rate option. Safe Mode blocks this preset rather than claiming a guaranteed 100 pkt/s ceiling.".to_owned());
                 return Err(warnings.join(" "));
             }
+            warnings.push("Port and timing selectors apply to Nmap profiles only; this preset runs the two listed auxiliary scanner modules.".to_owned());
             format!(
                 "use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nrun\nback\nuse auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nrun\nback"
             )
@@ -331,6 +332,7 @@ fn command_for(
                 warnings.push("ARP sweep has no universal packet-rate option. Safe Mode blocks this preset rather than claiming a guaranteed 100 pkt/s ceiling.".to_owned());
                 return Err(warnings.join(" "));
             }
+            warnings.push("Port and timing selectors apply to Nmap profiles only; ARP discovery uses the auxiliary arp_sweep module.".to_owned());
             format!("use auxiliary/scanner/discovery/arp_sweep\nset RHOSTS {scope}\nrun\nback")
         }
         _ => return Err("Unknown reconnaissance preset.".to_owned()),
