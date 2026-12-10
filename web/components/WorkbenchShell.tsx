@@ -340,7 +340,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
             {wsOpen && (
               <div className="absolute left-0 mt-1 w-64 rounded-md bg-dark-surface-container-high border border-dark-outline-variant shadow-lg py-1 z-50">
                 <div className="px-3 py-1 font-label text-label-sm text-dark-on-surface-variant border-b border-dark-outline-variant">
-                  Switch Workspace Scope
+                  Switch Framework Workspace
                 </div>
                 {workspaceOptions.map((ws) => (
                   <button
@@ -364,7 +364,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   >
                     <span className="min-w-0 flex flex-col">
                       <span>{ws.label}</span>
-                      <span className="text-[10px] text-dark-on-surface-variant">{workspaces.find((item) => item.id === ws.id)?.cidr || 'No scope configured'}</span>
+                      <span className="text-[10px] text-dark-on-surface-variant" >CIDR: {workspaces.find((item) => item.id === ws.id)?.cidr || 'Not configured'}</span>
                     </span>
                     {workspace === ws.id && <span className="font-label text-label-sm text-success shrink-0">Active</span>}
                   </button>
