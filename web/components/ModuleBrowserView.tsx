@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Code2, Copy, Play, Search, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
 export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: string }) {
-  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp } =
+  const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp, workspace } =
     useNexus();
 
   const [filterText, setFilterText] = useState(initialSearch);
@@ -22,6 +22,41 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [copiedTerm, setCopiedTerm] = useState(false);
 
   const [consoleOut, setConsoleOut] = useState<string[]>([]);
+  const [frameworkCandidates, setFrameworkCandidates] = useState<Array<{ path: string; type: string; reason: string }>>([]);
+
+  useEffect(() => {
+    if (!workspace) {
+      setFrameworkCandidates([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/recon/match-modules/${encodeURIComponent(workspace)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return [];
+        const payload = await response.json() as {
+          matches?: Array<{ candidates?: Array<{ path?: string; type?: string; reason?: string }> }>;
+        };
+        return (payload.matches ?? []).flatMap((match) =>
+          (match.candidates ?? []).flatMap((candidate) =>
+            candidate.path ? [{
+              path: candidate.path,
+              type: candidate.type ?? 'unknown',
+              reason: candidate.reason ?? 'Matched against observed service metadata',
+            }] : []
+          )
+        );
+      })
+      .then((items) => { if (!cancelled) setFrameworkCandidates(items); })
+      .catch(() => { if (!cancelled) setFrameworkCandidates([]); });
+    return () => { cancelled = true; };
+  }, [workspace]);
+
+  const filteredFrameworkCandidates = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    return frameworkCandidates.filter((item) =>
+      !query || item.path.toLowerCase().includes(query) || item.reason.toLowerCase().includes(query)
+    );
+  }, [frameworkCandidates, filterText]);
 
   const filteredModules = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -75,12 +110,38 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
             Browse modules provided by the connected Metasploit Framework.
           </p>
         </div>
-        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
-          <Code2 className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
-          <h2 className="font-headline text-title-md text-dark-on-surface">Module catalogue unavailable</h2>
-          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
-            No module records are loaded. Connect to Metasploit and retrieve its module catalogue to populate this view.
-          </p>
+        <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <Code2 className="w-5 h-5 text-dark-primary" aria-hidden="true" />
+            <div>
+              <h2 className="font-headline text-title-md text-dark-on-surface">Framework Candidate Modules</h2>
+              <p className="font-body text-body-xs text-dark-on-surface-variant">Read-only candidates matched from this workspace's observed services and cached Metasploit module metadata. Nothing is executed here.</p>
+            </div>
+          </div>
+          <input
+            type="search"
+            value={filterText}
+            onChange={(event) => setFilterText(event.target.value)}
+            placeholder="Filter module path..."
+            className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-mono text-mono-sm text-dark-on-surface"
+          />
+          {filteredFrameworkCandidates.length ? (
+            <div className="divide-y divide-dark-outline-variant">
+              {filteredFrameworkCandidates.map((candidate) => (
+                <div key={candidate.path} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-mono-sm text-dark-on-surface break-all">{candidate.path}</div>
+                    <div className="font-body text-body-xs text-dark-on-surface-variant">{candidate.reason}</div>
+                  </div>
+                  <span className="rounded bg-dark-surface-container-high px-2 py-1 font-label text-label-xs text-dark-primary">{candidate.type}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="font-body text-body-sm text-dark-on-surface-variant">
+              {frameworkCandidates.length ? 'No candidate module matches this search.' : 'No service-based candidates are available yet. Run reconnaissance and refresh this view after services are recorded in the Framework workspace.'}
+            </p>
+          )}
         </section>
       </main>
     );
