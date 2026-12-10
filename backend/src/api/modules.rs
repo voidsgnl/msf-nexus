@@ -121,7 +121,7 @@ pub async fn info(
     headers: HeaderMap,
     Json(body): Json<ModuleRequest>,
 ) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) {
+    if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
     if let Err((status, message)) = validate_request(&body) {
@@ -141,7 +141,7 @@ pub async fn options(
     headers: HeaderMap,
     Json(body): Json<ModuleRequest>,
 ) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) {
+    if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
     if let Err((status, message)) = validate_request(&body) {
