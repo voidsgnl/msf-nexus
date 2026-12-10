@@ -165,7 +165,7 @@ pub async fn execute<T: RpcTransport>(
     .await
 }
 
-/// Retrieve payloads compatible with an exploit module.
+/// Retrieve the native Framework payload compatibility list for an exploit module.
 pub async fn compatible_payloads<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
