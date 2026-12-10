@@ -212,8 +212,14 @@ mod tests {
             current_workspace(&client, &token).await.unwrap()["workspace"],
             "default"
         );
-        assert_eq!(creds(&client, &token).await.unwrap()["creds"][0]["user"], "tester");
-        assert_eq!(loots(&client, &token).await.unwrap()["loots"][0]["name"], "evidence.txt");
+        assert_eq!(
+            creds(&client, &token).await.unwrap()["creds"][0]["user"],
+            "tester"
+        );
+        assert_eq!(
+            loots(&client, &token).await.unwrap()["loots"][0]["name"],
+            "evidence.txt"
+        );
         add_workspace(&client, &token, "assessment_one")
             .await
             .unwrap();
