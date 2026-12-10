@@ -26,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
         loop {
             interval.tick().await;
+            msf_nexus_backend::api::tasks::scheduler_tick(worker_state.clone()).await;
             let Some(operations) = worker_state.operations.as_ref() else {
                 continue;
             };
