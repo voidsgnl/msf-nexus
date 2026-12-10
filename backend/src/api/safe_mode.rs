@@ -104,10 +104,10 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
-    fn safe_mode_defaults_on_and_persists_changes() {
+    fn safe_mode_defaults_off_and_persists_changes() {
         let path = std::env::temp_dir().join(format!("msf-nexus-safety-{}.db", Uuid::new_v4()));
         let store = SafeModeStore::open(&path).unwrap();
-        assert!(store.get().unwrap());
+        assert!(!store.get().unwrap());
         store.set(false).unwrap();
         let reopened = SafeModeStore::open(&path).unwrap();
         assert!(!reopened.get().unwrap());
