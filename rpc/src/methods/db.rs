@@ -181,6 +181,8 @@ mod tests {
                 "db.status" => json!({"driver": "postgresql", "db": "msf"}),
                 "db.workspaces" => json!({"workspaces": [{"id": 1, "name": "default"}]}),
                 "db.current_workspace" => json!({"workspace": "default", "workspace_id": 1}),
+                "db.creds" => json!({"creds": [{"user": "tester", "host": "192.0.2.10"}]}),
+                "db.loots" => json!({"loots": [{"name": "evidence.txt", "host": "192.0.2.10"}]}),
                 "db.add_workspace" | "db.set_workspace" | "db.del_workspace" => {
                     json!({"result": "success"})
                 }
@@ -210,6 +212,8 @@ mod tests {
             current_workspace(&client, &token).await.unwrap()["workspace"],
             "default"
         );
+        assert_eq!(creds(&client, &token).await.unwrap()["creds"][0]["user"], "tester");
+        assert_eq!(loots(&client, &token).await.unwrap()["loots"][0]["name"], "evidence.txt");
         add_workspace(&client, &token, "assessment_one")
             .await
             .unwrap();
@@ -230,6 +234,8 @@ mod tests {
                 "db.status",
                 "db.workspaces",
                 "db.current_workspace",
+                "db.creds",
+                "db.loots",
                 "db.add_workspace",
                 "db.set_workspace",
                 "db.del_workspace",
