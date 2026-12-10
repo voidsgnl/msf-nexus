@@ -324,12 +324,6 @@ pub async fn dispatch(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(status) => return status.into_response(),
     };
-    if session.db_set_workspace(&workspace.slug).await.is_err() {
-        return body_error(
-            StatusCode::BAD_GATEWAY,
-            "Framework could not select the operation's workspace.",
-        );
-    }
     if let Some(store) = state.workspaces.as_ref() {
         if store.set_active(&workspace_id).is_err() {
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -347,7 +341,12 @@ pub async fn dispatch(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
     match session
-        .execute_portscan(&operation.target, operation.port, operation.threads)
+        .execute_portscan_in_workspace(
+            &workspace.slug,
+            &operation.target,
+            operation.port,
+            operation.threads,
+        )
         .await
     {
         Ok(result) => {
