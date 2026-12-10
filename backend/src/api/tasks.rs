@@ -3,7 +3,6 @@
 
 use std::{
     collections::HashMap,
-    net::Ipv4Addr,
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -137,35 +136,6 @@ fn operator(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), Sta
     Ok(())
 }
 
-fn span(value: &str) -> Option<(u32, u32)> {
-    if let Some((address, prefix)) = value.split_once('/') {
-        let ip = u32::from(address.parse::<Ipv4Addr>().ok()?);
-        let prefix = prefix.parse::<u8>().ok()?;
-        if prefix > 32 {
-            return None;
-        }
-        let mask = if prefix == 0 {
-            0
-        } else {
-            u32::MAX << (32 - prefix)
-        };
-        let first = ip & mask;
-        Some((first, first | !mask))
-    } else {
-        let ip = u32::from(value.parse::<Ipv4Addr>().ok()?);
-        Some((ip, ip))
-    }
-}
-fn within_workspace(target: &str, cidr: &str) -> bool {
-    let Some((child_first, child_last)) = span(target) else {
-        return false;
-    };
-    let Some((parent_first, parent_last)) = span(cidr) else {
-        return false;
-    };
-    child_first >= parent_first && child_last <= parent_last
-}
-
 fn command_for(
     kind: &str,
     scope: &str,
@@ -253,16 +223,15 @@ pub async fn list(
     if let Err(status) = operator(&state, &headers, false) {
         return status.into_response();
     }
-    let workspace_scope = {
-        let Some(workspaces) = state.workspaces.as_ref() else {
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
-        };
+    if let Some(workspaces) = state.workspaces.as_ref() {
         match workspaces.get(&workspace_id) {
-            Ok(Some(workspace)) => workspace.cidr.clone(),
+            Ok(Some(_)) => {}
             Ok(None) => return StatusCode::NOT_FOUND.into_response(),
             Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
-    };
+    } else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     // Keep all rusqlite guards inside this synchronous helper. No database
     // guard or statement can survive into the RPC awaits below.
     let rows = match load_task_rows(&workspace_id) {
@@ -280,7 +249,6 @@ pub async fn list(
     };
     Json(json!({
         "workspace_id": workspace_id,
-        "workspace_scope": workspace_scope,
         "tasks": rows,
         "framework_jobs": live_jobs
     }))
@@ -304,9 +272,6 @@ pub async fn schedule(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if !within_workspace(&request.target_scope, &workspace.cidr) {
-        return (StatusCode::FORBIDDEN, Json(json!({"error":"Target must be an IPv4 address inside the selected workspace CIDR. Use the workspace CIDR itself for a full-scope task."}))).into_response();
-    }
     let safe = state
         .safe_mode
         .as_ref()
