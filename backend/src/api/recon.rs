@@ -89,18 +89,31 @@ fn validate_scope(state: &AppState, workspace_id: &str, scope: &str) -> Result<(
     let entries: Vec<&str> = scope.split(',').map(str::trim).filter(|value| !value.is_empty()).collect();
     if entries.is_empty() { return Err(vec!["Enter at least one IP, CIDR subnet or IP range.".to_owned()]); }
     if entries.len() > 128 { return Err(vec!["A maximum of 128 scope entries is permitted.".to_owned()]); }
-    let mut total = 0u64;
+    let mut spans = Vec::new();
     let mut errors = Vec::new();
     for entry in &entries {
         match parse_span(entry) {
             Ok(span) if !span_within(span, parent) => errors.push(format!("{entry} is outside the workspace boundary {}.", workspace.cidr)),
-            Ok(span) => {
-                total = total.saturating_add(u64::from(span.last) - u64::from(span.first) + 1);
-            }
+            Ok(span) => spans.push(span),
             Err(error) => errors.push(error),
         }
     }
-    if total > 4096 { errors.push("A single reconnaissance request is limited to 4,096 addresses.".to_owned()); }
+    spans.sort_by_key(|span| span.first);
+    let mut total = 0u64;
+    let mut merged: Vec<IpSpan> = Vec::new();
+    for span in spans {
+        if let Some(last) = merged.last_mut()
+            && span.first <= last.last.saturating_add(1)
+        {
+            last.last = last.last.max(span.last);
+        } else {
+            merged.push(span);
+        }
+    }
+    for span in &merged {
+        total = total.saturating_add(u64::from(span.last) - u64::from(span.first) + 1);
+    }
+    if total > 4096 { errors.push("A single reconnaissance request is limited to 4,096 unique addresses.".to_owned()); }
     if errors.is_empty() { Ok((total, entries.len())) } else { Err(errors) }
 }
 
