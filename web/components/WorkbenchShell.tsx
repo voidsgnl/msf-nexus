@@ -274,12 +274,15 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                     key={ws.id}
                     type="button"
                     onClick={() => {
-                      setWorkspace(ws.id);
-                      setWsOpen(false);
-                      pushActivity({
-                        tag: '[*]',
-                        tone: 'primary',
-                        text: `Switched active workspace to ${ws.label}`,
+                      void setWorkspace(ws.id).then(() => {
+                        setWsOpen(false);
+                        pushActivity({
+                          tag: '[*]',
+                          tone: 'primary',
+                          text: `Switched active Framework workspace to ${ws.label}`,
+                        });
+                      }).catch((error: unknown) => {
+                        console.error(error instanceof Error ? error.message : 'Framework workspace selection failed.');
                       });
                     }}
                     className={`w-full text-left px-3 py-1.5 font-mono text-mono-sm flex items-center justify-between hover:bg-dark-surface-container cursor-pointer ${
