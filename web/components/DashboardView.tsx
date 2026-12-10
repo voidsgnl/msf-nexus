@@ -78,6 +78,15 @@ export function DashboardView() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!workspace) return;
+    void syncNow();
+    const timer = setInterval(() => void syncNow(), 10_000);
+    return () => clearInterval(timer);
+    // The active workspace is the only value that changes the inventory scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace]);
+
   const engineStatusLabel = !engineStatus
     ? 'Checking…'
     : engineStatus.status === 'connected'
