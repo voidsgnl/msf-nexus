@@ -68,7 +68,7 @@ struct ScopeValidation {
     errors: Vec<String>,
 }
 
-fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), StatusCode> {
+fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<String, StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
@@ -82,11 +82,11 @@ fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result
             .get("x-csrf-token")
             .and_then(|value| value.to_str().ok());
         auth.validate_csrf(session_id.as_deref(), token)
-            .map(|_| ())
+            .map(|session| session.role)
             .map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
         auth.validate(session_id.as_deref())
-            .map(|_| ())
+            .map(|session| session.role)
             .map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
@@ -437,8 +437,12 @@ pub async fn execute(
     headers: HeaderMap,
     Json(request): Json<ReconRequest>,
 ) -> Response {
-    if let Err(status) = operator_session(&state, &headers, true) {
-        return status.into_response();
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
     }
     let _safety_guard = state.safety_gate.lock().await;
     let validation = match build_validation(&state, &request) {
