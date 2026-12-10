@@ -21,7 +21,7 @@ fn is_read_only_command(input: &str) -> bool {
         || input.len() > 256
         || input
             .chars()
-            .any(|ch| matches!(ch, ';' | '|' | '&' | '
+            .any(|ch| matches!(ch, ';' | '|' | '&' | '$' | '<' | '>'))
     {
         return false;
     }
