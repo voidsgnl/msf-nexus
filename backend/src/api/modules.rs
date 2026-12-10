@@ -164,6 +164,15 @@ pub async fn check(
     if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
+    if body.module_type != "exploit" {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "Framework module checks are available for exploit modules."
+            })),
+        )
+            .into_response();
+    }
     if let Err((status, message)) = validate_request(&body) {
         return (status, Json(serde_json::json!({"error": message}))).into_response();
     }
