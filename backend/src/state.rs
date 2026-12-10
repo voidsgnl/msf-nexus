@@ -1239,6 +1239,26 @@ mod tests {
     }
 
     #[test]
+    fn workspace_store_deletes_workspace_records() {
+        let path = std::env::temp_dir().join(format!("msf-nexus-delete-workspace-{}.db", Uuid::new_v4()));
+        let store = WorkspaceStore::open(&path).expect("workspace store should open");
+        let workspace = store
+            .create("assessment_delete", "10.40.0.0/24", "Temporary scope")
+            .expect("workspace should be created");
+        let deleted = store
+            .delete(&workspace.id)
+            .expect("workspace delete should succeed")
+            .expect("workspace should exist");
+        assert_eq!(deleted.slug, "assessment_delete");
+        assert!(store.list().expect("workspaces should list").is_empty());
+        assert!(store
+            .delete(&workspace.id)
+            .expect("repeated delete should be safe")
+            .is_none());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn operation_store_tracks_approval_dispatch_and_reconciliation() {
         let path = std::env::temp_dir().join(format!("msf-nexus-operations-{}.db", Uuid::new_v4()));
         let store = OperationStore::open(&path).expect("operation store should open");
