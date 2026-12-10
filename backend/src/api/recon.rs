@@ -406,6 +406,7 @@ pub async fn execute(
     if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
+    let _safety_guard = state.safety_gate.lock().await;
     let validation = match build_validation(&state, &request) {
         Ok(value) => value,
         Err(status) => return status.into_response(),
