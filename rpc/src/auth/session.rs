@@ -509,7 +509,13 @@ impl<T: RpcTransport> FrameworkSession<T> {
     /// Inspect a single Framework background job without issuing console commands.
     pub async fn job_info(&self, job_id: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::inventory::job_info(&self.client, &token, job_id).await
     }
 

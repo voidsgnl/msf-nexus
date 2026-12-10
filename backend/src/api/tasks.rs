@@ -9,7 +9,10 @@ use std::{
 
 use axum::{
     Json,
-    extract::{Path, Query, State, WebSocketUpgrade, ws::{Message, WebSocket}},
+    extract::{
+        Path, Query, State, WebSocketUpgrade,
+        ws::{Message, WebSocket},
+    },
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -17,7 +20,7 @@ use futures_util::{SinkExt, StreamExt};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::{broadcast, Mutex as AsyncMutex};
+use tokio::sync::{Mutex as AsyncMutex, broadcast};
 use uuid::Uuid;
 
 use crate::{auth::session_cookie, state::AppState};
@@ -26,7 +29,10 @@ static EVENTS: OnceLock<broadcast::Sender<String>> = OnceLock::new();
 static DISPATCH_GATE: OnceLock<AsyncMutex<()>> = OnceLock::new();
 
 fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
 }
 
 fn connection() -> Result<std::sync::MutexGuard<'static, Connection>, StatusCode> {
@@ -75,45 +81,77 @@ fn emit(value: Value) {
 }
 
 fn operator(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), StatusCode> {
-    let auth = state.operator_auth.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let auth = state
+        .operator_auth
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let cookie = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
     let id = session_cookie(cookie);
     if csrf {
         let token = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
-        auth.validate_csrf(id.as_deref(), token).map_err(|_| StatusCode::UNAUTHORIZED)?;
+        auth.validate_csrf(id.as_deref(), token)
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
     } else {
-        auth.validate(id.as_deref()).map_err(|_| StatusCode::UNAUTHORIZED)?;
+        auth.validate(id.as_deref())
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
     }
     Ok(())
 }
 
-fn span(value: &str) -> Option<(u32,u32)> {
-    if let Some((address,prefix))=value.split_once('/') {
-        let ip=u32::from(address.parse::<Ipv4Addr>().ok()?);
-        let prefix=prefix.parse::<u8>().ok()?;
-        if prefix>32{return None;}
-        let mask=if prefix==0{0}else{u32::MAX << (32-prefix)};
-        let first=ip&mask;
-        Some((first,first|!mask))
+fn span(value: &str) -> Option<(u32, u32)> {
+    if let Some((address, prefix)) = value.split_once('/') {
+        let ip = u32::from(address.parse::<Ipv4Addr>().ok()?);
+        let prefix = prefix.parse::<u8>().ok()?;
+        if prefix > 32 {
+            return None;
+        }
+        let mask = if prefix == 0 {
+            0
+        } else {
+            u32::MAX << (32 - prefix)
+        };
+        let first = ip & mask;
+        Some((first, first | !mask))
     } else {
-        let ip=u32::from(value.parse::<Ipv4Addr>().ok()?);
-        Some((ip,ip))
+        let ip = u32::from(value.parse::<Ipv4Addr>().ok()?);
+        Some((ip, ip))
     }
 }
 fn within_workspace(target: &str, cidr: &str) -> bool {
-    let Some((child_first,child_last))=span(target) else{return false;};
-    let Some((parent_first,parent_last))=span(cidr) else{return false;};
-    child_first>=parent_first && child_last<=parent_last
+    let Some((child_first, child_last)) = span(target) else {
+        return false;
+    };
+    let Some((parent_first, parent_last)) = span(cidr) else {
+        return false;
+    };
+    child_first >= parent_first && child_last <= parent_last
 }
 
 fn command_for(kind: &str, scope: &str, safe: bool) -> Result<(String, String), StatusCode> {
-    if scope.is_empty() || scope.len() > 256 || scope.chars().any(|c| !(c.is_ascii_alphanumeric() || ".:/,-_ ".contains(c))) {
+    if scope.is_empty()
+        || scope.len() > 256
+        || scope
+            .chars()
+            .any(|c| !(c.is_ascii_alphanumeric() || ".:/,-_ ".contains(c)))
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let command = match kind {
-        "db_nmap" => format!("db_nmap -sV -O -p 1-1000 -T{} {} {}", if safe { 3 } else { 4 }, if safe { "--max-rate 100" } else { "" }, scope).replace("  ", " "),
-        "smb_version" => format!("use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback", if safe { 1 } else { 4 }),
-        "http_version" => format!("use auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback", if safe { 1 } else { 4 }),
+        "db_nmap" => format!(
+            "db_nmap -sV -O -p 1-1000 -T{} {} {}",
+            if safe { 3 } else { 4 },
+            if safe { "--max-rate 100" } else { "" },
+            scope
+        )
+        .replace("  ", " "),
+        "smb_version" => format!(
+            "use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback",
+            if safe { 1 } else { 4 }
+        ),
+        "http_version" => format!(
+            "use auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nset THREADS {}\nrun\nback",
+            if safe { 1 } else { 4 }
+        ),
         // The suggester is advisory only; no exploit module is executed.
         "local_exploit_suggester" => return Err(StatusCode::FORBIDDEN),
         _ => return Err(StatusCode::BAD_REQUEST),
@@ -134,19 +172,29 @@ pub async fn list(
     Path(workspace_id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(status) = operator(&state, &headers, false) { return status.into_response(); }
-    let Some(workspaces) = state.workspaces.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    if let Err(status) = operator(&state, &headers, false) {
+        return status.into_response();
+    }
+    let Some(workspaces) = state.workspaces.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     let workspace = match workspaces.get(&workspace_id) {
         Ok(Some(w)) => w,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    let db = match connection() { Ok(db) => db, Err(s) => return s.into_response() };
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
     let mut statement = match db.prepare(
         "SELECT id, name, task_type, target_scope, command, priority, status, scheduled_at,
          created_at, started_at, finished_at, framework_job_id, output, error
-         FROM nexus_tasks WHERE workspace_id=?1 ORDER BY created_at DESC LIMIT 250"
-    ) { Ok(s) => s, Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+         FROM nexus_tasks WHERE workspace_id=?1 ORDER BY created_at DESC LIMIT 250",
+    ) {
+        Ok(s) => s,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
     let rows = match statement.query_map(params![workspace_id], |r| Ok(json!({
         "id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
         "task_type": r.get::<_,String>(2)?, "target_scope": r.get::<_,String>(3)?,
@@ -157,7 +205,9 @@ pub async fn list(
         "output": r.get::<_,String>(12)?, "error": r.get::<_,Option<String>>(13)?
     }))) { Ok(rows) => rows.filter_map(Result::ok).collect::<Vec<_>>(), Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     let live_jobs = match state.engine.session.as_ref() {
-        Some(session) if session.is_authenticated().await => session.jobs().await.unwrap_or_else(|_| json!({})),
+        Some(session) if session.is_authenticated().await => {
+            session.jobs().await.unwrap_or_else(|_| json!({}))
+        }
         _ => json!({}),
     };
     Json(json!({"workspace_id": workspace_id, "workspace_scope": workspace.cidr, "tasks": rows, "framework_jobs": live_jobs})).into_response()
@@ -169,28 +219,53 @@ pub async fn schedule(
     headers: HeaderMap,
     Json(request): Json<ScheduleRequest>,
 ) -> Response {
-    if let Err(status) = operator(&state, &headers, true) { return status.into_response(); }
-    let Some(workspaces) = state.workspaces.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    if let Err(status) = operator(&state, &headers, true) {
+        return status.into_response();
+    }
+    let Some(workspaces) = state.workspaces.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     let workspace = match workspaces.get(&workspace_id) {
-        Ok(Some(w)) => w, Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Ok(Some(w)) => w,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     if !within_workspace(&request.target_scope, &workspace.cidr) {
         return (StatusCode::FORBIDDEN, Json(json!({"error":"Target must be an IPv4 address inside the selected workspace CIDR. Use the workspace CIDR itself for a full-scope task."}))).into_response();
     }
-    let safe = state.safe_mode.as_ref().and_then(|s| s.get().ok()).unwrap_or(true);
+    let safe = state
+        .safe_mode
+        .as_ref()
+        .and_then(|s| s.get().ok())
+        .unwrap_or(true);
     let (name, command) = match command_for(&request.task_type, &request.target_scope, safe) {
-        Ok(v) => v, Err(s) => return (s, Json(json!({"error":"Task type or target is not permitted."}))).into_response(),
+        Ok(v) => v,
+        Err(s) => {
+            return (
+                s,
+                Json(json!({"error":"Task type or target is not permitted."})),
+            )
+                .into_response();
+        }
     };
     let priority = match request.priority.as_deref().unwrap_or("Normal") {
         "High" | "Normal" | "Low" => request.priority.unwrap_or_else(|| "Normal".into()),
         _ => return StatusCode::BAD_REQUEST.into_response(),
     };
     let scheduled_at = request.scheduled_at.unwrap_or_else(now);
-    if scheduled_at < now() - 5 || scheduled_at > now() + 31_536_000 { return StatusCode::BAD_REQUEST.into_response(); }
+    if scheduled_at < now() - 5 || scheduled_at > now() + 31_536_000 {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let id = format!("task-{}", Uuid::new_v4());
-    let status = if scheduled_at > now() { "scheduled" } else { "queued" };
-    let db = match connection() { Ok(db) => db, Err(s) => return s.into_response() };
+    let status = if scheduled_at > now() {
+        "scheduled"
+    } else {
+        "queued"
+    };
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
     if db.execute(
         "INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'')",
@@ -203,21 +278,57 @@ pub async fn schedule(
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
-    let gate = DISPATCH_GATE.get_or_init(|| AsyncMutex::new(())).lock().await;
-    let safe = state.safe_mode.as_ref().and_then(|s| s.get().ok()).unwrap_or(true);
-    let Some(session) = state.engine.session.clone() else { return; };
-    if !session.is_authenticated().await { return; }
-    let Some(workspaces) = state.workspaces.as_ref() else { return; };
-    let Ok(Some(workspace)) = workspaces.get(&workspace_id) else { return; };
-    let db = match connection() { Ok(db) => db, Err(_) => return };
+    let gate = DISPATCH_GATE
+        .get_or_init(|| AsyncMutex::new(()))
+        .lock()
+        .await;
+    let safe = state
+        .safe_mode
+        .as_ref()
+        .and_then(|s| s.get().ok())
+        .unwrap_or(true);
+    let Some(session) = state.engine.session.clone() else {
+        return;
+    };
+    if !session.is_authenticated().await {
+        return;
+    }
+    let Some(workspaces) = state.workspaces.as_ref() else {
+        return;
+    };
+    let Ok(Some(workspace)) = workspaces.get(&workspace_id) else {
+        return;
+    };
+    let db = match connection() {
+        Ok(db) => db,
+        Err(_) => return,
+    };
     let row: Result<(String,String,String),_> = db.query_row(
         "SELECT task_type,target_scope,command FROM nexus_tasks WHERE id=?1 AND workspace_id=?2 AND status IN ('queued','scheduled','dispatching')",
         params![task_id,workspace_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))
     );
-    let Ok((kind,scope,command)) = row else { return; };
-    if safe && kind == "local_exploit_suggester" { let _ = db.execute("UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode' WHERE id=?1",params![task_id]); return; }
-    let configured_cap: i64 = db.query_row("SELECT concurrency_cap FROM nexus_task_settings WHERE workspace_id=?1", params![workspace_id], |r| r.get(0)).unwrap_or(4);
-    let cap = if safe { 1 } else { configured_cap.clamp(1, 32) as usize };
+    let Ok((kind, scope, command)) = row else {
+        return;
+    };
+    if safe && kind == "local_exploit_suggester" {
+        let _ = db.execute(
+            "UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode' WHERE id=?1",
+            params![task_id],
+        );
+        return;
+    }
+    let configured_cap: i64 = db
+        .query_row(
+            "SELECT concurrency_cap FROM nexus_task_settings WHERE workspace_id=?1",
+            params![workspace_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(4);
+    let cap = if safe {
+        1
+    } else {
+        configured_cap.clamp(1, 32) as usize
+    };
     drop(db);
     loop {
         let active = session.jobs().await.unwrap_or_else(|_| json!({}));
@@ -226,36 +337,77 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
-    let db = match connection() { Ok(db) => db, Err(_) => return };
+    let db = match connection() {
+        Ok(db) => db,
+        Err(_) => return,
+    };
     let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status='dispatching'",params![task_id]);
     drop(db);
     let jobs_l = session.jobs().await.unwrap_or_else(|_| json!({}));
-    emit(json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command,"jobs_l":jobs_l}));
-    match session.execute_recon_in_workspace(&workspace.slug, &command).await {
+    emit(
+        json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command,"jobs_l":jobs_l}),
+    );
+    match session
+        .execute_recon_in_workspace(&workspace.slug, &command)
+        .await
+    {
         Ok(created) => {
-            let console_id = created.get("console_id").and_then(Value::as_str).unwrap_or("").to_owned();
-            if let Ok(db) = connection() { let _ = db.execute("UPDATE nexus_tasks SET framework_console_id=?2 WHERE id=?1",params![task_id,console_id]); }
+            let console_id = created
+                .get("console_id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            if let Ok(db) = connection() {
+                let _ = db.execute(
+                    "UPDATE nexus_tasks SET framework_console_id=?2 WHERE id=?1",
+                    params![task_id, console_id],
+                );
+            }
             let mut idle = 0;
             let mut output = String::new();
             while idle < 3 {
                 tokio::time::sleep(Duration::from_millis(800)).await;
                 match session.console_read(&console_id).await {
                     Ok(value) => {
-                        if let Some(data) = value.get("data").and_then(Value::as_str) { output.push_str(data); if output.len()>64_000 { output.drain(..output.len()-64_000); } }
-                        if value.get("busy").and_then(Value::as_bool)==Some(false) { idle+=1; } else { idle=0; }
-                        if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET output=?2 WHERE id=?1",params![task_id,output]); }
-                        emit(json!({"event":"task.output","workspace_id":workspace_id,"task_id":task_id,"data":value.get("data").cloned().unwrap_or(json!(""))}));
+                        if let Some(data) = value.get("data").and_then(Value::as_str) {
+                            output.push_str(data);
+                            if output.len() > 64_000 {
+                                output.drain(..output.len() - 64_000);
+                            }
+                        }
+                        if value.get("busy").and_then(Value::as_bool) == Some(false) {
+                            idle += 1;
+                        } else {
+                            idle = 0;
+                        }
+                        if let Ok(db) = connection() {
+                            let _ = db.execute(
+                                "UPDATE nexus_tasks SET output=?2 WHERE id=?1",
+                                params![task_id, output],
+                            );
+                        }
+                        emit(
+                            json!({"event":"task.output","workspace_id":workspace_id,"task_id":task_id,"data":value.get("data").cloned().unwrap_or(json!(""))}),
+                        );
                     }
-                    Err(_) => { idle=3; }
+                    Err(_) => {
+                        idle = 3;
+                    }
                 }
             }
-            if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",params![task_id,now(),output]); }
+            if let Ok(db) = connection() {
+                let _=db.execute("UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",params![task_id,now(),output]);
+            }
             let _ = session.console_destroy(&console_id).await;
-            if kind == "db_nmap" { enqueue_post_scan_followups(&workspace_id, &scope, &output, safe, &session).await; }
+            if kind == "db_nmap" {
+                enqueue_post_scan_followups(&workspace_id, &scope, &output, safe, &session).await;
+            }
             emit(json!({"event":"task.completed","workspace_id":workspace_id,"task_id":task_id}));
         }
         Err(_) => {
-            if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework dispatch failed' WHERE id=?1",params![task_id,now()]); }
+            if let Ok(db) = connection() {
+                let _=db.execute("UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework dispatch failed' WHERE id=?1",params![task_id,now()]);
+            }
             emit(json!({"event":"task.failed","workspace_id":workspace_id,"task_id":task_id}));
         }
     }
@@ -267,42 +419,81 @@ async fn enqueue_post_scan_followups(
     scope: &str,
     output: &str,
     safe: bool,
-    session: &msf_nexus_rpc::auth::session::FrameworkSession<msf_nexus_rpc::transport::msgpack::MessagePackTransport>,
+    session: &msf_nexus_rpc::auth::session::FrameworkSession<
+        msf_nexus_rpc::transport::msgpack::MessagePackTransport,
+    >,
 ) {
-    let db = match connection() { Ok(db) => db, Err(_) => return };
-    let enabled = |key: &str| -> bool {
-        db.query_row("SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2", params![workspace_id,key], |r| r.get::<_,i64>(0)).unwrap_or(0) != 0
+    let db = match connection() {
+        Ok(db) => db,
+        Err(_) => return,
     };
-    let mut followups: Vec<(&str,&str,String)> = Vec::new();
-    if enabled("smb_version_on_445") && output.lines().any(|line| line.contains("445/tcp") && line.contains("open")) {
-        followups.push(("smb_version","SMB Version Enumeration",format!("use auxiliary/scanner/smb/smb_version\\nset RHOSTS {scope}\\nrun\\nback")));
+    let enabled = |key: &str| -> bool {
+        db.query_row(
+            "SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2",
+            params![workspace_id, key],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+            != 0
+    };
+    let mut followups: Vec<(&str, &str, String)> = Vec::new();
+    if enabled("smb_version_on_445")
+        && output
+            .lines()
+            .any(|line| line.contains("445/tcp") && line.contains("open"))
+    {
+        followups.push((
+            "smb_version",
+            "SMB Version Enumeration",
+            format!("use auxiliary/scanner/smb/smb_version\\nset RHOSTS {scope}\\nrun\\nback"),
+        ));
     }
-    if enabled("http_version_on_80_443") && output.lines().any(|line| (line.contains("80/tcp") || line.contains("443/tcp")) && line.contains("open")) {
-        followups.push(("http_version","HTTP Version Enumeration",format!("use auxiliary/scanner/http/http_version\\nset RHOSTS {scope}\\nrun\\nback")));
+    if enabled("http_version_on_80_443")
+        && output.lines().any(|line| {
+            (line.contains("80/tcp") || line.contains("443/tcp")) && line.contains("open")
+        })
+    {
+        followups.push((
+            "http_version",
+            "HTTP Version Enumeration",
+            format!("use auxiliary/scanner/http/http_version\\nset RHOSTS {scope}\\nrun\\nback"),
+        ));
     }
-    for (kind,name,command) in followups {
-        let id=format!("task-{}",Uuid::new_v4());
+    for (kind, name, command) in followups {
+        let id = format!("task-{}", Uuid::new_v4());
         let _=db.execute("INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output) VALUES (?1,?2,?3,?4,?5,?6,'Normal','queued',?7,?7,'')",params![id,workspace_id,name,kind,scope,command,now()]);
-        emit(json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":kind}));
+        emit(
+            json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":kind}),
+        );
     }
     drop(db);
 
     if !safe {
-        let db=match connection(){Ok(db)=>db,Err(_)=>return};
+        let db = match connection() {
+            Ok(db) => db,
+            Err(_) => return,
+        };
         let suggester_enabled:i64=db.query_row("SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key='local_exploit_suggester_on_shell'",params![workspace_id],|r|r.get(0)).unwrap_or(0);
         drop(db);
         if suggester_enabled != 0 {
-            if let Ok(sessions)=session.sessions().await {
-                if let Some(items)=sessions.as_object() {
-                    for (session_id,details) in items {
-                        let session_type=details.get("type").and_then(Value::as_str).unwrap_or("");
-                        if !session_type.to_ascii_lowercase().contains("meterpreter") { continue; }
-                        let id=format!("task-{}",Uuid::new_v4());
-                        let command=format!("use post/multi/recon/local_exploit_suggester\\nset SESSION {session_id}\\nrun\\nback");
-                        if let Ok(db)=connection(){
+            if let Ok(sessions) = session.sessions().await {
+                if let Some(items) = sessions.as_object() {
+                    for (session_id, details) in items {
+                        let session_type =
+                            details.get("type").and_then(Value::as_str).unwrap_or("");
+                        if !session_type.to_ascii_lowercase().contains("meterpreter") {
+                            continue;
+                        }
+                        let id = format!("task-{}", Uuid::new_v4());
+                        let command = format!(
+                            "use post/multi/recon/local_exploit_suggester\\nset SESSION {session_id}\\nrun\\nback"
+                        );
+                        if let Ok(db) = connection() {
                             let _=db.execute("INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output) VALUES (?1,?2,'Local Exploit Suggester','local_exploit_suggester',?3,?4,'Low','queued',?5,?5,'')",params![id,workspace_id,format!("Session #{session_id}"),command,now()]);
                         }
-                        emit(json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":"local_exploit_suggester"}));
+                        emit(
+                            json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":"local_exploit_suggester"}),
+                        );
                     }
                 }
             }
@@ -311,18 +502,27 @@ async fn enqueue_post_scan_followups(
 }
 
 #[derive(Deserialize)]
-pub struct ActionRequest { action: String }
+pub struct ActionRequest {
+    action: String,
+}
 
 pub async fn action(
     State(state): State<AppState>,
-    Path((workspace_id, task_id)): Path<(String,String)>,
+    Path((workspace_id, task_id)): Path<(String, String)>,
     headers: HeaderMap,
     Json(request): Json<ActionRequest>,
 ) -> Response {
-    if let Err(status)=operator(&state,&headers,true) { return status.into_response(); }
-    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
+    if let Err(status) = operator(&state, &headers, true) {
+        return status.into_response();
+    }
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
     let row:Result<(String,Option<String>,Option<String>),_>=db.query_row("SELECT status,framework_job_id,framework_console_id FROM nexus_tasks WHERE id=?1 AND workspace_id=?2",params![task_id,workspace_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)));
-    let Ok((status,job_id,console_id))=row else{return StatusCode::NOT_FOUND.into_response()};
+    let Ok((status, job_id, console_id)) = row else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     match request.action.as_str() {
         "pause" if status=="queued" || status=="scheduled" => { let _=db.execute("UPDATE nexus_tasks SET status='paused' WHERE id=?1",params![task_id]); }
         "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='dispatching',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
@@ -357,34 +557,79 @@ pub async fn action(
         _ => return (StatusCode::CONFLICT,Json(json!({"error":"Action is not valid for the current task state. Running Framework jobs cannot be paused or resumed through job.list/job.stop."}))).into_response(),
     }
     drop(db);
-    let jobs_l = match state.engine.session.as_ref() { Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})), None => json!({}) };
-    emit(json!({"event":"task.action","workspace_id":workspace_id,"task_id":task_id,"action":request.action,"jobs_l":jobs_l}));
+    let jobs_l = match state.engine.session.as_ref() {
+        Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})),
+        None => json!({}),
+    };
+    emit(
+        json!({"event":"task.action","workspace_id":workspace_id,"task_id":task_id,"action":request.action,"jobs_l":jobs_l}),
+    );
     Json(json!({"ok":true,"task_id":task_id})).into_response()
 }
 
 #[derive(Deserialize)]
-pub struct TriggerRequest { triggers: Vec<TriggerEntry> }
+pub struct TriggerRequest {
+    triggers: Vec<TriggerEntry>,
+}
 #[derive(Deserialize)]
-pub struct TriggerEntry { key: String, enabled: bool }
+pub struct TriggerEntry {
+    key: String,
+    enabled: bool,
+}
 
-const TRIGGER_KEYS: &[&str]=&["smb_version_on_445","http_version_on_80_443","local_exploit_suggester_on_shell"];
-pub async fn triggers_get(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap)->Response{
-    if let Err(s)=operator(&state,&headers,false){return s.into_response();}
-    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
-    let mut out=serde_json::Map::new();
+const TRIGGER_KEYS: &[&str] = &[
+    "smb_version_on_445",
+    "http_version_on_80_443",
+    "local_exploit_suggester_on_shell",
+];
+pub async fn triggers_get(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(s) = operator(&state, &headers, false) {
+        return s.into_response();
+    }
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
+    let mut out = serde_json::Map::new();
     for key in TRIGGER_KEYS {
-        let enabled:i64=db.query_row("SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2",params![workspace_id,key],|r|r.get(0)).unwrap_or(0);
-        out.insert((*key).into(),json!(enabled!=0));
+        let enabled: i64 = db
+            .query_row(
+                "SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2",
+                params![workspace_id, key],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        out.insert((*key).into(), json!(enabled != 0));
     }
     Json(json!({"workspace_id":workspace_id,"triggers":out})).into_response()
 }
-pub async fn triggers_save(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap,Json(request):Json<TriggerRequest>)->Response{
-    if let Err(s)=operator(&state,&headers,true){return s.into_response();}
-    let safe=state.safe_mode.as_ref().and_then(|s|s.get().ok()).unwrap_or(true);
-    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
+pub async fn triggers_save(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<TriggerRequest>,
+) -> Response {
+    if let Err(s) = operator(&state, &headers, true) {
+        return s.into_response();
+    }
+    let safe = state
+        .safe_mode
+        .as_ref()
+        .and_then(|s| s.get().ok())
+        .unwrap_or(true);
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
     for item in request.triggers {
-        if !TRIGGER_KEYS.contains(&item.key.as_str()){return StatusCode::BAD_REQUEST.into_response();}
-        if safe && item.key=="local_exploit_suggester_on_shell" && item.enabled {
+        if !TRIGGER_KEYS.contains(&item.key.as_str()) {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        if safe && item.key == "local_exploit_suggester_on_shell" && item.enabled {
             // Store the preference but never dispatch a post/exploit workflow in Safe Mode.
             let _=db.execute("INSERT INTO nexus_task_triggers(workspace_id,trigger_key,enabled,updated_at) VALUES(?1,?2,0,?3) ON CONFLICT(workspace_id,trigger_key) DO UPDATE SET enabled=0,updated_at=excluded.updated_at",params![workspace_id,item.key,now()]);
             continue;
@@ -396,45 +641,113 @@ pub async fn triggers_save(State(state):State<AppState>,Path(workspace_id):Path<
 }
 
 #[derive(Deserialize)]
-pub struct ControlsRequest { action: String }
+pub struct ControlsRequest {
+    action: String,
+}
 
-pub async fn controls(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap,Json(request):Json<ControlsRequest>)->Response{
-    if let Err(s)=operator(&state,&headers,true){return s.into_response();}
-    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
-    let _=db.execute("INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",params![workspace_id,now()]);
-    match request.action.as_str(){
-        "pause_all"=>{let _=db.execute("UPDATE nexus_task_settings SET paused=1,updated_at=?2 WHERE workspace_id=?1",params![workspace_id,now()]);}
-        "resume_all"=>{let _=db.execute("UPDATE nexus_task_settings SET paused=0,updated_at=?2 WHERE workspace_id=?1",params![workspace_id,now()]);}
-        "clear_completed"=>{let _=db.execute("DELETE FROM nexus_tasks WHERE workspace_id=?1 AND status IN ('completed','failed','terminated','cancelled')",params![workspace_id]);}
-        _=>return StatusCode::BAD_REQUEST.into_response(),
+pub async fn controls(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<ControlsRequest>,
+) -> Response {
+    if let Err(s) = operator(&state, &headers, true) {
+        return s.into_response();
+    }
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
+    let _ = db.execute(
+        "INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",
+        params![workspace_id, now()],
+    );
+    match request.action.as_str() {
+        "pause_all" => {
+            let _ = db.execute(
+                "UPDATE nexus_task_settings SET paused=1,updated_at=?2 WHERE workspace_id=?1",
+                params![workspace_id, now()],
+            );
+        }
+        "resume_all" => {
+            let _ = db.execute(
+                "UPDATE nexus_task_settings SET paused=0,updated_at=?2 WHERE workspace_id=?1",
+                params![workspace_id, now()],
+            );
+        }
+        "clear_completed" => {
+            let _=db.execute("DELETE FROM nexus_tasks WHERE workspace_id=?1 AND status IN ('completed','failed','terminated','cancelled')",params![workspace_id]);
+        }
+        _ => return StatusCode::BAD_REQUEST.into_response(),
     }
     emit(json!({"event":"task.queue.control","workspace_id":workspace_id,"action":request.action}));
     Json(json!({"ok":true,"action":request.action})).into_response()
 }
 
 #[derive(Deserialize)]
-pub struct SettingsRequest { concurrency_cap: u32, retry_limit: u32, worker_threads: u32 }
-pub async fn settings_get(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap)->Response{
-    if let Err(s)=operator(&state,&headers,false){return s.into_response();}
-    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
-    let _=db.execute("INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",params![workspace_id,now()]);
+pub struct SettingsRequest {
+    concurrency_cap: u32,
+    retry_limit: u32,
+    worker_threads: u32,
+}
+pub async fn settings_get(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(s) = operator(&state, &headers, false) {
+        return s.into_response();
+    }
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
+    let _ = db.execute(
+        "INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",
+        params![workspace_id, now()],
+    );
     let row:Result<(i64,i64,i64,bool),_>=db.query_row("SELECT concurrency_cap,retry_limit,worker_threads,paused FROM nexus_task_settings WHERE workspace_id=?1",params![workspace_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,i64>(3)?!=0)));
     match row{Ok((cap,retries,threads,paused))=>Json(json!({"concurrency_cap":cap,"retry_limit":retries,"worker_threads":threads,"paused":paused})).into_response(),Err(_)=>StatusCode::INTERNAL_SERVER_ERROR.into_response()}
 }
-pub async fn settings_save(State(state):State<AppState>,Path(workspace_id):Path<String>,headers:HeaderMap,Json(request):Json<SettingsRequest>)->Response{
-    if let Err(s)=operator(&state,&headers,true){return s.into_response();}
-    if !(1..=32).contains(&request.concurrency_cap)||request.retry_limit>5||!(1..=64).contains(&request.worker_threads){return StatusCode::BAD_REQUEST.into_response();}
-    let db=match connection(){Ok(db)=>db,Err(s)=>return s.into_response()};
+pub async fn settings_save(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<SettingsRequest>,
+) -> Response {
+    if let Err(s) = operator(&state, &headers, true) {
+        return s.into_response();
+    }
+    if !(1..=32).contains(&request.concurrency_cap)
+        || request.retry_limit > 5
+        || !(1..=64).contains(&request.worker_threads)
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let db = match connection() {
+        Ok(db) => db,
+        Err(s) => return s.into_response(),
+    };
     let _=db.execute("INSERT INTO nexus_task_settings(workspace_id,concurrency_cap,retry_limit,worker_threads,paused,updated_at) VALUES(?1,?2,?3,?4,0,?5) ON CONFLICT(workspace_id) DO UPDATE SET concurrency_cap=excluded.concurrency_cap,retry_limit=excluded.retry_limit,worker_threads=excluded.worker_threads,updated_at=excluded.updated_at",params![workspace_id,request.concurrency_cap,request.retry_limit,request.worker_threads,now()]);
     Json(json!({"ok":true,"concurrency_cap":request.concurrency_cap,"retry_limit":request.retry_limit,"worker_threads":request.worker_threads})).into_response()
 }
 
 /// Poll durable due tasks. This runs after process restarts as well as for newly queued work.
-pub async fn scheduler_tick(state:AppState){
+pub async fn scheduler_tick(state: AppState) {
     static RECOVER_DISPATCHING: OnceLock<()> = OnceLock::new();
-    let Some(workspaces)=state.workspaces.as_ref() else{return;};
-    let db=match connection(){Ok(db)=>db,Err(_)=>return};
-    if RECOVER_DISPATCHING.set(()).is_ok() { let _=db.execute("UPDATE nexus_tasks SET status='queued' WHERE status='dispatching'", []); }
+    let Some(workspaces) = state.workspaces.as_ref() else {
+        return;
+    };
+    let db = match connection() {
+        Ok(db) => db,
+        Err(_) => return,
+    };
+    if RECOVER_DISPATCHING.set(()).is_ok() {
+        let _ = db.execute(
+            "UPDATE nexus_tasks SET status='queued' WHERE status='dispatching'",
+            [],
+        );
+    }
     let candidate:Option<(String,String)>=db.query_row(
         "SELECT t.id,t.workspace_id FROM nexus_tasks t
          LEFT JOIN nexus_task_settings s ON s.workspace_id=t.workspace_id
@@ -443,27 +756,46 @@ pub async fn scheduler_tick(state:AppState){
          ORDER BY CASE t.priority WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END,t.created_at ASC LIMIT 1",
         params![now()],|r|Ok((r.get(0)?,r.get(1)?))
     ).ok();
-    if let Some((task_id,workspace_id))=candidate{
+    if let Some((task_id, workspace_id)) = candidate {
         let claimed=db.execute("UPDATE nexus_tasks SET status='dispatching' WHERE id=?1 AND status IN ('queued','scheduled')",params![task_id]).unwrap_or(0)>0;
         drop(db);
-        if claimed && workspaces.get(&workspace_id).ok().flatten().is_some(){
-            let worker=state.clone();
-            tokio::spawn(async move{dispatch(worker,workspace_id,task_id).await;});
+        if claimed && workspaces.get(&workspace_id).ok().flatten().is_some() {
+            let worker = state.clone();
+            tokio::spawn(async move {
+                dispatch(worker, workspace_id, task_id).await;
+            });
         }
-    } else { drop(db); }
+    } else {
+        drop(db);
+    }
 }
 
 #[derive(Deserialize)]
-pub struct StreamQuery { workspace_id: String }
-pub async fn stream(ws:WebSocketUpgrade,State(state):State<AppState>,headers:HeaderMap,Query(query):Query<StreamQuery>)->Response{
-    if let Err(s)=operator(&state,&headers,false){return s.into_response();}
-    ws.on_upgrade(move|socket|stream_socket(socket,query.workspace_id))
+pub struct StreamQuery {
+    workspace_id: String,
 }
-async fn stream_socket(mut socket:WebSocket,workspace_id:String){
-    let mut rx=events().subscribe();
-    let _=socket.send(Message::Text(json!({"event":"connected","workspace_id":workspace_id}).to_string().into())).await;
-    loop{
-        tokio::select!{
+pub async fn stream(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<StreamQuery>,
+) -> Response {
+    if let Err(s) = operator(&state, &headers, false) {
+        return s.into_response();
+    }
+    ws.on_upgrade(move |socket| stream_socket(socket, query.workspace_id))
+}
+async fn stream_socket(mut socket: WebSocket, workspace_id: String) {
+    let mut rx = events().subscribe();
+    let _ = socket
+        .send(Message::Text(
+            json!({"event":"connected","workspace_id":workspace_id})
+                .to_string()
+                .into(),
+        ))
+        .await;
+    loop {
+        tokio::select! {
             event=rx.recv()=>match event{
                 Ok(raw)=>{let parsed:Value=serde_json::from_str(&raw).unwrap_or(json!({})); if parsed.get("workspace_id").and_then(Value::as_str)==Some(workspace_id.as_str()){if socket.send(Message::Text(raw.into())).await.is_err(){break;}}},
                 Err(broadcast::error::RecvError::Lagged(_))=>{let _=socket.send(Message::Text("{\"event\":\"resync_required\"}".into())).await;},

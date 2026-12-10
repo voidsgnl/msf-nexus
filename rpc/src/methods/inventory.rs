@@ -109,10 +109,14 @@ pub async fn job_info<T: RpcTransport>(
         .with_token(token.expose_secret().to_owned());
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
-        return Err(RpcError::Framework("Framework rejected the job.info request.".to_owned()));
+        return Err(RpcError::Framework(
+            "Framework rejected the job.info request.".to_owned(),
+        ));
     }
     if !response.value.is_object() {
-        return Err(RpcError::Decode("job.info returned a non-object response.".to_owned()));
+        return Err(RpcError::Decode(
+            "job.info returned a non-object response.".to_owned(),
+        ));
     }
     Ok(response.value)
 }

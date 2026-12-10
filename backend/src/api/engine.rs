@@ -301,9 +301,19 @@ pub async fn job_info(
     if job_id.is_empty() || !job_id.chars().all(|c| c.is_ascii_digit()) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
-    let result = session.job_info(&job_id).await.map_err(|_| StatusCode::BAD_GATEWAY)?;
-    Ok(Json(EngineInventoryResponse { inventory: "job_info", items: result }))
+    let session = state
+        .engine
+        .session
+        .as_ref()
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let result = session
+        .job_info(&job_id)
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    Ok(Json(EngineInventoryResponse {
+        inventory: "job_info",
+        items: result,
+    }))
 }
 
 /// Stop a verified live Framework job. This is an explicit, CSRF-protected action.
@@ -316,19 +326,35 @@ pub async fn stop_job(
     if job_id.is_empty() || !job_id.chars().all(|c| c.is_ascii_digit()) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let workspaces = state.workspaces.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let workspace = workspaces.get(&workspace_id).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    let workspaces = state
+        .workspaces
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let workspace = workspaces
+        .get(&workspace_id)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
-    if !workspaces.list().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .iter().any(|item| item.id == workspace.id && item.status == "active") {
+    if !workspaces
+        .list()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .iter()
+        .any(|item| item.id == workspace.id && item.status == "active")
+    {
         return Err(StatusCode::CONFLICT);
     }
-    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state
+        .engine
+        .session
+        .as_ref()
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     let jobs = session.jobs().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
     if jobs.get(&job_id).is_none() && jobs.get(format!("job_{job_id}")).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
-    let result = session.stop_job(&job_id).await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let result = session
+        .stop_job(&job_id)
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
     if let Some(audit) = state.audit.as_ref() {
         let _ = audit.record(Some(&workspace_id), "job.stop", "success", Some(&job_id));
     }
