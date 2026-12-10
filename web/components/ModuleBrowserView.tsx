@@ -491,6 +491,16 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                     <Info className="h-4 w-4" /> {runStatus} · {Object.keys(options).length} options
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {activeRunUuid && (
+                      <button type="button" onClick={() => {
+                        void pollModuleRun(activeRunUuid)
+                          .then((result) => setConsoleOut((current) => [...current, `[+] Module ${String(result.status)}: ${JSON.stringify(result.result ?? result.error ?? result)}`]))
+                          .catch((cause) => setError(cause instanceof Error ? cause.message : 'Module result polling failed.'));
+                      }} disabled={running || checking}
+                        className="rounded border border-dark-outline-variant bg-dark-surface-container-high px-3 py-2 text-sm text-dark-on-surface disabled:opacity-40">
+                        Poll Result
+                      </button>
+                    )}
                     <button type="button" onClick={() => void handleCheck()} disabled={checking || loadingDetails || !['exploit', 'auxiliary'].includes(selectedModule.type)}
                       className="inline-flex items-center gap-2 rounded border border-dark-outline-variant bg-dark-surface-container-high px-3 py-2 text-sm text-dark-on-surface disabled:opacity-40">
                       <ShieldCheck className="h-4 w-4" /> {checking ? 'Checking…' : 'Check'}
