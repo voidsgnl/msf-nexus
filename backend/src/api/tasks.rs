@@ -251,7 +251,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
             }
             if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",params![task_id,now(),output]); }
             let _ = session.console_destroy(&console_id).await;
-            enqueue_post_scan_followups(&workspace_id, &scope, &output, safe, &session).await;
+            if kind == "db_nmap" { enqueue_post_scan_followups(&workspace_id, &scope, &output, safe, &session).await; }
             emit(json!({"event":"task.completed","workspace_id":workspace_id,"task_id":task_id}));
         }
         Err(_) => {
