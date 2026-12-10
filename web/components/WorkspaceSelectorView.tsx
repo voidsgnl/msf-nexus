@@ -11,6 +11,7 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  Trash2,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -92,6 +93,37 @@ export function WorkspaceSelectorView() {
       }, 400);
     } catch (error) {
       setStatusBanner(error instanceof Error ? error.message : 'Framework workspace selection failed.');
+    }
+  };
+
+  const handleDeleteWorkspace = async (workspace: WorkspaceRecord) => {
+    if (workspace.status === 'active' || workspace.slug === 'default') {
+      setStatusBanner('Select another workspace before deleting this workspace. The Framework default workspace is protected.');
+      return;
+    }
+    if (!window.confirm(`Delete workspace "${workspace.name}" from Metasploit Framework and Nexus? Its workspace-scoped Nexus records will also be deleted.`)) {
+      return;
+    }
+    try {
+      let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+      if (!csrfToken) {
+        const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+        if (!sessionResponse.ok) throw new Error('Could not validate the operator session.');
+        const session = await sessionResponse.json() as { csrf_token?: string };
+        csrfToken = session.csrf_token ?? null;
+      }
+      if (!csrfToken) throw new Error('The session CSRF token is unavailable.');
+      const response = await fetch(`/api/workspaces/${encodeURIComponent(workspace.id)}`, {
+        method: 'DELETE',
+        headers: { 'X-CSRF-Token': csrfToken },
+        cache: 'no-store',
+      });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Workspace deletion failed.');
+      setStatusBanner(`Workspace ${workspace.name} deleted from Framework and Nexus.`);
+      window.location.reload();
+    } catch (error) {
+      setStatusBanner(error instanceof Error ? error.message : 'Workspace deletion failed.');
     }
   };
 
@@ -461,17 +493,30 @@ export function WorkspaceSelectorView() {
                   <span className="font-mono text-mono-sm text-dark-on-surface-variant">
                     {ws.updatedLabel}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenWorkspace(ws)}
-                    className={`px-gutter-md py-1.5 rounded font-label text-label-sm cursor-pointer transition-colors ${
-                      ws.isDefault
-                        ? 'bg-dark-primary-container text-dark-on-primary-container font-medium hover:brightness-110'
-                        : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface hover:bg-dark-surface-container-high'
-                    }`}
-                  >
-                    Open Workspace
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {ws.status !== 'active' && ws.slug !== 'default' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteWorkspace(ws)}
+                        aria-label={`Delete workspace ${ws.name}`}
+                        title="Delete workspace"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-error hover:border-dark-error cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenWorkspace(ws)}
+                      className={`px-gutter-md py-1.5 rounded font-label text-label-sm cursor-pointer transition-colors ${
+                        ws.status === 'active'
+                          ? 'bg-dark-primary-container text-dark-on-primary-container font-medium hover:brightness-110'
+                          : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface hover:bg-dark-surface-container-high'
+                      }`}
+                    >
+                      Open Workspace
+                    </button>
+                  </div>
                 </div>
               </div>
             </article>
