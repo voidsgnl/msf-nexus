@@ -904,7 +904,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const operationAction = async (
     operationId: string,
-    action: 'approve' | 'dispatch' | 'cancel'
+    action: 'dispatch' | 'cancel'
   ): Promise<NexusOperation> => {
     const response = await operationRequest(
       `/operations/${encodeURIComponent(operationId)}/${action}`,
