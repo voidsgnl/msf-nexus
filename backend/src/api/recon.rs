@@ -406,7 +406,6 @@ pub async fn execute(
     if let Err(status) = operator_session(&state, &headers, true) {
         return status.into_response();
     }
-    let _safety_guard = state.safety_gate.lock().await;
     let validation = match build_validation(&state, &request) {
         Ok(value) => value,
         Err(status) => return status.into_response(),
@@ -736,10 +735,24 @@ pub async fn hosts(
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    match session
-        .db_host_inventory_in_workspace(&workspace.slug)
+    let active_workspace = state
+        .recon_tasks
+        .read()
         .await
-    {
+        .iter()
+        .find(|task| task.get("status").and_then(Value::as_str) == Some("RUNNING"))
+        .and_then(|task| task.get("workspace_id").and_then(Value::as_str))
+        .map(str::to_owned);
+    let inventory = if let Some(active_workspace) = active_workspace {
+        if active_workspace != workspace_id {
+            return StatusCode::CONFLICT.into_response();
+        }
+        session.workspace_inventory().await
+    } else {
+        let _safety_guard = state.safety_gate.lock().await;
+        session.db_host_inventory_in_workspace(&workspace.slug).await
+    };
+    match inventory {
         Ok(items) => Json(json!({"inventory":items})).into_response(),
         Err(_) => (
             StatusCode::BAD_GATEWAY,
@@ -768,10 +781,24 @@ pub async fn match_modules(
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let inventory = match session
-        .db_host_inventory_in_workspace(&workspace.slug)
+    let active_workspace = state
+        .recon_tasks
+        .read()
         .await
-    {
+        .iter()
+        .find(|task| task.get("status").and_then(Value::as_str) == Some("RUNNING"))
+        .and_then(|task| task.get("workspace_id").and_then(Value::as_str))
+        .map(str::to_owned);
+    let inventory = if let Some(active_workspace) = active_workspace {
+        if active_workspace != workspace_id {
+            return StatusCode::CONFLICT.into_response();
+        }
+        session.workspace_inventory().await
+    } else {
+        let _safety_guard = state.safety_gate.lock().await;
+        session.db_host_inventory_in_workspace(&workspace.slug).await
+    };
+    let inventory = match inventory {
         Ok(value) => value,
         Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
     };
