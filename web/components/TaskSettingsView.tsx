@@ -21,7 +21,6 @@ export function TaskSettingsView() {
     taskSettings,
     setTaskSettings,
     resetTaskSettings,
-    clearCompletedTasks,
     pushActivity,
   } = useNexus();
 
@@ -44,10 +43,7 @@ export function TaskSettingsView() {
     setBannerMessage('All task settings restored to workspace defaults.');
   };
 
-  const handlePurge = () => {
-    clearCompletedTasks();
-    setBannerMessage('Completed demo task records cleared from local state.');
-  };
+
 
   return (
     <main className="flex-1 p-gutter-md flex flex-col gap-gutter-md bg-dark-background min-w-0">
@@ -115,7 +111,7 @@ export function TaskSettingsView() {
               Workspace Task Profile: <span className="font-mono text-dark-primary">{workspace}</span>
             </div>
             <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-              Local demo settings • Engine not connected
+              Local preferences • Not applied to Framework job execution
             </div>
           </div>
         </div>
@@ -513,22 +509,6 @@ export function TaskSettingsView() {
             </div>
           </section>
 
-          {/* Isolated Maintenance / Destructive Actions */}
-          <section className="rounded-md bg-dark-surface-container-low border border-dark-error/40 p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm">
-            <div>
-              <h2 className="font-headline text-title-sm text-dark-error">Queue Maintenance</h2>
-              <p className="font-body text-body-sm text-dark-on-surface-variant">
-                Clear completed demo task records from this local view.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handlePurge}
-              className="px-gutter-sm py-1.5 rounded bg-dark-error-container text-dark-on-error-container font-label text-label-sm hover:opacity-90 cursor-pointer"
-            >
-              Purge Completed History
-            </button>
-          </section>
         </div>
       </div>
     </main>
