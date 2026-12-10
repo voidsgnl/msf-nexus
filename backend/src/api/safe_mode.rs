@@ -86,7 +86,12 @@ pub async fn update(
             .read()
             .await
             .iter()
-            .any(|task| task.get("status").and_then(serde_json::Value::as_str) == Some("RUNNING"));
+            .any(|task| {
+                matches!(
+                    task.get("status").and_then(serde_json::Value::as_str),
+                    Some("QUEUED" | "RUNNING")
+                )
+            });
         if active_recon {
             return Err(StatusCode::CONFLICT);
         }
