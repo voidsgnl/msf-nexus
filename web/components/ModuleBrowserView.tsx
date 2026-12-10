@@ -119,10 +119,10 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     return payload;
   }, [csrfToken]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!selectedModule) return;
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoadingDetails(true);
     setError('');
     void Promise.all([
