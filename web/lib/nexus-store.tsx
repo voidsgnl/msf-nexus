@@ -1014,7 +1014,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
               ports,
               services: hostServices.map((service) => {
                 const servicePort = typeof service.port === 'number' ? service.port : '—';
-                const protocol = typeof service.proto === 'string' ? service.proto : 'tcp';
+                const protocol = typeof service.proto === 'string' ? service.proto : 'unknown';
                 const serviceName = typeof service.name === 'string' && service.name ? service.name : 'unknown';
                 return `${servicePort}/${protocol} ${serviceName}`;
               }),
