@@ -281,14 +281,14 @@ pub async fn schedule(
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
-    let gate = DISPATCH_GATE
+    let _gate = DISPATCH_GATE
         .get_or_init(|| AsyncMutex::new(()))
         .lock()
         .await;
     let safe = state
         .safe_mode
         .as_ref()
-        .and_then(|s| s.get().ok())
+        .and_then(|store| store.get().ok())
         .unwrap_or(true);
     let Some(session) = state.engine.session.clone() else {
         return;
@@ -302,54 +302,79 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     let Ok(Some(workspace)) = workspaces.get(&workspace_id) else {
         return;
     };
-    let db = match connection() {
-        Ok(db) => db,
-        Err(_) => return,
-    };
-    let row: Result<(String,String,String),_> = db.query_row(
-        "SELECT task_type,target_scope,command FROM nexus_tasks WHERE id=?1 AND workspace_id=?2 AND status IN ('queued','scheduled','dispatching')",
-        params![task_id,workspace_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))
-    );
-    let Ok((kind, scope, command)) = row else {
-        return;
-    };
-    if safe && kind == "local_exploit_suggester" {
-        let _ = db.execute(
-            "UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode' WHERE id=?1",
-            params![task_id],
+
+    // Keep every synchronous SQLite guard inside this block so no guard
+    // crosses an RPC await point.
+    let (kind, scope, command, cap) = {
+        let db = match connection() {
+            Ok(db) => db,
+            Err(_) => return,
+        };
+        let row: Result<(String, String, String), _> = db.query_row(
+            "SELECT task_type,target_scope,command FROM nexus_tasks
+             WHERE id=?1 AND workspace_id=?2 AND status IN ('queued','scheduled','dispatching')",
+            params![task_id, workspace_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         );
-        return;
-    }
-    let configured_cap: i64 = db
-        .query_row(
-            "SELECT concurrency_cap FROM nexus_task_settings WHERE workspace_id=?1",
-            params![workspace_id],
-            |r| r.get(0),
-        )
-        .unwrap_or(4);
-    let cap = if safe {
-        1
-    } else {
-        configured_cap.clamp(1, 32) as usize
+        let Ok((kind, scope, command)) = row else {
+            return;
+        };
+        if safe && kind == "local_exploit_suggester" {
+            let _ = db.execute(
+                "UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode',finished_at=?2 WHERE id=?1",
+                params![task_id, now()],
+            );
+            return;
+        }
+        let configured_cap: i64 = db
+            .query_row(
+                "SELECT concurrency_cap FROM nexus_task_settings WHERE workspace_id=?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(4);
+        let cap = if safe {
+            1
+        } else {
+            configured_cap.clamp(1, 32) as usize
+        };
+        (kind, scope, command, cap)
     };
-    drop(db);
+
     loop {
         let active = session.jobs().await.unwrap_or_else(|_| json!({}));
-        if active.as_object().map(|m| m.len()).unwrap_or(0) < cap {
+        if active.as_object().map(|jobs| jobs.len()).unwrap_or(0) < cap {
             break;
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
-    let db = match connection() {
-        Ok(db) => db,
-        Err(_) => return,
-    };
-    let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1 AND status='dispatching'",params![task_id]);
-    drop(db);
+
+    {
+        let db = match connection() {
+            Ok(db) => db,
+            Err(_) => return,
+        };
+        let changed = db
+            .execute(
+                "UPDATE nexus_tasks SET status='running',started_at=?2
+                 WHERE id=?1 AND status='dispatching'",
+                params![task_id, now()],
+            )
+            .unwrap_or(0);
+        if changed == 0 {
+            return;
+        }
+    }
+
     let jobs_l = session.jobs().await.unwrap_or_else(|_| json!({}));
-    emit(
-        json!({"event":"task.started","workspace_id":workspace_id,"task_id":task_id,"command":command,"jobs_l":jobs_l}),
-    );
+    emit(json!({
+        "event": "task.started",
+        "workspace_id": workspace_id,
+        "task_id": task_id,
+        "command": command,
+        "jobs_l": jobs_l
+    }));
+
     match session
         .execute_recon_in_workspace(&workspace.slug, &command)
         .await
@@ -360,15 +385,26 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_owned();
+            if console_id.is_empty() {
+                if let Ok(db) = connection() {
+                    let _ = db.execute(
+                        "UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework did not return a console ID' WHERE id=?1",
+                        params![task_id, now()],
+                    );
+                }
+                emit(json!({"event":"task.failed","workspace_id":workspace_id,"task_id":task_id}));
+                return;
+            }
             if let Ok(db) = connection() {
                 let _ = db.execute(
                     "UPDATE nexus_tasks SET framework_console_id=?2 WHERE id=?1",
                     params![task_id, console_id],
                 );
             }
-            let mut idle = 0;
+
+            let mut idle_polls = 0;
             let mut output = String::new();
-            while idle < 3 {
+            while idle_polls < 3 {
                 tokio::time::sleep(Duration::from_millis(800)).await;
                 match session.console_read(&console_id).await {
                     Ok(value) => {
@@ -379,9 +415,9 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                             }
                         }
                         if value.get("busy").and_then(Value::as_bool) == Some(false) {
-                            idle += 1;
+                            idle_polls += 1;
                         } else {
-                            idle = 0;
+                            idle_polls = 0;
                         }
                         if let Ok(db) = connection() {
                             let _ = db.execute(
@@ -389,17 +425,24 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                                 params![task_id, output],
                             );
                         }
-                        emit(
-                            json!({"event":"task.output","workspace_id":workspace_id,"task_id":task_id,"data":value.get("data").cloned().unwrap_or(json!(""))}),
-                        );
+                        emit(json!({
+                            "event": "task.output",
+                            "workspace_id": workspace_id,
+                            "task_id": task_id,
+                            "data": value.get("data").cloned().unwrap_or(json!(""))
+                        }));
                     }
                     Err(_) => {
-                        idle = 3;
+                        idle_polls = 3;
                     }
                 }
             }
+
             if let Ok(db) = connection() {
-                let _=db.execute("UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",params![task_id,now(),output]);
+                let _ = db.execute(
+                    "UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",
+                    params![task_id, now(), output],
+                );
             }
             let _ = session.console_destroy(&console_id).await;
             if kind == "db_nmap" {
@@ -409,12 +452,14 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         }
         Err(_) => {
             if let Ok(db) = connection() {
-                let _=db.execute("UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework dispatch failed' WHERE id=?1",params![task_id,now()]);
+                let _ = db.execute(
+                    "UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework dispatch failed' WHERE id=?1",
+                    params![task_id, now()],
+                );
             }
             emit(json!({"event":"task.failed","workspace_id":workspace_id,"task_id":task_id}));
         }
     }
-    drop(gate);
 }
 
 async fn enqueue_post_scan_followups(
