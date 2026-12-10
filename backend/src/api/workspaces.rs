@@ -36,7 +36,7 @@ fn operator_session(
     state: &AppState,
     headers: &HeaderMap,
     require_csrf: bool,
-) -> Result<(), StatusCode> {
+ ) -> Result<String, StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
@@ -50,12 +50,13 @@ fn operator_session(
             .get("x-csrf-token")
             .and_then(|value| value.to_str().ok());
         auth.validate_csrf(session_id.as_deref(), csrf)
-            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+            .map(|session| session.role)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
         auth.validate(session_id.as_deref())
-            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+            .map(|session| session.role)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     }
-    Ok(())
 }
 
 fn valid_cidr(value: &str) -> bool {
@@ -101,7 +102,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<WorkspaceListResponse>, StatusCode> {
-    operator_session(&state, &headers, false)?;
+    let _role = operator_session(&state, &headers, false)?;
     let store = state
         .workspaces
         .as_ref()
@@ -216,8 +217,12 @@ pub async fn create(
     headers: HeaderMap,
     Json(body): Json<CreateWorkspaceRequest>,
 ) -> Response {
-    if let Err(status) = operator_session(&state, &headers, true) {
-        return status.into_response();
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
     }
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -299,8 +304,12 @@ pub async fn select(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(status) = operator_session(&state, &headers, true) {
-        return status.into_response();
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
     }
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
