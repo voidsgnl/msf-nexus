@@ -136,10 +136,28 @@ impl MessagePackTransport {
             ));
         }
 
+        let endpoint_is_loopback = matches!(
+            config.endpoint.host(),
+            Some(url::Host::Ipv4(address)) if address.is_loopback()
+        ) || matches!(
+            config.endpoint.host(),
+            Some(url::Host::Ipv6(address)) if address.is_loopback()
+        ) || matches!(
+            config.endpoint.host(),
+            Some(url::Host::Domain(host)) if host.eq_ignore_ascii_case("localhost")
+        );
+
         let mut builder = reqwest::Client::builder()
             .timeout(config.timeout)
             .connect_timeout(config.timeout.min(std::time::Duration::from_secs(10)))
             .redirect(reqwest::redirect::Policy::none());
+
+        // A loopback Framework endpoint must be reached directly. Inherited
+        // HTTP_PROXY/HTTPS_PROXY settings can otherwise route local RPC traffic
+        // through an unrelated proxy and cause auth.login to hang or fail.
+        if endpoint_is_loopback {
+            builder = builder.no_proxy();
+        }
 
         if let Some(path) = &config.ca_cert_path {
             let pem = std::fs::read(path).map_err(|_| {
@@ -260,6 +278,7 @@ impl RpcTransport for MessagePackTransport {
     async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
         let body = Self::encode_request(request)?;
 
+        let started = std::time::Instant::now();
         let response = self
             .http
             .post(self.config.endpoint.clone())
@@ -270,14 +289,30 @@ impl RpcTransport for MessagePackTransport {
             .await
             .map_err(|error| {
                 if error.is_timeout() {
+                    tracing::warn!(
+                        stage = "http.request",
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "Framework RPC request timed out before response headers"
+                    );
                     RpcError::Timeout
                 } else {
                     // reqwest errors may include the configured URL; do not
                     // propagate that detail into logs or API error responses.
+                    tracing::warn!(
+                        stage = "http.request",
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "Framework RPC HTTP request failed"
+                    );
                     RpcError::Transport("Could not reach the Framework RPC endpoint.".into())
                 }
             })?;
 
+        tracing::debug!(
+            stage = "http.response_headers",
+            status = %response.status(),
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "Framework RPC response headers received"
+        );
         Self::decode_response(response).await
     }
 }
