@@ -596,7 +596,7 @@ async fn run_queued_task(
                         output: String::new(),
                     }).await;
             drop(gate);
-            let _ = events.send(format!("[*] Recon task {task_id} started.\\n{command}"));
+            let _ = events.send(format!("[*] Recon task {task_id} started.\n{command}"));
             let track_packets = command.contains("--packet-trace");
             run_task(session, console_id, task_id, tasks, events, track_packets).await;
             return;
@@ -656,7 +656,7 @@ async fn run_task(
                 data.lines()
                     .filter(|line| !line.contains("SENT (") && !line.contains("RCVD ("))
                     .collect::<Vec<_>>()
-                    .join("\\n")
+                    .join("\n")
             } else {
                 data.to_owned()
             };
