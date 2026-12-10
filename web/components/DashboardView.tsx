@@ -29,6 +29,8 @@ type OperatorSessionPayload = {
 export function DashboardView() {
   const {
     hosts,
+    workspace,
+    workspaces,
     sessions,
     credentials,
     lootFiles,
@@ -159,6 +161,24 @@ export function DashboardView() {
           </button>
         </div>
       </div>
+
+      <section
+        aria-label="Active workspace scope"
+        className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant px-gutter-md py-3 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Network className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="font-label text-label-sm text-dark-on-surface-variant">Active Workspace · Primary Scope</div>
+            <div className="font-body text-body-sm text-dark-on-surface truncate">
+              {workspaces.find((item) => item.id === workspace)?.name ?? 'No workspace selected'}
+            </div>
+          </div>
+        </div>
+        <div className="font-mono text-mono-md text-dark-primary break-all">
+          {workspaces.find((item) => item.id === workspace)?.cidr || 'No IP range configured'}
+        </div>
+      </section>
 
       <section aria-label="Workspace metrics" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter-md">
         {metrics.map((metric) => {
