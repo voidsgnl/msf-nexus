@@ -552,34 +552,6 @@ async fn run_queued_task(
             };
             update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
             drop(gate);
-            let _ = events.send(format!("[*] Recon task {task_id} started.\\n{command}"));
-            run_task(session, console_id, task_id, tasks, events).await;
-            return;
-        }
-        drop(gate);
-            let _safety_guard = safety_gate.lock().await;
-            let console = match session
-                .execute_recon_in_workspace(&workspace, &command)
-                .await
-            {
-                Ok(value) => value,
-                Err(error) => {
-                    tracing::warn!("Queued recon dispatch failed: {error}");
-                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
-                    let _ = events.send(format!("[!] Recon task {task_id} dispatch failed."));
-                    return;
-                }
-            };
-            let console_id = match console.get("console_id").and_then(Value::as_str) {
-                Some(value) => value.to_owned(),
-                None => {
-                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
-                    let _ = events.send(format!(
-                        "[!] Recon task {task_id} received an invalid console identifier."
-                    ));
-                    return;
-                }
-            };
             let _ = events.send(format!("[*] Recon task {task_id} started.\n{command}"));
             run_task(session, console_id, task_id, tasks, events).await;
             return;
