@@ -51,7 +51,7 @@ if [[ ! -f "$SUPERVISOR_PID_FILE" ]]; then
 fi
 
 SUPERVISOR_PID="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
-if [[ -n "$SUPERVISOR_PID" ]] && kill -0 "$SUPERVISOR_PID" 2>/dev/null; then
+if is_nexus_pid "$SUPERVISOR_PID"; then
   echo "[Nexus] Requesting coordinated shutdown (PID $SUPERVISOR_PID)..."
   kill -TERM "$SUPERVISOR_PID" 2>/dev/null || true
   for _ in $(seq 1 10); do
@@ -64,7 +64,7 @@ fi
 stop_recorded_service web
 stop_recorded_service backend
 
-if [[ -n "$SUPERVISOR_PID" ]] && kill -0 "$SUPERVISOR_PID" 2>/dev/null; then
+if is_nexus_pid "$SUPERVISOR_PID"; then
   echo "[Nexus] Supervisor is still present; sending final termination signal."
   kill -KILL "$SUPERVISOR_PID" 2>/dev/null || true
 fi
