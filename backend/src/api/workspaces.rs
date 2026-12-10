@@ -308,9 +308,9 @@ pub async fn select(
                 .get("db")
                 .and_then(Value::as_str)
                 .is_some_and(|name| !name.is_empty()) =>
-            {
-                status
-            }
+        {
+            status
+        }
         _ => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
     let _ = status;
