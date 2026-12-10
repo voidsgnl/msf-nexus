@@ -6,7 +6,6 @@ export interface WorkspaceRecord {
   id: WorkspaceId;
   slug: string;
   name: WorkspaceName;
-  cidr: string;
   status: WorkspaceStatus;
   description: string;
   hosts: number;
