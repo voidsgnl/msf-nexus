@@ -19,12 +19,17 @@ async fn console_call<T: RpcTransport>(
     let request = RpcRequest::new(method, params).with_token(token.expose_secret().to_owned());
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
-        let message = response.value.get("error_message").and_then(Value::as_str)
+        let message = response
+            .value
+            .get("error_message")
+            .and_then(Value::as_str)
             .unwrap_or("Metasploit console RPC request failed.");
         return Err(RpcError::Framework(message.to_owned()));
     }
     if !response.value.is_object() {
-        return Err(RpcError::Decode(format!("{method} returned a non-object response.")));
+        return Err(RpcError::Decode(format!(
+            "{method} returned a non-object response."
+        )));
     }
     Ok(response.value)
 }
@@ -46,7 +51,8 @@ pub async fn read<T: RpcTransport>(
         token,
         "console.read",
         vec![RpcParam::from(Value::String(console_id.to_owned()))],
-    ).await
+    )
+    .await
 }
 
 pub async fn write<T: RpcTransport>(
