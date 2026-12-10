@@ -297,12 +297,13 @@ fn command_for(
                 warnings.push("UDP Fast Scan always uses the Nmap top 100 UDP ports.".to_owned());
             }
             format!(
-                "db_nmap -sU --top-ports 100 -T{timing} {} {}",
+                "db_nmap -sU --top-ports 100 -T{timing} --stats-every 1s {} {} {}",
                 if safe_mode {
                     format!("--max-rate {rate}")
                 } else {
                     String::new()
                 },
+                packet_trace,
                 scope
             )
             .replace("  ", " ")
