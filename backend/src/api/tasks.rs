@@ -543,6 +543,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
 
             let mut idle_polls = 0;
             let mut output = String::new();
+            let mut attached_job = false;
             while idle_polls < 3 {
                 tokio::time::sleep(Duration::from_millis(800)).await;
                 // Associate a Framework background job only when this dispatch
@@ -553,8 +554,9 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                     .difference(&jobs_before)
                     .cloned()
                     .collect();
-                if new_jobs.len() == 1 {
+                if new_jobs.len() == 1 && !attached_job {
                     let job_id = &new_jobs[0];
+                    attached_job = true;
                     if let Ok(db) = connection() {
                         let _ = db.execute(
                             "UPDATE nexus_tasks SET framework_job_id=?2 WHERE id=?1 AND framework_job_id IS NULL",
