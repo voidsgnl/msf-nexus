@@ -538,10 +538,7 @@ async fn enqueue_post_scan_followups(
         if let Ok(sessions) = session.sessions().await {
             if let Some(items) = sessions.as_object() {
                 for (session_id, details) in items {
-                    let session_type = details
-                        .get("type")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
+                    let session_type = details.get("type").and_then(Value::as_str).unwrap_or("");
                     if !session_type.to_ascii_lowercase().contains("meterpreter") {
                         continue;
                     }
