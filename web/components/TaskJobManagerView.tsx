@@ -9,7 +9,7 @@ type TaskRow = {
   id: string; name: string; task_type: string; target_scope: string; command: string;
   priority: 'High' | 'Normal' | 'Low'; status: TaskStatus; scheduled_at?: number | null;
   created_at?: number; started_at?: number | null; finished_at?: number | null;
-  framework_job_id?: string | null; output?: string; error?: string | null; external?: boolean;
+  framework_job_id?: string | null; output?: string; error?: string | null; progress?: number; external?: boolean;
 };
 type TriggerState = { smb_version_on_445: boolean; http_version_on_80_443: boolean; local_exploit_suggester_on_shell: boolean };
 type SettingsState = { concurrency_cap: number; retry_limit: number; worker_threads: number; paused?: boolean };
@@ -82,6 +82,7 @@ export function TaskJobManagerView() {
       framework_job_id: typeof item.framework_job_id === 'string' ? item.framework_job_id : null,
       output: String(item.output ?? ''),
       error: typeof item.error === 'string' ? item.error : null,
+      progress: typeof item.progress === 'number' ? item.progress : -1,
     }));
     const raw = data.framework_jobs?.jobs && typeof data.framework_jobs.jobs === 'object'
       ? data.framework_jobs.jobs as Record<string, unknown> : data.framework_jobs ?? {};
@@ -269,7 +270,7 @@ export function TaskJobManagerView() {
                 <tr key={row.id} onClick={() => void inspect(row)} className={'cursor-pointer ' + (selected?.id===row.id ? 'bg-dark-secondary-container/30' : 'hover:bg-dark-surface-container')}>
                   <td className="p-2 text-dark-primary whitespace-nowrap">{row.external ? '#' + row.framework_job_id : row.id.slice(0,15)}</td>
                   <td className="p-2 text-dark-on-surface max-w-[210px] truncate">{row.name}</td><td className="p-2 text-dark-on-surface-variant max-w-[180px] truncate">{row.target_scope}</td><td className="p-2">{row.priority}</td>
-                  <td className="p-2 text-dark-on-surface-variant">{row.status==='Completed'?'100%':row.status==='Running'?'Running':'—'}</td><td className="p-2 text-dark-on-surface-variant">Not reported</td>
+                  <td className="p-2"><div className="flex items-center gap-2">{row.status==='Completed'||(row.progress ?? -1)>=0 ? <><div className="h-1.5 w-16 rounded bg-dark-surface-container-high overflow-hidden"><div className="h-full bg-dark-primary" style={{width: String(row.status==='Completed'?100:Math.max(0,Math.min(100,row.progress ?? 0)))+'%'}}/></div><span className="text-dark-on-surface-variant">{row.status==='Completed'?100:Math.round(row.progress ?? 0)}%</span></> : <span className="text-dark-on-surface-variant">{row.status==='Running'?'Running':'—'}</span>}</div></td><td className="p-2 text-dark-on-surface-variant">Not reported</td>
                   <td className="p-2 text-dark-on-surface-variant whitespace-nowrap">{stamp(row.started_at ?? row.scheduled_at ?? row.created_at)}</td>
                   <td className="p-2"><span className="px-1.5 py-0.5 rounded-sm text-label-sm whitespace-nowrap bg-dark-surface-container-high text-dark-on-surface-variant">{row.status}</span></td>
                   <td className="p-2"><div className="flex items-center gap-1">
