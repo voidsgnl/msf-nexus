@@ -233,6 +233,7 @@ pub async fn create(
     if role != "operator" {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let _safety_guard = state.safety_gate.lock().await;
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -320,6 +321,7 @@ pub async fn select(
     if role != "operator" {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let _safety_guard = state.safety_gate.lock().await;
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -383,6 +385,7 @@ pub async fn delete(
     if role != "operator" {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let _safety_guard = state.safety_gate.lock().await;
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
