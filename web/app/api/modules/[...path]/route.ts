@@ -4,7 +4,7 @@ import { backendEndpoint, noStoreHeaders } from '@/lib/server-backend';
 export const dynamic = 'force-dynamic';
 
 const moduleTypes = new Set(['auxiliary', 'exploit', 'post', 'payload', 'encoder', 'nop', 'evasion']);
-const actions = new Set(['info', 'options', 'check', 'execute']);
+const actions = new Set(['info', 'options', 'check', 'execute', 'results', 'ack']);
 
 async function proxy(request: NextRequest, path: string[]) {
   const cookie = request.headers.get('cookie');
