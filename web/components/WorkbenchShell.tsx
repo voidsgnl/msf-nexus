@@ -57,7 +57,6 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     sessions,
     credentials,
     alerts,
-    listeners,
     tasks,
     refreshFrameworkInventory,
     vulnerabilities,
@@ -182,12 +181,15 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!workspace) return;
     void refreshFrameworkInventory();
     const refreshInterval = window.setInterval(() => {
       void refreshFrameworkInventory();
     }, 15000);
     return () => window.clearInterval(refreshInterval);
-  }, [refreshFrameworkInventory]);
+    // The inventory callback is recreated by the context provider; workspace is the stable refresh trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
