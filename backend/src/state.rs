@@ -133,13 +133,23 @@ impl WorkspaceStore {
                 id TEXT PRIMARY KEY,
                 slug TEXT NOT NULL UNIQUE,
                 display_name TEXT NOT NULL,
-                cidr TEXT NOT NULL,
                 status TEXT NOT NULL,
                 description TEXT NOT NULL,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );",
         )?;
+        // Remove the obsolete workspace CIDR column from existing installations.
+        let has_legacy_cidr: bool = connection.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM pragma_table_info('workspaces') WHERE name = 'cidr'
+            )",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_legacy_cidr {
+            connection.execute("ALTER TABLE workspaces DROP COLUMN cidr", [])?;
+        }
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -163,7 +173,7 @@ impl WorkspaceStore {
     pub fn list(&self) -> rusqlite::Result<Vec<WorkspaceRecord>> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, slug, display_name, cidr, status, description
+            "SELECT id, slug, display_name, status, description
              FROM workspaces
              ORDER BY created_at DESC",
         )?;
@@ -172,8 +182,8 @@ impl WorkspaceStore {
                 id: row.get(0)?,
                 slug: row.get(1)?,
                 display_name: row.get(2)?,
-                status: row.get(4)?,
-                description: row.get(5)?,
+                status: row.get(3)?,
+                description: row.get(4)?,
             })
         })?;
         rows.collect()
@@ -182,7 +192,6 @@ impl WorkspaceStore {
     pub fn create(
         &self,
         slug: &str,
-        cidr: &str,
         description: &str,
     ) -> rusqlite::Result<WorkspaceRecord> {
         let id = format!("ws-{}", uuid::Uuid::new_v4());
@@ -193,9 +202,9 @@ impl WorkspaceStore {
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO workspaces
-             (id, slug, display_name, cidr, status, description, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?6, ?6)",
-            params![id, slug, slug, cidr, description, now],
+             (id, slug, display_name, status, description, created_at, updated_at)
+             VALUES (?1, ?2, ?3, 'active', ?4, ?5, ?5)",
+            params![id, slug, slug, description, now],
         )?;
         Ok(WorkspaceRecord {
             id,
@@ -246,8 +255,8 @@ impl WorkspaceStore {
                     id: row.get(0)?,
                     slug: row.get(1)?,
                     display_name: row.get(2)?,
-                    status: row.get(4)?,
-                    description: row.get(5)?,
+                    status: row.get(3)?,
+                    description: row.get(4)?,
                 })
             },
         ) {
