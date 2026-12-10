@@ -83,12 +83,17 @@ pub async fn socket(
     if !session.is_authenticated().await {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    let recon_events = state.recon_events.subscribe();
     upgrade
         .max_message_size(1024)
-        .on_upgrade(move |socket| run_console(socket, session))
+        .on_upgrade(move |socket| run_console(socket, session, recon_events))
 }
 
-async fn run_console(socket: WebSocket, session: Arc<FrameworkSession<MessagePackTransport>>) {
+async fn run_console(
+    socket: WebSocket,
+    session: Arc<FrameworkSession<MessagePackTransport>>,
+    mut recon_events: tokio::sync::broadcast::Receiver<String>,
+) {
     let created = match session.console_create().await {
         Ok(value) => value,
         Err(error) => {
@@ -153,6 +158,19 @@ async fn run_console(socket: WebSocket, session: Arc<FrameworkSession<MessagePac
                         let _ = sender.send(Message::Text("[!] Binary console input is not supported.".into())).await;
                     }
                     Some(Ok(Message::Pong(_))) => {}
+                }
+            }
+            event = recon_events.recv() => {
+                match event {
+                    Ok(output) => {
+                        if sender.send(Message::Text(output.into())).await.is_err() {
+                            running = false;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        let _ = sender.send(Message::Text("[!] Recon stream skipped buffered output while this client was behind.".into())).await;
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => running = false,
                 }
             }
             _ = poll.tick() => {
