@@ -7,6 +7,7 @@ mod health;
 mod listeners;
 mod loot;
 mod operations;
+mod safe_mode;
 mod workspaces;
 
 use axum::{
@@ -46,6 +47,7 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(health::health))
         .route("/metrics", get(health::metrics))
         .route("/api/v1/engine/status", get(engine::status))
+        .route("/api/v1/safemode", get(safe_mode::get).post(safe_mode::update))
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
         .route("/api/v1/engine/sessions", get(engine::sessions))
         .route("/api/v1/engine/jobs", get(engine::jobs))
