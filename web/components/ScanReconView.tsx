@@ -63,6 +63,7 @@ export function ScanReconView() {
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
   const [scopeState, setScopeState] = useState<ScopeState | null>(null);
   const [matchedModules, setMatchedModules] = useState<Record<string, string[]>>({});
+  const [matchedWorkspace, setMatchedWorkspace] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const completedTasksRef = useRef<Set<string>>(new Set());
@@ -155,6 +156,10 @@ export function ScanReconView() {
           grouped[hostKey] = [...(grouped[hostKey] ?? []), ...paths];
         }
         setMatchedModules(grouped);
+        setMatchedWorkspace(workspace);
+      } else {
+        setMatchedModules({});
+        setMatchedWorkspace(workspace);
       }
     } catch {
       // Keep the last verified task and matcher state visible while the API reconnects.
@@ -551,9 +556,9 @@ export function ScanReconView() {
                     </td>
                     <td className="p-2 text-dark-on-surface-variant">{h.banners}</td>
                     <td className="p-2 font-body text-label-sm text-dark-primary">
-                      {(matchedModules[h.ip] ?? []).length > 0 ? (
+                      {(matchedWorkspace === workspace ? matchedModules[h.ip] ?? [] : []).length > 0 ? (
                         <div className="flex flex-col gap-1">
-                          {(matchedModules[h.ip] ?? []).slice(0, 4).map((modulePath) => (
+                          {(matchedWorkspace === workspace ? matchedModules[h.ip] ?? [] : []).slice(0, 4).map((modulePath) => (
                             <a key={modulePath} href={`/modules?search=${encodeURIComponent(modulePath)}`} className="hover:underline whitespace-nowrap">{modulePath.split('/').slice(-2).join('/')}</a>
                           ))}
                         </div>
