@@ -10,6 +10,40 @@ WEB_PID_FILE="$RUN_DIR/web.pid"
 BACKEND_PID=""
 WEB_PID=""
 
+is_nexus_pid() {
+  local pid="$1"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [[ -e "/proc/$pid/cwd" ]] || return 1
+  local process_cwd
+  process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+  [[ "$process_cwd" == "$ROOT_DIR" || "$process_cwd" == "$ROOT_DIR/"* ]]
+}
+
+terminate_recorded_service() {
+  local name="$1"
+  local pid_file="$RUN_DIR/$name.pid"
+  [[ -f "$pid_file" ]] || return 0
+  local pid
+  pid="$(cat "$pid_file" 2>/dev/null || true)"
+  if ! is_nexus_pid "$pid"; then
+    rm -f "$pid_file"
+    return 0
+  fi
+
+  echo "[Nexus] Recovering leftover $name process (PID $pid)..."
+  kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  for _ in $(seq 1 5); do
+    is_nexus_pid "$pid" || break
+    sleep 1
+  done
+  if is_nexus_pid "$pid"; then
+    echo "[Nexus] $name did not stop; forcing its recorded process group to exit."
+    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  fi
+  rm -f "$pid_file"
+}
+
+
 read_config_value() {
   local key="$1"
   local value="${!key:-}"
@@ -43,15 +77,30 @@ cleanup() {
   echo
   echo "[Nexus] Shutting down services..."
 
-  if [[ -n "$WEB_PID" ]] && kill -0 "$WEB_PID" 2>/dev/null; then
+  if [[ -n "$WEB_PID" ]]; then
     kill -TERM -- "-$WEB_PID" 2>/dev/null || kill -TERM "$WEB_PID" 2>/dev/null || true
   fi
-  if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
+  if [[ -n "$BACKEND_PID" ]]; then
     kill -TERM -- "-$BACKEND_PID" 2>/dev/null || kill -TERM "$BACKEND_PID" 2>/dev/null || true
   fi
 
-  [[ -z "$WEB_PID" ]] || wait "$WEB_PID" 2>/dev/null || true
-  [[ -z "$BACKEND_PID" ]] || wait "$BACKEND_PID" 2>/dev/null || true
+  for _ in $(seq 1 5); do
+    web_alive=0
+    backend_alive=0
+    [[ -z "$WEB_PID" ]] || kill -0 "$WEB_PID" 2>/dev/null && web_alive=1 || true
+    [[ -z "$BACKEND_PID" ]] || kill -0 "$BACKEND_PID" 2>/dev/null && backend_alive=1 || true
+    (( web_alive == 0 && backend_alive == 0 )) && break
+    sleep 1
+  done
+
+  if [[ -n "$WEB_PID" ]]; then
+    kill -KILL -- "-$WEB_PID" 2>/dev/null || kill -KILL "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$BACKEND_PID" ]]; then
+    kill -KILL -- "-$BACKEND_PID" 2>/dev/null || kill -KILL "$BACKEND_PID" 2>/dev/null || true
+    wait "$BACKEND_PID" 2>/dev/null || true
+  fi
 
   rm -f "$SUPERVISOR_PID_FILE" "$BACKEND_PID_FILE" "$WEB_PID_FILE"
   rmdir "$RUN_DIR" 2>/dev/null || true
@@ -66,6 +115,13 @@ if [[ -f "$SUPERVISOR_PID_FILE" ]]; then
     exit 1
   fi
 fi
+
+# A supervisor can disappear while one of its child services survives.
+# Recover only PIDs recorded by this checkout and whose working directory
+# still belongs to this repository; never kill an unrelated port owner.
+terminate_recorded_service web
+terminate_recorded_service backend
+rm -f "$SUPERVISOR_PID_FILE"
 
 command -v cargo >/dev/null 2>&1 || { echo "[Nexus] Rust/Cargo is required. Install Rust from https://rustup.rs/." >&2; exit 1; }
 
