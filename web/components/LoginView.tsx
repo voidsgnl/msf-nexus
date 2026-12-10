@@ -49,8 +49,8 @@ export function LoginView() {
         return;
       }
       sessionStorage.setItem('nexus_csrf_token', result.csrf_token);
-      setFeedback({ message: 'Authenticated. Loading available workspaces...', tone: 'success' });
-      router.push('/workspaces');
+      setFeedback({ message: 'Authenticated. Opening Metasploit Nexus...', tone: 'success' });
+      router.push('/');
     } catch {
       setFeedback({
         message: 'Unable to reach the login service. Check the application server and try again.',
