@@ -593,7 +593,7 @@ pub async fn action(
     };
     match request.action.as_str() {
         "pause" if status=="queued" || status=="scheduled" => { let _=db.execute("UPDATE nexus_tasks SET status='paused' WHERE id=?1",params![task_id]); }
-        "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='dispatching',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
+        "resume" if status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='queued',scheduled_at=?2 WHERE id=?1",params![task_id,now()]); }
         "cancel" | "disable" if status=="queued" || status=="scheduled" || status=="paused" => { let _=db.execute("UPDATE nexus_tasks SET status='cancelled',disabled=1,finished_at=?2 WHERE id=?1",params![task_id,now()]); }
         "stop" if status=="running" => {
             drop(db);
