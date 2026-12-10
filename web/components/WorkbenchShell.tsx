@@ -73,6 +73,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   const [engineStatus, setEngineStatus] = useState<'checking' | 'connected' | 'not_configured' | 'unauthenticated' | 'unsupported_protocol' | 'unavailable'>('checking');
   const [databaseStatus, setDatabaseStatus] = useState<'checking' | 'connected' | 'disconnected' | 'unavailable'>('checking');
   const [databaseDriver, setDatabaseDriver] = useState<string | null>(null);
+  const [processCpu, setProcessCpu] = useState<number | null>(null);
+  const [processMemoryMb, setProcessMemoryMb] = useState<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeSessionCount = useMemo(
@@ -174,6 +176,33 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
 
     void loadDatabaseStatus();
     const interval = window.setInterval(loadDatabaseStatus, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadProcessTelemetry = async () => {
+      try {
+        const response = await fetch('/api/health', { cache: 'no-store' });
+        const payload = await response.json() as {
+          process_cpu_percent?: number | null;
+          process_memory_mb?: number | null;
+        };
+        if (!active) return;
+        setProcessCpu(typeof payload.process_cpu_percent === 'number' ? payload.process_cpu_percent : null);
+        setProcessMemoryMb(typeof payload.process_memory_mb === 'number' ? payload.process_memory_mb : null);
+      } catch {
+        if (active) {
+          setProcessCpu(null);
+          setProcessMemoryMb(null);
+        }
+      }
+    };
+    void loadProcessTelemetry();
+    const interval = window.setInterval(loadProcessTelemetry, 15000);
     return () => {
       active = false;
       window.clearInterval(interval);
@@ -531,6 +560,10 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                       : 'Unavailable'}
               </span>
             </span>
+          </div>
+          <div className="hidden lg:flex items-center gap-gutter-sm font-label text-label-sm text-dark-on-surface-variant" title="Resource usage of the Nexus backend process">
+            <span>CPU: <span className="font-mono text-dark-on-surface tabular-nums">{processCpu === null ? '—' : processCpu.toFixed(1) + '%'}</span></span>
+            <span>RAM: <span className="font-mono text-dark-on-surface tabular-nums">{processMemoryMb === null ? '—' : processMemoryMb.toFixed(1) + ' MB'}</span></span>
           </div>
           <Link
             href="/listeners"
