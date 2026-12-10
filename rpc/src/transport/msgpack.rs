@@ -226,10 +226,18 @@ impl MessagePackTransport {
                     rmp_serde::from_slice::<MessagePackJsonValue>(&body)
                         .ok()
                         .and_then(|decoded| {
-                            decoded.0.get("error_message")
+                            decoded
+                                .0
+                                .get("error_message")
                                 .and_then(Value::as_str)
                                 .map(str::to_owned)
-                                .or_else(|| decoded.0.get("message").and_then(Value::as_str).map(str::to_owned))
+                                .or_else(|| {
+                                    decoded
+                                        .0
+                                        .get("message")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_owned)
+                                })
                         })
                 }
                 _ => None,
