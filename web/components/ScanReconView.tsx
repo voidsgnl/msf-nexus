@@ -124,10 +124,10 @@ export function ScanReconView() {
   const refreshReconData = async () => {
     if (!workspace) return;
     try {
-      const [taskResponse, moduleResponse] = await Promise.all([
-        fetch(`/api/recon/tasks/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
-        fetch(`/api/recon/match-modules/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
-      ]);
+      const taskResponse = await fetch(
+        `/api/recon/tasks/${encodeURIComponent(workspace)}`,
+        { cache: 'no-store' }
+      );
       if (taskResponse.ok) {
         const payload = await taskResponse.json() as { tasks?: ReconTask[] };
         const incomingTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
@@ -142,6 +142,10 @@ export function ScanReconView() {
           void refreshFrameworkInventory();
         }
       }
+      const moduleResponse = await fetch(
+        `/api/recon/match-modules/${encodeURIComponent(workspace)}`,
+        { cache: 'no-store' }
+      );
       if (moduleResponse.ok) {
         const payload = await moduleResponse.json() as { matches?: Array<{ host?: unknown; port?: number; candidates?: Array<{ path?: string }> }> };
         const grouped: Record<string, string[]> = {};
