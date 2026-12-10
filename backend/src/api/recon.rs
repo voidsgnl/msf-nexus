@@ -1189,8 +1189,7 @@ mod tests {
 
     #[test]
     fn overlapping_scope_entries_are_counted_without_workspace_boundaries() {
-        let (count, blocks) =
-            validate_scope("10.20.0.0/25,10.20.0.64/26").unwrap();
+        let (count, blocks) = validate_scope("10.20.0.0/25,10.20.0.64/26").unwrap();
         assert_eq!(count, 128);
         assert_eq!(blocks, 2);
 
