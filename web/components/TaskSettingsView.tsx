@@ -272,7 +272,7 @@ export function TaskSettingsView() {
                   />
                 </button>
               </div>
-
+            </div>
           </section>
         </div>
 
