@@ -44,10 +44,8 @@ const PAYLOAD_PRESETS: { label: string; payload: string; protocol: ListenerHandl
   },
 ];
 
-const INITIAL_PIVOT_ROUTES: Array<{ id: string; subnet: string; status: string; gatewaySession: string; iface: string }> = [];
-
 export function ListenersView() {
-  const { listeners, addListener, toggleListenerStatus, removeListener, sessions, pushActivity } =
+  const { workspace, listeners, addListener, toggleListenerStatus, sessions, pushActivity } =
     useNexus();
 
   const [selectedId, setSelectedId] = useState<string>(listeners[0]?.id || '');
@@ -69,7 +67,40 @@ export function ListenersView() {
 
   const activeSessionCount = sessions.filter((s) => s.status !== 'Closed').length;
 
-  const handleCreate = (e: React.FormEvent) => {
+  const csrfToken = async (): Promise<string> => {
+    let token = sessionStorage.getItem('nexus_csrf_token');
+    if (!token) {
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not validate the operator session.');
+      const payload = await response.json() as { csrf_token?: string };
+      token = payload.csrf_token ?? null;
+    }
+    if (!token) throw new Error('The session CSRF token is unavailable.');
+    return token;
+  };
+
+  const handleToggleListener = async (listener: ListenerHandler) => {
+    if (!workspace) {
+      setHandlerOutput((prev) => [...prev, '[!] Select a persisted workspace first.']);
+      return;
+    }
+    const action = listener.status === 'Listening' ? 'stop' : 'start';
+    try {
+      const response = await fetch('/api/listeners/' + encodeURIComponent(workspace) + '/' + encodeURIComponent(listener.id) + '/' + action, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': await csrfToken() },
+        cache: 'no-store',
+      });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Framework rejected the listener ' + action + ' request.');
+      toggleListenerStatus(listener.id);
+      setHandlerOutput((prev) => [...prev, '[+] Framework listener ' + action + ' request accepted for ' + listener.lhost + ':' + listener.lport + '.']);
+    } catch (error) {
+      setHandlerOutput((prev) => [...prev, '[!] ' + (error instanceof Error ? error.message : 'Listener action failed.')]);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formLhost.trim()) {
       setHandlerOutput((prev) => [...prev, '[!] Enter a bind address before saving this listener configuration.']);
@@ -77,22 +108,25 @@ export function ListenersView() {
     }
     const parsedPort = Math.max(1, Math.min(65535, Number(formLport) || 4444));
     const trimmedName = formName.trim() || `${formProtocol} Handler :${parsedPort}`;
-    addListener({
-      name: trimmedName,
-      payload: formPayload,
-      lhost: formLhost.trim(),
-      lport: parsedPort,
-      protocol: formProtocol,
-      status: 'Paused',
-    });
-    setHandlerOutput((prev) => [
-      ...prev,
-      `msf6 exploit(multi/handler) > set PAYLOAD ${formPayload}`,
-      `msf6 exploit(multi/handler) > set LHOST ${formLhost.trim()}`,
-      `msf6 exploit(multi/handler) > set LPORT ${parsedPort}`,
-      `[LOCAL] Listener configuration saved in this browser for ${formLhost.trim()}:${parsedPort}. No socket was opened.`,
-    ]);
-    setShowCreateForm(false);
+    if (!workspace) {
+      setHandlerOutput((prev) => [...prev, '[!] Select a persisted workspace before saving a listener configuration.']);
+      return;
+    }
+    try {
+      const response = await fetch('/api/listeners/' + encodeURIComponent(workspace), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken() },
+        cache: 'no-store',
+        body: JSON.stringify({ name: trimmedName, payload: formPayload, lhost: formLhost.trim(), lport: parsedPort, protocol: formProtocol }),
+      });
+      const payload = await response.json() as { id?: string; error?: string };
+      if (!response.ok || !payload.id) throw new Error(payload.error ?? 'Listener configuration could not be saved.');
+      addListener({ id: payload.id, name: trimmedName, payload: formPayload, lhost: formLhost.trim(), lport: parsedPort, protocol: formProtocol, status: 'Paused' });
+      setHandlerOutput((prev) => [...prev, '[+] Listener configuration saved to the Nexus workspace for ' + formLhost.trim() + ':' + parsedPort + '. The handler has not been started.']);
+      setShowCreateForm(false);
+    } catch (error) {
+      setHandlerOutput((prev) => [...prev, '[!] ' + (error instanceof Error ? error.message : 'Listener configuration failed.')]);
+    }
   };
 
   return (
@@ -138,7 +172,7 @@ export function ListenersView() {
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
             <Route className="w-4 h-4 text-dark-primary" aria-hidden="true" />
             <span>
-              Pivot Subnets: <strong className="text-dark-on-surface">{INITIAL_PIVOT_ROUTES.length} Active</strong>
+              Pivot Subnets: <strong className="text-dark-on-surface">Not connected</strong>
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-dark-on-surface-variant">
@@ -149,7 +183,7 @@ export function ListenersView() {
           </span>
         </div>
         <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-          Listener configurations · Framework disconnected
+          Framework listener actions require a live RPC session.
         </span>
       </section>
 
@@ -293,11 +327,7 @@ export function ListenersView() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                toggleListenerStatus(lst.id);
-                                setHandlerOutput((prev) => [
-                                  ...prev,
-                                  `[*] ${lst.status === 'Listening' ? 'Paused' : 'Resumed'} handler ${lst.lhost}:${lst.lport}`,
-                                ]);
+                                void handleToggleListener(lst);
                               }}
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer"
                             >
@@ -313,22 +343,7 @@ export function ListenersView() {
                                 </>
                               )}
                             </button>
-                            <button
-                              type="button"
-                              aria-label={`Stop ${lst.name}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                removeListener(lst.id);
-                                setHandlerOutput((prev) => [
-                                  ...prev,
-                                  `[!] Stopped handler ${lst.lhost}:${lst.lport}`,
-                                ]);
-                              }}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-dark-error-container/50 border border-dark-error/40 font-label text-label-sm text-dark-on-error-container hover:brightness-110 cursor-pointer"
-                            >
-                              <Trash2 className="w-3 h-3" aria-hidden="true" />
-                              <span>Stop</span>
-                            </button>
+                   </button>
                           </div>
                         </td>
                       </tr>
@@ -415,7 +430,7 @@ export function ListenersView() {
                     SESSIONS SERVED: <span className="text-success tabular-nums">{selectedListener.sessionsCount}</span>
                   </div>
                   <div className="text-dark-on-surface-variant">
-                    STARTED AT: <span className="text-dark-on-surface tabular-nums">{selectedListener.startedAt}</span>
+                    CONFIGURED AT: <span className="text-dark-on-surface tabular-nums">{selectedListener.startedAt}</span>
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -435,16 +450,12 @@ export function ListenersView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setHandlerOutput((prev) => [
-                        ...prev,
-                        `[DEMO] Socket check unavailable: no listener is bound because the engine is disconnected.`,
-                      ]);
-                    }}
-                    className="flex-1 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm hover:brightness-110 cursor-pointer"
+                    disabled
+                    title="Socket diagnostics are not exposed by the current Framework RPC bridge."
+                    className="flex-1 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm cursor-not-allowed opacity-60"
                   >
-                    Preview Socket Settings
-                  </button>
+                    Socket Diagnostics Unavailable
+                  </button>         </button>
                 </div>
               </>
             ) : (
