@@ -303,7 +303,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   const activeWorkspaceName = activeWorkspace?.name ?? 'No workspace';
 
   return (
-    <div className="min-h-screen flex flex-col bg-dark-background text-dark-on-surface">
+    <div className={`${pathname.startsWith('/modules') ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col bg-dark-background text-dark-on-surface`}>
       {/* Top Application Bar */}
       <header className="h-12 px-gutter-md bg-dark-surface-container-low border-b border-dark-outline-variant flex items-center justify-between gap-gutter-md shrink-0 relative z-30">
         <div className="flex items-center gap-gutter-md min-w-0">
