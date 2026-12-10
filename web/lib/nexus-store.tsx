@@ -240,6 +240,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
                 typeof (item as Record<string, unknown>).name === 'string'
               )
               .map((item: Record<string, unknown>) => {
+                delete item.cidr;
                 const name = item.name as string;
                 const slug = typeof item.slug === 'string'
                   ? item.slug
