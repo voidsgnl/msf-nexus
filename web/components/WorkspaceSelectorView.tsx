@@ -334,13 +334,13 @@ export function WorkspaceSelectorView() {
               </label>
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-sm text-dark-on-surface">
-                  Primary Scope CIDR
+                  Optional Workspace CIDR
                 </span>
                 <input
                   type="text"
                   value={newCidr}
                   onChange={(e) => setNewCidr(e.target.value)}
-                  placeholder="e.g. 10.20.0.0/24"
+                  placeholder="Optional — e.g. 10.20.0.0/24"
                   className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
                 />
               </label>
@@ -448,7 +448,7 @@ export function WorkspaceSelectorView() {
                   </span>
                 </div>
                 <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-                  Scope: {ws.cidr}
+                  Workspace CIDR: {ws.cidr || 'Not configured'}
                 </div>
                 <p className="font-body text-body-sm text-dark-on-surface-variant">
                   {ws.description}
