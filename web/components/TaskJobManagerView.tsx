@@ -99,7 +99,7 @@ export function TaskJobManagerView() {
           <span>
             Queue Status:{' '}
             <strong className={runningCount > 0 ? 'text-success' : 'text-warning'}>
-              Engine disconnected
+              Persisted operation queue
             </strong>
           </span>
         </div>

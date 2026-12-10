@@ -153,6 +153,9 @@ pub async fn rotate_session(State(state): State<AppState>, headers: HeaderMap) -
             .into_response();
     };
     let session_id = cookie_value(&headers);
+    if let Err(error) = auth.validate_csrf(session_id.as_deref(), csrf_value(&headers)) {
+        return auth_error_response(error);
+    }
     match auth.rotate_session(session_id.as_deref()) {
         Ok((new_session_id, session)) => {
             let mut response = Json(json!({

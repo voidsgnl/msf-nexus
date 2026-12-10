@@ -13,7 +13,16 @@ const SCAN_PRESETS = [
 ];
 
 export function ScanReconView() {
-  const { hosts, tasks, safeMode, taskSettings } = useNexus();
+  const {
+    hosts,
+    tasks,
+    safeMode,
+    taskSettings,
+    workspace,
+    createOperation,
+    approveOperation,
+    dispatchOperation,
+  } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('');
   const [selectedPreset, setSelectedPreset] = useState('');
@@ -61,15 +70,30 @@ export function ScanReconView() {
     ]);
   };
 
-  const handleExecuteScan = () => {
+  const handleExecuteScan = async () => {
     if (!preset || !scopeInput.trim()) {
       setReconLogs((prev) => [...prev, '[!] Select a scan preset and enter an authorized target scope.']);
       return;
     }
-    setReconLogs((prev) => [
-      ...prev,
-      '[!] Scan execution is not available yet. The Framework job API must be connected before a scan can be started.',
-    ]);
+    if (!workspace) {
+      setReconLogs((prev) => [...prev, '[!] Select a persisted workspace before executing a scan.']);
+      return;
+    }
+    try {
+      setReconLogs((prev) => [...prev, `[*] Creating approved scan operation for ${scopeInput.trim()}`]);
+      let operation = await createOperation(scopeInput.trim(), 445, taskSettings.threadsPerModule);
+      operation = await approveOperation(operation.id);
+      operation = await dispatchOperation(operation.id);
+      setReconLogs((prev) => [
+        ...prev,
+        `[+] Scan operation ${operation.id} dispatched; persisted status: ${operation.status}.`,
+      ]);
+    } catch (error) {
+      setReconLogs((prev) => [
+        ...prev,
+        `[!] ${error instanceof Error ? error.message : 'Scan execution failed.'}`,
+      ]);
+    }
   };
 
   return (

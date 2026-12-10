@@ -94,10 +94,20 @@ fn validate_scope(
             )
         })?
         .ok_or((StatusCode::NOT_FOUND, "Workspace not found."))?;
-    if target.parse::<std::net::Ipv4Addr>().is_err() {
-        return Err((StatusCode::BAD_REQUEST, "A single IPv4 target is required."));
+    let target_is_ipv4 = target.parse::<std::net::Ipv4Addr>().is_ok();
+    let target_is_cidr = target.contains('/')
+        && target.split_once('/').is_some_and(|(network, prefix)| {
+            network.parse::<std::net::Ipv4Addr>().is_ok()
+                && prefix.parse::<u32>().is_ok_and(|value| value <= 32)
+        });
+    if !target_is_ipv4 && !target_is_cidr {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "A single IPv4 target or IPv4 CIDR is required.",
+        ));
     }
-    if !cidr_contains(&workspace.cidr, target) {
+    let target_network = target.split('/').next().unwrap_or(target);
+    if !cidr_contains(&workspace.cidr, target_network) {
         return Err((
             StatusCode::FORBIDDEN,
             "Target is outside the workspace scope.",
@@ -293,7 +303,8 @@ pub async fn dispatch(
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             }
         }
-        Err(_) => {
+        Err(error) => {
+            tracing::warn!(%error, "Framework module dispatch failed");
             match operations.transition(
                 &operation_id,
                 "failed",

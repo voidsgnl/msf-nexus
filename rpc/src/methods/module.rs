@@ -11,6 +11,8 @@ use crate::{
 };
 
 pub const ALLOWED_EXECUTE_MODULE: &str = "auxiliary/scanner/portscan/tcp";
+pub const ALLOWED_EXECUTE_TYPE: &str = "auxiliary";
+pub const ALLOWED_EXECUTE_NAME: &str = "scanner/portscan/tcp";
 
 pub async fn execute_allowlisted<T: RpcTransport>(
     client: &RpcClient<T>,
@@ -21,13 +23,14 @@ pub async fn execute_allowlisted<T: RpcTransport>(
 ) -> RpcResult<Value> {
     let mut datastore = Map::new();
     datastore.insert("RHOSTS".to_owned(), Value::String(rhosts.to_owned()));
-    datastore.insert("RPORT".to_owned(), Value::String(rport.to_string()));
+    datastore.insert("PORTS".to_owned(), Value::String(rport.to_string()));
     datastore.insert("THREADS".to_owned(), Value::String(threads.to_string()));
 
     let request = RpcRequest::new(
         "module.execute",
         vec![
-            RpcParam::from(Value::String(ALLOWED_EXECUTE_MODULE.to_owned())),
+            RpcParam::from(Value::String(ALLOWED_EXECUTE_TYPE.to_owned())),
+            RpcParam::from(Value::String(ALLOWED_EXECUTE_NAME.to_owned())),
             RpcParam::from(Value::Object(datastore)),
         ],
     )
@@ -65,7 +68,8 @@ pub async fn execute_handler<T: RpcTransport>(
     let request = RpcRequest::new(
         "module.execute",
         vec![
-            RpcParam::from(Value::String("exploit/multi/handler".to_owned())),
+            RpcParam::from(Value::String("exploit".to_owned())),
+            RpcParam::from(Value::String("multi/handler".to_owned())),
             RpcParam::from(Value::Object(datastore)),
         ],
     )
@@ -109,8 +113,16 @@ mod tests {
             assert_eq!(request.method, "module.execute");
             assert_eq!(
                 request.params[0].clone().into_value(),
-                json!(ALLOWED_EXECUTE_MODULE)
+                json!(ALLOWED_EXECUTE_TYPE)
             );
+            assert_eq!(
+                request.params[1].clone().into_value(),
+                json!(ALLOWED_EXECUTE_NAME)
+            );
+            let datastore = request.params[2].clone().into_value();
+            assert_eq!(datastore["RHOSTS"], "10.20.0.10");
+            assert_eq!(datastore["PORTS"], "445");
+            assert_eq!(datastore["THREADS"], "4");
             Ok(RpcResponse {
                 value: json!({"job_id": 42}),
             })
@@ -136,9 +148,10 @@ mod tests {
             }
             async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
                 assert_eq!(request.method, "module.execute");
+                assert_eq!(request.params[0].clone().into_value(), json!("exploit"));
                 assert_eq!(
-                    request.params[0].clone().into_value(),
-                    json!("exploit/multi/handler")
+                    request.params[1].clone().into_value(),
+                    json!("multi/handler")
                 );
                 Ok(RpcResponse {
                     value: json!({"job_id": 84}),
