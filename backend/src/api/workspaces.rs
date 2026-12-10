@@ -28,6 +28,7 @@ pub struct WorkspaceListResponse {
     framework_current_workspace: Option<String>,
     active_workspace_id: Option<String>,
     database_connected: bool,
+    database_driver: Option<String>,
     database_error: Option<String>,
 }
 
@@ -111,6 +112,7 @@ pub async fn list(
     let mut framework_workspaces = Vec::new();
     let mut framework_current_workspace = None;
     let mut database_connected = false;
+    let mut database_driver = None;
     let mut database_error = None;
 
     if let Some(session) = state.engine.session.as_ref() {
@@ -129,6 +131,10 @@ pub async fn list(
                             .cloned()
                             .unwrap_or_default();
                         database_connected = true;
+                        database_driver = status
+                            .get("driver")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned);
                         match session.db_current_workspace().await {
                             Ok(current) => {
                                 framework_current_workspace = current
@@ -188,6 +194,10 @@ pub async fn list(
                 };
             }
         }
+    } else {
+        for workspace in &mut workspaces {
+            workspace.status = "standby".to_owned();
+        }
     }
 
     Ok(Json(WorkspaceListResponse {
@@ -196,6 +206,7 @@ pub async fn list(
         framework_current_workspace,
         active_workspace_id,
         database_connected,
+        database_driver,
         database_error,
     }))
 }
