@@ -229,6 +229,40 @@ pub async fn hosts(
     }
 }
 
+/// Retrieve credential records from the active Framework database workspace.
+pub async fn credentials(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    if !session.is_authenticated().await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let items = session.db_creds().await.map_err(|error| {
+        tracing::warn!(error = %error, "Framework credential inventory request failed");
+        StatusCode::BAD_GATEWAY
+    })?;
+    Ok(Json(EngineInventoryResponse { inventory: "credentials", items }))
+}
+
+/// Retrieve loot metadata from the active Framework database workspace.
+pub async fn loot(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    let session = state.engine.session.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    if !session.is_authenticated().await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let items = session.db_loots().await.map_err(|error| {
+        tracing::warn!(error = %error, "Framework loot inventory request failed");
+        StatusCode::BAD_GATEWAY
+    })?;
+    Ok(Json(EngineInventoryResponse { inventory: "loot", items }))
+}
+
 pub async fn stop_session(
     State(state): State<AppState>,
     axum::extract::Path((_workspace_id, session_id)): axum::extract::Path<(String, u32)>,
