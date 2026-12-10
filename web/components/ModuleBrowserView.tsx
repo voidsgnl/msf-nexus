@@ -410,13 +410,12 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
         </aside>
 
         <section className="min-h-0 overflow-hidden rounded-md border border-dark-outline-variant bg-dark-surface-container-low flex flex-col">
-          <header className="h-[33px] shrink-0 border-b border-dark-outline-variant px-2.5 flex items-center justify-between"><span className="text-[11px] font-semibold text-dark-on-surface">Module Search &amp; Results List</span><span className="font-mono text-[9px] text-dark-on-surface-variant">{filteredModules.length.toLocaleString()} results</span></header>
-          <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-dark-outline-variant">
-            {filteredModules.slice(0, 1200).map((item) => { const selected = selectedPath === item.id; return <button key={item.id} type="button" onClick={() => setSelectedPath(item.id)} className={`block w-full border-l-[3px] px-2.5 py-[7px] text-left transition-colors ${selected ? 'border-dark-primary bg-dark-secondary-container/55' : 'border-transparent hover:bg-dark-surface-container-high'}`}>
-              <div className="truncate font-mono text-[10px] leading-[14px] text-dark-on-surface">{item.path}</div><div className="mt-0.5 truncate text-[9px] leading-[13px] text-dark-on-surface-variant">{selected ? description : 'Framework module · Select to load live module details'}</div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[9px] leading-3 text-dark-on-surface-variant"><span>Rank: {selected ? moduleRank || '—' : '—'}</span><span>Platform: {selected ? modulePlatform || '—' : '—'}</span><span>Date: {selected ? moduleDisclosure || '—' : '—'}</span></div></button>; })}
+          <header className="h-[36px] shrink-0 border-b border-dark-outline-variant px-3 flex items-center justify-between"><span className="text-[11px] font-semibold tracking-[0.01em] text-dark-on-surface">Module Search &amp; Results List</span><span className="font-mono text-[9px] font-medium text-dark-on-surface-variant">{Math.min(filteredModules.length, 5)} loaded <span className="mx-1">/</span> {filteredModules.length.toLocaleString()} matches</span></header>
+          <div className="min-h-0 flex-1 overflow-hidden divide-y divide-dark-outline-variant">
+            {filteredModules.slice(0, 5).map((item) => { const selected = selectedPath === item.id; return <button key={item.id} type="button" onClick={() => setSelectedPath(item.id)} className={`block w-full border-l-[3px] px-3 py-2.5 text-left transition-colors ${selected ? 'border-dark-primary bg-dark-secondary-container/55' : 'border-transparent hover:bg-dark-surface-container-high'}`}>
+              <div className="truncate font-mono text-[11px] font-semibold leading-[16px] tracking-[0.01em] text-dark-on-surface">{item.path}</div><div className="mt-1 truncate text-[10px] font-normal leading-[14px] text-dark-on-surface-variant">{selected ? description : 'Framework module · Select to load live module details'}</div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[9px] font-medium leading-3 text-dark-on-surface-variant"><span>Rank: {selected ? moduleRank || '—' : '—'}</span><span>Platform: {selected ? modulePlatform || '—' : '—'}</span><span>Date: {selected ? moduleDisclosure || '—' : '—'}</span></div></button>; })}
             {!loadingCatalog && filteredModules.length === 0 && <div className="p-4 text-[11px] text-dark-on-surface-variant">No modules match this search.</div>}
-            {filteredModules.length > 1200 && <div className="p-3 text-[10px] text-dark-on-surface-variant">Showing first 1,200 matches. Refine the search.</div>}
           </div>
         </section>
 
