@@ -200,13 +200,8 @@ export function TaskJobManagerView() {
                             {speedLabel}
                           </td>
                           <td className="p-2">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleTaskStatus(t.id);
-                              }}
-                              className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm cursor-pointer whitespace-nowrap ${
+                            <span
+                              className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm whitespace-nowrap ${
                                 t.status === 'Running'
                                   ? 'bg-dark-secondary-container text-dark-on-secondary-container'
                                   : t.status === 'Completed'
@@ -217,22 +212,10 @@ export function TaskJobManagerView() {
                               }`}
                             >
                               {t.status}
-                            </button>
+                            </span>
                           </td>
                           <td className="p-2">
                             <div className="flex items-center gap-1">
-                              {t.status !== 'Completed' && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    // Framework job controls are exposed only through authenticated RPC actions.
-                                  }}
-                                  className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary cursor-pointer whitespace-nowrap"
-                                >
-                                  Job control unavailable
-                                </button>
-                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
