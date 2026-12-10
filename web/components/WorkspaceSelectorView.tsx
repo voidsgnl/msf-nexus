@@ -83,12 +83,16 @@ export function WorkspaceSelectorView() {
     });
   }, [workspaces, searchQuery, statusFilter]);
 
-  const handleOpenWorkspace = (workspace: WorkspaceRecord) => {
-    setWorkspace(workspace.id);
-    setStatusBanner(`Workspace ${workspace.name} selected. Server-persisted scope is active.`);
-    window.setTimeout(() => {
-      router.push('/');
-    }, 400);
+  const handleOpenWorkspace = async (workspace: WorkspaceRecord) => {
+    try {
+      await setWorkspace(workspace.id);
+      setStatusBanner(`Workspace ${workspace.name} selected in Metasploit Framework.`);
+      window.setTimeout(() => {
+        router.push('/');
+      }, 400);
+    } catch (error) {
+      setStatusBanner(error instanceof Error ? error.message : 'Framework workspace selection failed.');
+    }
   };
 
   const handleCreateWorkspace = async (e: React.FormEvent) => {
@@ -155,7 +159,7 @@ export function WorkspaceSelectorView() {
       };
 
       addWorkspace(created);
-      setWorkspace(created.id);
+      await setWorkspace(created.id);
       setNewSlug('');
       setNewCidr('');
       setCreateOpen(false);
