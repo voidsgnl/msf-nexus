@@ -92,6 +92,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     }
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
 
   const selectedModule = modules.find((item) => item.id === selectedPath) ?? null;
@@ -117,11 +118,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   }, [csrfToken]);
 
   useEffect(() => {
-    if (!selectedModule) {
-      setOptions({});
-      setModuleInfo({});
-      return;
-    }
+    if (!selectedModule) return;
     let cancelled = false;
     setLoadingDetails(true);
     setError('');
@@ -154,7 +151,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
       if (!cancelled) setLoadingDetails(false);
     });
     return () => { cancelled = true; };
-  }, [selectedModule?.id, postModuleAction, selectedHostIp]);
+  }, [selectedModule, postModuleAction, selectedHostIp]);
 
   const filteredModules = useMemo(() => {
     const query = filterText.trim().toLowerCase();
