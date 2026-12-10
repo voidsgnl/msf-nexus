@@ -56,6 +56,9 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [consoleOut, setConsoleOut] = useState<string[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [detailTab, setDetailTab] = useState<'overview' | 'options' | 'targets' | 'references' | 'output'>('overview');
+  const [targetIndex, setTargetIndex] = useState('0');
+  const [compatiblePayloads, setCompatiblePayloads] = useState<string[]>([]);
+  const [payloadsLoading, setPayloadsLoading] = useState(false);
 
   const csrfToken = useCallback(async (): Promise<string> => {
     const cached = sessionStorage.getItem('nexus_csrf_token');
@@ -127,6 +130,43 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     return [];
   }, [moduleInfo.targets]);
 
+  useEffect(() => {
+    let active = true;
+    if (!selectedModule || selectedModule.type !== 'exploit') {
+      setCompatiblePayloads([]);
+      setPayloadsLoading(false);
+      return () => { active = false; };
+    }
+    const loadCompatiblePayloads = async () => {
+      setPayloadsLoading(true);
+      try {
+        const token = await csrfToken();
+        const response = await fetch('/api/modules/compatible-payloads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+          body: JSON.stringify({
+            name: selectedModule.path,
+            ...(targetEntries.length > 0 ? { target: Number(targetIndex) } : {}),
+          }),
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+        if (!response.ok) throw new Error(typeof payload.detail === 'string' ? payload.detail : typeof payload.error === 'string' ? payload.error : 'Compatible payload discovery failed.');
+        const values = payload.payloads ?? payload.modules;
+        if (active) setCompatiblePayloads(Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
+      } catch (cause) {
+        if (active) {
+          setCompatiblePayloads([]);
+          setConsoleOut((current) => [...current, `[!] Compatible payload discovery failed: ${cause instanceof Error ? cause.message : 'unknown error'}`]);
+        }
+      } finally {
+        if (active) setPayloadsLoading(false);
+      }
+    };
+    void loadCompatiblePayloads();
+    return () => { active = false; };
+  }, [selectedModule?.id, targetEntries.length, targetIndex]);
+
   const postModuleAction = useCallback(async (
     action: 'info' | 'options' | 'check' | 'execute',
     module: FrameworkModule,
@@ -166,6 +206,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
       if (cancelled) return;
       setModuleInfo(info);
       setDetailTab('overview');
+      setTargetIndex(String(info.default_target ?? 0));
       const rawOptions = (optionPayload.options && typeof optionPayload.options === 'object'
         ? optionPayload.options
         : optionPayload) as Record<string, unknown>;
@@ -476,18 +517,38 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                     </div>
                   </div>
                 ) : detailTab === 'targets' ? (
-                  <div className="flex flex-col gap-2">
-                    <h3 className="text-sm font-semibold text-dark-on-surface">Available targets</h3>
-                    {targetEntries.length > 0 ? (
-                      <div className="overflow-x-auto rounded border border-dark-outline-variant">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-dark-surface-container text-dark-on-surface-variant"><tr><th className="p-2">ID</th><th className="p-2">Target</th></tr></thead>
-                          <tbody>{targetEntries.map(([id, target]) => (
-                            <tr key={id} className="border-t border-dark-outline-variant"><td className="p-2 font-mono text-dark-primary">{id}</td><td className="p-2 text-dark-on-surface">{target}</td></tr>
-                          ))}</tbody>
-                        </table>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-2">
+                      <h3 className="text-sm font-semibold text-dark-on-surface">Exploit targets</h3>
+                      {targetEntries.length > 0 ? (
+                        <label className="flex flex-col gap-1 max-w-xl">
+                          <span className="text-xs text-dark-on-surface-variant">Selected target</span>
+                          <select value={targetIndex} onChange={(event) => setTargetIndex(event.target.value)}
+                            className="rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+                            {targetEntries.map(([id, target]) => <option key={id} value={id}>{id} — {target}</option>)}
+                          </select>
+                        </label>
+                      ) : <p className="text-sm text-dark-on-surface-variant">This module does not expose target variants.</p>}
+                    </div>
+                    <div className="border-t border-dark-outline-variant pt-3 flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-dark-on-surface">Compatible payloads</h3>
+                        <span className="text-[11px] text-dark-on-surface-variant">{payloadsLoading ? 'Loading…' : `${compatiblePayloads.length} available`}</span>
                       </div>
-                    ) : <p className="text-sm text-dark-on-surface-variant">Framework did not report target variants for this module.</p>}
+                      {compatiblePayloads.length > 0 ? (
+                        <div className="max-h-56 overflow-y-auto rounded border border-dark-outline-variant divide-y divide-dark-outline-variant">
+                          {compatiblePayloads.map((payload) => (
+                            <div key={payload} className="flex items-center justify-between gap-2 px-3 py-2">
+                              <span className="font-mono text-xs text-dark-on-surface break-all">{payload}</span>
+                              <button type="button" onClick={() => { updateOption('PAYLOAD', payload); setDetailTab('options'); }}
+                                className="shrink-0 rounded border border-dark-outline-variant px-2 py-1 text-[11px] text-dark-primary hover:bg-dark-surface-container-high">
+                                Use
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <p className="text-sm text-dark-on-surface-variant">{payloadsLoading ? 'Querying Framework compatibility…' : 'Framework returned no compatible payloads for this target.'}</p>}
+                    </div>
                   </div>
                 ) : detailTab === 'references' ? (
                   <div className="flex flex-col gap-2">
