@@ -25,16 +25,22 @@ pub async fn list<T: RpcTransport>(
     let request = RpcRequest::new(method, Vec::new()).with_token(token.expose_secret().to_owned());
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
-        return Err(RpcError::Framework(
-            "Framework module catalog request failed.".to_owned(),
-        ));
+        let message = response
+            .value
+            .get("error_message")
+            .and_then(Value::as_str)
+            .unwrap_or("Framework returned an error without an error_message.");
+        return Err(RpcError::Framework(format!("{method}: {message}")));
     }
-    let modules = response
-        .value
+    extract_modules(&response.value, method)
+}
+
+fn extract_modules(value: &Value, method: &str) -> RpcResult<Value> {
+    let modules = value
         .get("modules")
         .and_then(Value::as_array)
         .cloned()
-        .or_else(|| response.value.as_array().cloned())
+        .or_else(|| value.as_array().cloned())
         .ok_or_else(|| {
             RpcError::Decode(format!(
                 "{method} returned an invalid module catalog; expected a modules array."
@@ -307,13 +313,16 @@ mod tests {
     #[test]
     fn catalog_response_extracts_framework_modules_array() {
         let response = json!({"modules": ["scanner/smb/smb_version", "scanner/http/title"]});
-        let modules = response
-            .get("modules")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap();
-        assert_eq!(modules.len(), 2);
+        let modules = extract_modules(&response, "module.auxiliary").unwrap();
+        assert_eq!(modules.as_array().unwrap().len(), 2);
         assert_eq!(modules[0], "scanner/smb/smb_version");
+    }
+
+    #[test]
+    fn catalog_response_rejects_missing_modules_array() {
+        let error = extract_modules(&json!({"error": true}), "module.exploits")
+            .expect_err("invalid catalog should be rejected");
+        assert!(error.to_string().contains("module.exploits"));
     }
 
     #[tokio::test]
