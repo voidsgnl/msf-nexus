@@ -5,60 +5,254 @@ import { Check, Play, Radar, Terminal } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
 const SCAN_PRESETS = [
-  { id: 'db_nmap', label: 'db_nmap Service Scan (Default)', cmd: 'db_nmap -sV -O -p-' },
-  { id: 'syn', label: 'SYN Port Sweep', cmd: 'db_nmap -sS -T3' },
-  { id: 'smb_http', label: 'SMB/HTTP Enumeration', cmd: 'auxiliary/scanner/smb/smb_version' },
-  { id: 'arp', label: 'ARP Discovery', cmd: 'auxiliary/scanner/discovery/arp_sweep' },
-  { id: 'udp', label: 'UDP Fast Scan', cmd: 'db_nmap -sU --top-ports 100' },
+  { id: 'db_nmap', label: 'db_nmap Service Scan (Default)' },
+  { id: 'syn', label: 'SYN Port Sweep' },
+  { id: 'smb_http', label: 'SMB/HTTP Enumeration' },
+  { id: 'arp', label: 'ARP Discovery' },
+  { id: 'udp', label: 'UDP Fast Scan' },
 ];
+
+type ReconTask = {
+  id: string;
+  command: string;
+  scope: string;
+  status: 'RUNNING' | 'QUEUED' | 'COMPLETED' | 'FAILED';
+  progress: number;
+  hosts_alive: number;
+  packets_sent: number | null;
+  packet_rate: number | null;
+};
+type ScopeState = {
+  valid: boolean;
+  total_ips: number;
+  blocks: number;
+  safe_mode: boolean;
+  max_rate: number | null;
+  timing_ceiling: number;
+  errors: string[];
+};
 
 export function ScanReconView() {
   const {
     hosts,
-    tasks,
     safeMode,
     taskSettings,
     workspace,
     workspaces,
-    createOperation,
-    approveOperation,
-    dispatchOperation,
+    refreshFrameworkInventory,
   } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('');
   const activeWorkspace = workspaces.find((item) => item.id === workspace);
-
   useEffect(() => {
     const configuredScope = activeWorkspace?.cidr?.trim();
-    setScopeInput(
-      configuredScope && configuredScope !== 'Scope not configured'
-        ? configuredScope
-        : ''
-    );
+    setScopeInput(configuredScope && configuredScope !== 'Scope not configured' ? configuredScope : '');
   }, [workspace, activeWorkspace?.cidr]);
-  const [selectedPreset, setSelectedPreset] = useState('');
-  const [portProfile, setPortProfile] = useState<'Top 1000 + Custom' | 'All 65535 TCP' | 'Service Ports Only'>(
-    'Top 1000 + Custom'
-  );
-  const [timingProfile, setTimingProfile] = useState<'T3 (Normal)' | 'T2 (Polite)' | 'T4 (Aggressive)'>('T3 (Normal)');
+
+  const [selectedPreset, setSelectedPreset] = useState('db_nmap');
+  const [portProfile, setPortProfile] = useState<'top1000' | 'all' | 'custom'>('top1000');
+  const [customPorts, setCustomPorts] = useState('22,80,443,445,8080');
+  const [timingProfile, setTimingProfile] = useState(3);
   const [hostSearch, setHostSearch] = useState('');
   const [osFilter, setOsFilter] = useState<'Any' | 'Win' | 'Linux' | 'IoT'>('Any');
   const [sortBy, setSortBy] = useState<'Last Seen' | 'Confidence' | 'IP'>('Last Seen');
   const [reconLogs, setReconLogs] = useState<string[]>([]);
+  const [reconTasks, setReconTasks] = useState<ReconTask[]>([]);
+  const [previewCommand, setPreviewCommand] = useState('');
+  const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
+  const [previewErrors, setPreviewErrors] = useState<string[]>([]);
+  const [scopeState, setScopeState] = useState<ScopeState | null>(null);
+  const [matchedModules, setMatchedModules] = useState<Record<string, string[]>>({});
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isExecuting, setIsExecuting] = useState(false);
 
-  const preset = SCAN_PRESETS.find((p) => p.id === selectedPreset);
+  const preset = SCAN_PRESETS.find((item) => item.id === selectedPreset);
+  const scopeBlocks = useMemo(() => scopeInput.split(',').filter((entry) => entry.trim()).length, [scopeInput]);
 
-  const scopeBlocks = useMemo(
-    () => scopeInput.split(',').filter((entry) => entry.trim().length > 0).length,
-    [scopeInput]
-  );
+  const csrfToken = async (): Promise<string> => {
+    let token = sessionStorage.getItem('nexus_csrf_token');
+    if (!token) {
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Operator session could not be validated.');
+      const payload = await response.json() as { csrf_token?: string };
+      token = payload.csrf_token ?? null;
+    }
+    if (!token) throw new Error('Session CSRF token is unavailable.');
+    return token;
+  };
+
+  const reconRequest = {
+    workspace_id: workspace,
+    scope: scopeInput.trim(),
+    preset: selectedPreset,
+    ports: portProfile,
+    custom_ports: customPorts,
+    timing: timingProfile,
+  };
+
+  useEffect(() => {
+    if (!workspace || !scopeInput.trim()) {
+      setScopeState(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/recon/validate-scope', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken() },
+          body: JSON.stringify(reconRequest),
+          cache: 'no-store',
+        });
+        const payload = await response.json() as ScopeState;
+        if (!cancelled) setScopeState(payload);
+      } catch {
+        if (!cancelled) setScopeState({
+          valid: false, total_ips: 0, blocks: 0, safe_mode: safeMode,
+          max_rate: safeMode ? 100 : null, timing_ceiling: safeMode ? 3 : 4,
+          errors: ['Scope validation service is unavailable.'],
+        });
+      }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  // The request fields are deliberately represented by their primitive dependencies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace, scopeInput, selectedPreset, portProfile, customPorts, timingProfile, safeMode]);
+
+  const refreshReconData = async () => {
+    if (!workspace) return;
+    try {
+      const [taskResponse, moduleResponse] = await Promise.all([
+        fetch(`/api/recon/tasks/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
+        fetch(`/api/recon/match-modules/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
+      ]);
+      if (taskResponse.ok) {
+        const payload = await taskResponse.json() as { tasks?: ReconTask[] };
+        setReconTasks(Array.isArray(payload.tasks) ? payload.tasks : []);
+      }
+      if (moduleResponse.ok) {
+        const payload = await moduleResponse.json() as { matches?: Array<{ host?: unknown; port?: number; candidates?: Array<{ path?: string }> }> };
+        const grouped: Record<string, string[]> = {};
+        for (const match of payload.matches ?? []) {
+          const hostKey = String(match.host ?? '');
+          const paths = (match.candidates ?? []).map((candidate) => candidate.path).filter((path): path is string => Boolean(path));
+          grouped[hostKey] = [...(grouped[hostKey] ?? []), ...paths];
+        }
+        setMatchedModules(grouped);
+      }
+    } catch {
+      // Keep the last verified task and matcher state visible while the API reconnects.
+    }
+  };
+
+  useEffect(() => {
+    if (!workspace) {
+      setReconTasks([]);
+      setMatchedModules({});
+      return;
+    }
+    void refreshReconData();
+    const timer = setInterval(() => void refreshReconData(), 2000);
+    return () => clearInterval(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace]);
+
+  useEffect(() => {
+    if (!workspace) return;
+    let disposed = false;
+    let socket: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const connect = async () => {
+      try {
+        const response = await fetch('/api/console/config', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Console stream unavailable.');
+        const config = await response.json() as { url?: string };
+        if (!config.url || disposed) return;
+        const endpoint = new URL(config.url);
+        endpoint.hostname = window.location.hostname;
+        endpoint.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        socket = new WebSocket(endpoint.toString());
+        socket.onmessage = (event) => {
+          if (!disposed && typeof event.data === 'string') {
+            const lines = event.data.split(/\\r?\\n/).filter(Boolean);
+            setReconLogs((current) => [...current, ...lines].slice(-500));
+          }
+        };
+        socket.onclose = () => { if (!disposed) retry = setTimeout(() => void connect(), 4000); };
+        socket.onerror = () => socket?.close();
+      } catch {
+        if (!disposed) retry = setTimeout(() => void connect(), 5000);
+      }
+    };
+    void connect();
+    return () => { disposed = true; if (retry) clearTimeout(retry); socket?.close(); };
+  }, [workspace]);
 
   const filteredHosts = useMemo(() => {
     const q = hostSearch.trim().toLowerCase();
-    const list = hosts.filter((h) => {
-      if (osFilter !== 'Any' && h.osShort !== osFilter) return false;
+    const list = hosts.filter((host) => {
+      if (osFilter !== 'Any' && host.osShort !== osFilter) return false;
       if (!q) return true;
-      return (
+      return host.ip.toLowerCase().includes(q) || host.hostname.toLowerCase().includes(q) || host.banners.toLowerCase().includes(q);
+    });
+    if (sortBy === 'Confidence') return [...list].sort((a, b) => b.confidence - a.confidence);
+    if (sortBy === 'IP') return [...list].sort((a, b) => a.ip.localeCompare(b.ip));
+    return list;
+  }, [hosts, hostSearch, osFilter, sortBy]);
+
+  const handleDryRun = async () => {
+    if (!workspace) {
+      setPreviewErrors(['Select a persisted workspace first.']);
+      setIsPreviewOpen(true);
+      return;
+    }
+    try {
+      const response = await fetch('/api/recon/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken() },
+        body: JSON.stringify(reconRequest),
+        cache: 'no-store',
+      });
+      const payload = await response.json() as { valid?: boolean; command?: string; warnings?: string[]; errors?: string[]; error?: string };
+      setPreviewCommand(payload.command ?? '');
+      setPreviewWarnings(payload.warnings ?? []);
+      setPreviewErrors(payload.errors ?? (response.ok ? [] : [payload.error ?? 'Preview was rejected.']));
+      setIsPreviewOpen(true);
+      setReconLogs((prev) => [...prev, payload.command ? '[*] Reconnaissance preview generated by the backend.' : '[!] Reconnaissance preview rejected.']);
+    } catch (error) {
+      setPreviewErrors([error instanceof Error ? error.message : 'Preview service unavailable.']);
+      setIsPreviewOpen(true);
+    }
+  };
+
+  const handleExecuteScan = async () => {
+    if (!workspace || !scopeState?.valid || !previewCommand) {
+      setReconLogs((prev) => [...prev, '[!] Validate scope and generate a valid dry-run preview before execution.']);
+      return;
+    }
+    setIsExecuting(true);
+    try {
+      const response = await fetch('/api/recon/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken() },
+        body: JSON.stringify(reconRequest),
+        cache: 'no-store',
+      });
+      const payload = await response.json() as ReconTask & { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Framework rejected the reconnaissance task.');
+      setReconTasks((current) => [payload, ...current.filter((task) => task.id !== payload.id)]);
+      setReconLogs((current) => [...current, `[+] Recon task ${payload.id} accepted by Framework.`, payload.command]);
+      setIsPreviewOpen(false);
+    } catch (error) {
+      setReconLogs((prev) => [...prev, `[!] ${error instanceof Error ? error.message : 'Reconnaissance execution failed.'}`]);
+    } finally {
+      setIsExecuting(false);
+      void refreshReconData();
+      void refreshFrameworkInventory();
+    }
+  };
+
+  return (
         h.ip.toLowerCase().includes(q) ||
         h.hostname.toLowerCase().includes(q) ||
         h.banners.toLowerCase().includes(q)
@@ -139,7 +333,7 @@ export function ScanReconView() {
                 Clear Scope
               </button>
               <span className="px-2 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant whitespace-nowrap tabular-nums shrink-0">
-                {scopeBlocks} scope blocks
+                {scopeState ? `${scopeState.total_ips.toLocaleString()} IPs` : `${scopeBlocks} scope blocks`}
               </span>
             </div>
           </div>
@@ -182,29 +376,17 @@ export function ScanReconView() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                setPortProfile((prev) =>
-                  prev === 'Top 1000 + Custom'
-                    ? 'All 65535 TCP'
-                    : prev === 'All 65535 TCP'
-                    ? 'Service Ports Only'
-                    : 'Top 1000 + Custom'
-                )
-              }
+              onClick={() => setPortProfile((prev) => prev === 'top1000' ? 'all' : prev === 'all' ? 'custom' : 'top1000')}
               className="px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
             >
-              Ports: {portProfile}
+              Ports: {portProfile === 'top1000' ? 'Top 1000' : portProfile === 'all' ? 'All 65535' : 'Custom'}
             </button>
             <button
               type="button"
-              onClick={() =>
-                setTimingProfile((prev) =>
-                  prev === 'T3 (Normal)' ? 'T2 (Polite)' : prev === 'T2 (Polite)' ? 'T4 (Aggressive)' : 'T3 (Normal)'
-                )
-              }
+              onClick={() => setTimingProfile((prev) => prev >= (safeMode ? 3 : 4) ? 1 : prev + 1)}
               className="px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
             >
-              Timing: {timingProfile}
+              Timing: T{timingProfile} {timingProfile === 1 ? '(Slow)' : timingProfile === 2 ? '(Polite)' : timingProfile === 3 ? '(Normal)' : '(Aggressive)'}
             </button>
             <button
               type="button"
@@ -234,7 +416,7 @@ export function ScanReconView() {
               <Radar className="w-4 h-4 text-dark-primary" aria-hidden="true" />
               <span>Scan Tasks &amp; Job Queue</span>
             </h2>
-            {tasks.slice(0, 4).map((t, idx) => (
+            {reconTasks.slice(0, 4).map((t, idx) => (
               <div
                 key={t.id}
                 className="p-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant flex flex-col gap-1.5"
@@ -245,22 +427,22 @@ export function ScanReconView() {
                       #{idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="font-mono text-mono-sm text-dark-on-surface truncate">{t.name}</div>
-                      <div className="font-label text-label-sm text-dark-on-surface-variant truncate">{t.summary}</div>
+                      <div className="font-mono text-mono-sm text-dark-on-surface truncate">{t.id}</div>
+                      <div className="font-label text-label-sm text-dark-on-surface-variant truncate">{t.command}</div>
                     </div>
                   </div>
-                  {t.status === 'Completed' ? (
+                  {t.status === 'COMPLETED' ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-[10px] shrink-0 whitespace-nowrap">
                       <Check className="w-3 h-3" aria-hidden="true" />
                       <span>COMPLETED</span>
                     </span>
-                  ) : t.status === 'Running' ? (
+                  ) : t.status === 'RUNNING' ? (
                     <span className="px-2 py-0.5 rounded-sm bg-dark-secondary-container text-dark-primary font-mono text-[10px] tabular-nums shrink-0 whitespace-nowrap">
                       RUNNING ({t.progress}%)
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-sm bg-dark-surface-container-high text-dark-on-surface-variant font-label text-[10px] shrink-0 whitespace-nowrap">
-                      {t.status.toUpperCase()}
+                      {t.status}
                     </span>
                   )}
                 </div>
@@ -283,7 +465,7 @@ export function ScanReconView() {
             </div>
             <div>
               <div className="font-label text-label-sm text-dark-on-surface-variant">Tracked Jobs</div>
-              <div className="text-[16px] font-bold text-dark-on-surface">{tasks.length}</div>
+              <div className="text-[16px] font-bold text-dark-on-surface">{reconTasks.length}</div>
             </div>
             <div>
               <div className="font-label text-label-sm text-dark-on-surface-variant">Scope Blocks</div>
