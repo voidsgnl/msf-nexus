@@ -447,9 +447,11 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     void (async () => {
       try {
-        const [findingResponse, notificationResponse] = await Promise.all([
+        const [findingResponse, notificationResponse, lootResponse, listenerResponse] = await Promise.all([
           fetch(`/api/findings/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
           fetch(`/api/notifications/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
+          fetch(`/api/loot/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
+          fetch(`/api/listeners/${encodeURIComponent(workspace)}`, { cache: 'no-store' }),
         ]);
         if (active && findingResponse.ok) {
           const payload = await findingResponse.json() as {
@@ -509,6 +511,56 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
               user: 'Operator',
               read: notification.read,
               actionPrimary: 'Inspect',
+            })));
+          }
+        }
+
+        if (active && lootResponse.ok) {
+          const payload = await lootResponse.json() as {
+            loot?: Array<{
+              id: string;
+              filename: string;
+              size_bytes: number;
+              source_host?: string | null;
+            }>;
+          };
+          if (Array.isArray(payload.loot)) {
+            setLootFiles(payload.loot.map((item) => ({
+              id: item.id,
+              filename: item.filename,
+              size: item.size_bytes >= 1024 * 1024
+                ? `${(item.size_bytes / (1024 * 1024)).toFixed(1)} MB`
+                : `${Math.max(1, Math.round(item.size_bytes / 1024))} KB`,
+              sourceHost: item.source_host ?? 'Not reported',
+              preview: 'Stored in the Nexus workspace loot registry.',
+            })));
+          }
+        }
+
+        if (active && listenerResponse.ok) {
+          const payload = await listenerResponse.json() as {
+            listeners?: Array<{
+              id: string;
+              name: string;
+              payload: string;
+              lhost: string;
+              lport: number;
+              protocol: 'HTTP' | 'HTTPS' | 'TCP' | 'DNS';
+              status: string;
+              created_at: number;
+            }>;
+          };
+          if (Array.isArray(payload.listeners)) {
+            setListeners(payload.listeners.map((item) => ({
+              id: item.id,
+              name: item.name,
+              payload: item.payload,
+              lhost: item.lhost,
+              lport: item.lport,
+              protocol: item.protocol,
+              status: item.status === 'Listening' ? 'Listening' : 'Paused',
+              sessionsCount: 0,
+              startedAt: new Date(item.created_at * 1000).toLocaleString(),
             })));
           }
         }
