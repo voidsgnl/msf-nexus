@@ -179,7 +179,6 @@ export interface TaskEngineSettings {
   workerMemoryCapMb: number;
   enforceSafeMode: boolean;
   packetRateLimit: number;
-  excludedCidrs: string;
   jobTimeoutMin: number;
   maxAutoRetries: number;
   backoffStrategy: 'exponential' | 'linear' | 'none';
@@ -197,7 +196,6 @@ export const DEFAULT_TASK_SETTINGS: TaskEngineSettings = {
   workerMemoryCapMb: 2048,
   enforceSafeMode: false,
   packetRateLimit: 100,
-  excludedCidrs: '',
   jobTimeoutMin: 45,
   maxAutoRetries: 2,
   backoffStrategy: 'exponential',
