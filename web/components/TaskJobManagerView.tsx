@@ -109,10 +109,12 @@ export function TaskJobManagerView() {
   }, [workspace]);
 
   useEffect(() => {
-    void refresh().catch((e: unknown) => setNotice(e instanceof Error ? e.message : 'Task refresh failed.'));
-    void loadConfig();
+    const initial = window.setTimeout(() => {
+      void refresh().catch((e: unknown) => setNotice(e instanceof Error ? e.message : 'Task refresh failed.'));
+      void loadConfig();
+    }, 0);
     const timer = window.setInterval(() => { void refresh().catch(() => undefined); }, 4000);
-    return () => window.clearInterval(timer);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
   }, [refresh, loadConfig]);
 
   useEffect(() => {
