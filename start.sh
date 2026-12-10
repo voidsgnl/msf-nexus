@@ -87,8 +87,8 @@ cleanup() {
   for _ in $(seq 1 5); do
     web_alive=0
     backend_alive=0
-    [[ -z "$WEB_PID" ]] || kill -0 "$WEB_PID" 2>/dev/null && web_alive=1 || true
-    [[ -z "$BACKEND_PID" ]] || kill -0 "$BACKEND_PID" 2>/dev/null && backend_alive=1 || true
+    if [[ -n "$WEB_PID" ]] && kill -0 "$WEB_PID" 2>/dev/null; then web_alive=1; fi
+    if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then backend_alive=1; fi
     (( web_alive == 0 && backend_alive == 0 )) && break
     sleep 1
   done
