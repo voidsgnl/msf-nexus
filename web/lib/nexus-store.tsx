@@ -760,7 +760,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setSafeMode(previous);
       setTaskSettings((current) => ({ ...current, enforceSafeMode: previous }));
-      throw new Error('Could not update server-enforced Safe Mode. The previous setting remains active.');
+      console.error('Could not update server-enforced Safe Mode. The previous setting remains active.');
     }
   };
 
