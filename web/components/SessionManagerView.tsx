@@ -34,6 +34,8 @@ export function SessionManagerView() {
   const [logs, setLogs] = useState<SessionLogLine[]>([]);
   const [command, setCommand] = useState('');
   const [sendingCommand, setSendingCommand] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'info' | 'filesystem' | 'processes' | 'network'>('info');
+  const [filesystemPath, setFilesystemPath] = useState('');
 
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -182,6 +184,40 @@ export function SessionManagerView() {
         prefix: '[*]',
         text: `Switched context to Session #${target.id} (${target.hostname})`,
       });
+    }
+  };
+
+  const runInspectorCommand = async (value: string) => {
+    if (!currentSession || sendingCommand) return;
+    if (!currentSession.sessionType?.toLowerCase().includes('meterpreter')) {
+      appendLog({ kind: 'warn', prefix: '[!]', text: 'These inspector actions require a Meterpreter session.' }, currentSession.id);
+      return;
+    }
+    setSendingCommand(true);
+    appendLog({ kind: 'prompt', prefix: 'meterpreter/session #' + currentSession.id + ' >', text: value }, currentSession.id);
+    try {
+      let csrfToken = sessionStorage.getItem('nexus_csrf_token');
+      if (!csrfToken) {
+        const sessionResponse = await fetch('/api/auth/session', { cache: 'no-store' });
+        if (!sessionResponse.ok) throw new Error('Could not validate the operator session.');
+        const session = await sessionResponse.json() as { csrf_token?: string };
+        csrfToken = session.csrf_token ?? null;
+      }
+      if (!csrfToken) throw new Error('The session CSRF token is unavailable.');
+      const response = await fetch('/api/engine/sessions/' + encodeURIComponent(currentSession.id) + '/write', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ data: value.endsWith('\n') ? value : value + '\n' }),
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error ?? 'Framework rejected the inspection command.');
+      }
+    } catch (error) {
+      appendLog({ kind: 'warn', prefix: '[!]', text: error instanceof Error ? error.message : 'Inspection command failed.' }, currentSession.id);
+    } finally {
+      setSendingCommand(false);
     }
   };
 
@@ -475,13 +511,56 @@ export function SessionManagerView() {
             </div>
           </div>
 
-          <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-gutter-sm flex-1">
-            <div className="font-label text-label-md text-dark-on-surface">Additional session inspection</div>
-            <p className="mt-2 font-body text-body-sm text-dark-on-surface-variant">
-              Filesystem browsing, process inspection, post-module execution and pivot-route management are not yet connected to Framework RPC. No sample host data or simulated actions are shown here.
-            </p>
+          <div className="border-b border-dark-outline-variant flex items-center gap-1 overflow-x-auto">
+            {([
+              ['info', 'Info'],
+              ['filesystem', 'File System'],
+              ['processes', 'Processes'],
+              ['network', 'Network / Pivots'],
+            ] as const).map(([tab, label]) => (
+              <button key={tab} type="button" onClick={() => setInspectorTab(tab)} className={'px-2 py-2 font-label text-label-sm whitespace-nowrap border-b-2 ' + (inspectorTab === tab ? 'border-dark-primary text-dark-primary' : 'border-transparent text-dark-on-surface-variant hover:text-dark-on-surface')}>
+                {label}
+              </button>
+            ))}
           </div>
-        </aside>
+          <div className="flex-1 min-h-[220px] flex flex-col gap-2">
+            {inspectorTab === 'info' && (
+              <>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">Live Meterpreter queries. Results appear in the interactive terminal.</p>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('sysinfo')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">System Information · sysinfo</button>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('getuid')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">Current User · getuid</button>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('getpid')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">Current Process · getpid</button>
+              </>
+            )}
+            {inspectorTab === 'filesystem' && (
+              <>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">Browse the remote filesystem through the selected Meterpreter session.</p>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('pwd')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">Show Current Directory · pwd</button>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('ls')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">List Directory · ls</button>
+                <label className="font-label text-label-sm text-dark-on-surface-variant" htmlFor="meterpreter-path">Directory path</label>
+                <input id="meterpreter-path" value={filesystemPath} onChange={(event) => setFilesystemPath(event.target.value)} placeholder="e.g. C:\Windows\System32" className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1.5 font-mono text-mono-sm text-dark-on-surface" />
+                <button type="button" disabled={sendingCommand || !filesystemPath.trim()} onClick={() => void runInspectorCommand('ls "' + filesystemPath.trim().replace(/["\n\r]/g, '') + '"')} className="rounded bg-dark-primary-container px-3 py-2 font-label text-label-sm text-dark-on-primary-container disabled:opacity-50">List Selected Directory</button>
+              </>
+            )}
+            {inspectorTab === 'processes' && (
+              <>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">Inspect processes reported by the remote Meterpreter agent.</p>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('ps')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">List Processes · ps</button>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('getpid')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">Current Process ID · getpid</button>
+              </>
+            )}
+            {inspectorTab === 'network' && (
+              <>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">Inspect interfaces and routes known to the remote Meterpreter session.</p>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('ipconfig')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">Network Interfaces · ipconfig</button>
+                <button type="button" disabled={sendingCommand} onClick={() => void runInspectorCommand('route')} className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 font-label text-label-sm text-dark-on-surface disabled:opacity-50">Routing Table · route</button>
+              </>
+            )}
+            {!currentSession.sessionType?.toLowerCase().includes('meterpreter') && (
+              <p className="mt-2 rounded border border-warning/40 bg-warning-container/30 p-2 font-body text-body-sm text-dark-on-surface-variant">Meterpreter inspection commands are unavailable for this shell session. Use the interactive terminal for commands supported by its shell.</p>
+            )}
+            <p className="mt-auto pt-2 border-t border-dark-outline-variant font-body text-body-xs text-dark-on-surface-variant">Commands execute on the selected live session. Output is shown in that session's terminal; no mock results are generated.</p>
+          </div>       </aside>
       </div>
 
       {exportOpen && (
