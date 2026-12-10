@@ -17,7 +17,7 @@ use crate::{
 #[derive(Deserialize)]
 pub struct CreateWorkspaceRequest {
     slug: String,
-    cidr: String,
+    cidr: Option<String>,
     description: Option<String>,
 }
 
@@ -260,16 +260,17 @@ pub async fn create(
         )
             .into_response();
     };
-    if !valid_cidr(body.cidr.trim()) {
+    let cidr = body.cidr.as_deref().unwrap_or_default().trim();
+    if !cidr.is_empty() && !valid_cidr(cidr) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": "A valid IPv4 CIDR range is required."})),
+            Json(serde_json::json!({"error": "If provided, the workspace CIDR must be a valid IPv4 network."})),
         )
             .into_response();
     }
     let description = body
         .description
-        .unwrap_or_else(|| "Server-persisted workspace scope.".to_owned())
+        .unwrap_or_default()
         .trim()
         .chars()
         .take(500)
@@ -295,7 +296,7 @@ pub async fn create(
             .into_response();
     }
 
-    match store.create(&slug, body.cidr.trim(), &description) {
+    match store.create(&slug, cidr, &description) {
         Ok(workspace) => {
             let active = store
                 .set_active(&workspace.id)
