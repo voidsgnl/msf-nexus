@@ -234,10 +234,13 @@ fn command_for(
     safe_mode: bool,
     rate: u32,
 ) -> Result<(String, Vec<String>), String> {
-    let ports = validate_ports(
-        request.ports.as_deref().unwrap_or("top1000"),
-        request.custom_ports.as_deref(),
-    )?;
+    let port_selector = request.ports.as_deref().unwrap_or("top1000");
+    let ports = validate_ports(port_selector, request.custom_ports.as_deref())?;
+    let port_args = match port_selector {
+        "top1000" => "--top-ports 1000".to_owned(),
+        "all" | "custom" => format!("-p {ports}"),
+        _ => return Err("Unknown port selector.".to_owned()),
+    };
     let requested_timing = request.timing.unwrap_or(3);
     if !(1..=4).contains(&requested_timing) {
         return Err("Nmap timing must be between T1 and T4.".to_owned());
