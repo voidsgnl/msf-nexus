@@ -355,11 +355,14 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     if !session.is_authenticated().await {
         return;
     }
-    let Some(workspaces) = state.workspaces.as_ref() else {
-        return;
-    };
-    let Ok(Some(workspace)) = workspaces.get(&workspace_id) else {
-        return;
+    let workspace_slug = {
+        let Some(workspaces) = state.workspaces.as_ref() else {
+            return;
+        };
+        let Ok(Some(workspace)) = workspaces.get(&workspace_id) else {
+            return;
+        };
+        workspace.slug.clone()
     };
 
     // Keep every synchronous SQLite guard inside this block so no guard
@@ -456,7 +459,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     }));
 
     match session
-        .execute_recon_in_workspace(&workspace.slug, &command)
+        .execute_recon_in_workspace(&workspace_slug, &command)
         .await
     {
         Ok(created) => {
