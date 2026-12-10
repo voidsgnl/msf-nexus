@@ -23,6 +23,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
 
   const [consoleOut, setConsoleOut] = useState<string[]>([]);
   const [frameworkCandidates, setFrameworkCandidates] = useState<Array<{ path: string; type: string; reason: string }>>([]);
+  const [candidateWorkspace, setCandidateWorkspace] = useState('');
 
   useEffect(() => {
     if (!workspace) return;
@@ -43,17 +44,22 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
           )
         );
       })
-      .then((items) => { if (!cancelled) setFrameworkCandidates(items); })
+      .then((items) => {
+        if (!cancelled) {
+          setFrameworkCandidates(items);
+          setCandidateWorkspace(workspace);
+        }
+      })
       .catch(() => { if (!cancelled) setFrameworkCandidates([]); });
     return () => { cancelled = true; };
   }, [workspace]);
 
   const filteredFrameworkCandidates = useMemo(() => {
     const query = filterText.trim().toLowerCase();
-    return (workspace ? frameworkCandidates : []).filter((item) =>
+    return (workspace && candidateWorkspace === workspace ? frameworkCandidates : []).filter((item) =>
       !query || item.path.toLowerCase().includes(query) || item.reason.toLowerCase().includes(query)
     );
-  }, [frameworkCandidates, filterText, workspace]);
+  }, [frameworkCandidates, filterText, workspace, candidateWorkspace]);
 
   const filteredModules = useMemo(() => {
     const q = filterText.trim().toLowerCase();
