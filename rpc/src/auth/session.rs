@@ -210,13 +210,30 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .ok_or(RpcError::Authentication)?;
         let sessions = methods::inventory::sessions(&self.client, &token).await?;
         let jobs = methods::inventory::jobs(&self.client, &token).await?;
-        let hosts = methods::db::hosts(&self.client, &token).await;
-        let services = methods::db::services(&self.client, &token).await;
+        let hosts = methods::db::hosts(&self.client, &token).await?;
+        let services = methods::db::services(&self.client, &token).await?;
+        let sessions = sessions.get("sessions").cloned().ok_or_else(|| {
+            RpcError::Decode("session.list returned no session inventory.".to_owned())
+        })?;
+        let jobs = jobs.get("jobs").cloned().ok_or_else(|| {
+            RpcError::Decode("job.list returned no job inventory.".to_owned())
+        })?;
+        let hosts = hosts.get("hosts").cloned().ok_or_else(|| {
+            RpcError::Decode("db.hosts returned no host inventory.".to_owned())
+        })?;
+        let services = services.get("services").cloned().ok_or_else(|| {
+            RpcError::Decode("db.services returned no service inventory.".to_owned())
+        })?;
+        if !sessions.is_object() || !jobs.is_object() || !hosts.is_array() || !services.is_array() {
+            return Err(RpcError::Decode(
+                "Framework returned an invalid workspace inventory shape.".to_owned(),
+            ));
+        }
         Ok(serde_json::json!({
-            "sessions": sessions.get("sessions").cloned().unwrap_or_else(|| serde_json::json!([])),
-            "jobs": jobs.get("jobs").cloned().unwrap_or_else(|| serde_json::json!([])),
-            "hosts": hosts.ok().and_then(|value| value.get("hosts").cloned()).unwrap_or_else(|| serde_json::json!([])),
-            "services": services.ok().and_then(|value| value.get("services").cloned()).unwrap_or_else(|| serde_json::json!([])),
+            "sessions": sessions,
+            "jobs": jobs,
+            "hosts": hosts,
+            "services": services,
         }))
     }
 
