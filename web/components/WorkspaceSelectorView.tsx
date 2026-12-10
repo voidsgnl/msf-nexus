@@ -129,8 +129,12 @@ export function WorkspaceSelectorView() {
 
   const handleCreateWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
-    const slug = newSlug.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'new_audit_scope';
+    const slug = newSlug.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
     const cidr = newCidr.trim();
+    if (!slug) {
+      setStatusBanner('Enter a workspace name before creating it.');
+      return;
+    }
     const ipv4Cidr = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\/(?:[0-9]|[12]\d|3[0-2])$/;
     if (!cidr || !ipv4Cidr.test(cidr)) {
       setStatusBanner('Enter a valid IPv4 CIDR range, for example 10.20.0.0/24.');
