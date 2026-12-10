@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { CalendarPlus, Settings, Terminal, RefreshCw, Pause, Play, Square, Eye, FileText, Trash2, X, ShieldCheck } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
@@ -13,6 +13,7 @@ type TaskRow = {
 };
 type TriggerState = { smb_version_on_445: boolean; http_version_on_80_443: boolean; local_exploit_suggester_on_shell: boolean };
 type SettingsState = { concurrency_cap: number; retry_limit: number; worker_threads: number; paused?: boolean };
+const STATUS_MAP: Record<string, TaskStatus> = { running: 'Running', completed: 'Completed', queued: 'Queued', scheduled: 'Scheduled', paused: 'Paused', failed: 'Failed', terminated: 'Terminated', cancelled: 'Cancelled' };
 const EMPTY_TRIGGERS: TriggerState = { smb_version_on_445: false, http_version_on_80_443: false, local_exploit_suggester_on_shell: false };
 const stamp = (v?: number | null) => v ? new Date(v * 1000).toLocaleString() : '—';
 const elapsed = (a?: number | null, b?: number | null) => {
@@ -73,7 +74,7 @@ export function TaskJobManagerView() {
       target_scope: String(item.target_scope ?? 'Not reported'),
       command: String(item.command ?? ''),
       priority: (['High', 'Normal', 'Low'].includes(String(item.priority)) ? item.priority : 'Normal') as TaskRow['priority'],
-      status: ({ running: 'Running', completed: 'Completed', queued: 'Queued', scheduled: 'Scheduled', paused: 'Paused', failed: 'Failed', terminated: 'Terminated', cancelled: 'Cancelled' }[String(item.status)] ?? 'Queued') as TaskStatus,
+      status: STATUS_MAP[String(item.status)] ?? 'Queued',
       scheduled_at: typeof item.scheduled_at === 'number' ? item.scheduled_at : null,
       created_at: typeof item.created_at === 'number' ? item.created_at : undefined,
       started_at: typeof item.started_at === 'number' ? item.started_at : null,
