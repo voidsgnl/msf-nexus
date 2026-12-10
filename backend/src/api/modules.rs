@@ -263,9 +263,11 @@ pub async fn compatible_payloads(
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let result = match body.target {
-        Some(target) => session
-            .module_target_compatible_payloads(&body.name, target)
-            .await,
+        Some(target) => {
+            session
+                .module_target_compatible_payloads(&body.name, target)
+                .await
+        }
         None => session.module_compatible_payloads(&body.name).await,
     };
     match result {
