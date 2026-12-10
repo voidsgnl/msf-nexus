@@ -212,6 +212,54 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::db::set_workspace(&self.client, &token, name).await
     }
 
+    /// Delete a Framework workspace, moving the active context elsewhere first
+    /// when necessary. The sequence is serialized against all other RPC calls.
+    pub async fn delete_workspace_safely(&self, name: &str) -> RpcResult<Option<String>> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        if name == "default" {
+            return Err(RpcError::Framework(
+                "The Framework default workspace cannot be deleted.".to_owned(),
+            ));
+        }
+        let current = methods::db::current_workspace(&self.client, &token)
+            .await?
+            .get("workspace")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let mut next_workspace = current.clone();
+        if current.as_deref() == Some(name) {
+            let available = methods::db::workspaces(&self.client, &token).await?;
+            let items = available
+                .get("workspaces")
+                .and_then(Value::as_array)
+                .ok_or_else(|| RpcError::Decode("db.workspaces returned no workspace list.".into()))?;
+            let alternate = items
+                .iter()
+                .filter_map(|item| item.get("name").and_then(Value::as_str))
+                .find(|candidate| *candidate == "default")
+                .or_else(|| {
+                    items
+                        .iter()
+                        .filter_map(|item| item.get("name").and_then(Value::as_str))
+                        .find(|candidate| *candidate != name)
+                })
+                .ok_or_else(|| {
+                    RpcError::Framework("No alternate Framework workspace is available.".to_owned())
+                })?;
+            methods::db::set_workspace(&self.client, &token, alternate).await?;
+            next_workspace = Some(alternate.to_owned());
+        }
+        methods::db::del_workspace(&self.client, &token, name).await?;
+        Ok(next_workspace)
+    }
+
     /// Delete a workspace from the Framework database.
     pub async fn db_del_workspace(&self, name: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
