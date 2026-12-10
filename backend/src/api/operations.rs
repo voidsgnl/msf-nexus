@@ -73,7 +73,11 @@ fn cidr_contains(parent_cidr: &str, target: &str) -> bool {
     if target_prefix < parent_prefix {
         return false;
     }
-    let mask = if parent_prefix == 0 { 0 } else { u32::MAX << (32 - parent_prefix) };
+    let mask = if parent_prefix == 0 {
+        0
+    } else {
+        u32::MAX << (32 - parent_prefix)
+    };
     parent_network & mask == target_network & mask
 }
 
@@ -165,12 +169,20 @@ pub async fn create(
     if !(1..=64).contains(&body.threads) {
         return body_error(StatusCode::BAD_REQUEST, "Threads must be between 1 and 64.");
     }
-    let safe_mode = match state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE).and_then(|store| store.get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)) {
+    let safe_mode = match state
+        .safe_mode
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+        .and_then(|store| store.get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR))
+    {
         Ok(enabled) => enabled,
         Err(status) => return status.into_response(),
     };
     if safe_mode && body.threads > 3 {
-        return body_error(StatusCode::FORBIDDEN, "Safe Mode limits scan concurrency to 3 threads.");
+        return body_error(
+            StatusCode::FORBIDDEN,
+            "Safe Mode limits scan concurrency to 3 threads.",
+        );
     }
     let store = match state.operations.as_ref() {
         Some(store) => store,
@@ -257,7 +269,10 @@ pub async fn dispatch(
         );
     }
     if operation.action != "auxiliary/scanner/portscan/tcp" {
-        return body_error(StatusCode::FORBIDDEN, "This operation type is not enabled for dispatch.");
+        return body_error(
+            StatusCode::FORBIDDEN,
+            "This operation type is not enabled for dispatch.",
+        );
     }
     if let Err((status, message)) = validate_scope(&state, &workspace_id, &operation.target) {
         return body_error(status, message);
@@ -267,7 +282,10 @@ pub async fn dispatch(
         Err(status) => return status.into_response(),
     };
     if safe_mode && operation.threads > 3 {
-        return body_error(StatusCode::FORBIDDEN, "Safe Mode blocks this operation because it exceeds the 3-thread ceiling.");
+        return body_error(
+            StatusCode::FORBIDDEN,
+            "Safe Mode blocks this operation because it exceeds the 3-thread ceiling.",
+        );
     }
     let session = match state.engine.session.as_ref() {
         Some(session) => session,
