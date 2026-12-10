@@ -249,8 +249,22 @@ impl MessagePackTransport {
 
         // Read incrementally so chunked responses cannot bypass the size limit.
         let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| {
-            RpcError::Transport("Failed while reading Framework RPC response.".into())
+        while let Some(chunk) = response.chunk().await.map_err(|error| {
+            if error.is_timeout() {
+                tracing::warn!(
+                    stage = "http.response_body",
+                    bytes_received = body.len(),
+                    "Framework RPC response body timed out"
+                );
+                RpcError::Timeout
+            } else {
+                tracing::warn!(
+                    stage = "http.response_body",
+                    bytes_received = body.len(),
+                    "Failed while reading Framework RPC response body"
+                );
+                RpcError::Transport("Failed while reading Framework RPC response.".into())
+            }
         })? {
             if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
                 return Err(RpcError::Protocol(
