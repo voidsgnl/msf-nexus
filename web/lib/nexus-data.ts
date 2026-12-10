@@ -50,6 +50,7 @@ export interface TargetHost {
   os: string;
   osShort: 'Linux' | 'Win' | 'IoT' | 'Unknown';
   ports: string[];
+  services?: string[];
   banners: string;
   confidence: number;
   status: 'Active' | 'Idle' | 'Offline';
