@@ -1,3 +1,4 @@
+pub mod console;
 //! Typed wrappers for supported Metasploit Framework RPC method groups.
 //!
 //! Add wrappers by Framework domain (core, console, module, session, job, db,
