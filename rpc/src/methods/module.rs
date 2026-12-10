@@ -407,10 +407,7 @@ mod tests {
         let targeted = target_compatible_payloads(&client, &token, "windows/smb/example", 2)
             .await
             .unwrap();
-        assert_eq!(
-            targeted["payloads"][0],
-            "windows/x64/shell/reverse_tcp"
-        );
+        assert_eq!(targeted["payloads"][0], "windows/x64/shell/reverse_tcp");
     }
 
     #[tokio::test]
