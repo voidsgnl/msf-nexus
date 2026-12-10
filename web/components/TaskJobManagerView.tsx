@@ -169,7 +169,7 @@ export function TaskJobManagerView() {
   const inspect = async (row: TaskRow) => {
     setSelectedId(row.id); setJobInfo(null);
     setStream((v) => v.concat('[*] Selected ' + row.name + ' · ' + row.id).slice(-500));
-    if (row.external && row.framework_job_id) {
+    if (row.framework_job_id) {
       try {
         const response = await fetch('/api/engine/jobs/' + encodeURIComponent(row.framework_job_id), { cache: 'no-store' });
         if (response.ok) { const value = await response.json() as { items?: Record<string, unknown> }; setJobInfo(value.items ?? null); }
@@ -274,7 +274,7 @@ export function TaskJobManagerView() {
             <tbody className="divide-y divide-dark-outline-variant/60 font-mono text-mono-sm">
               {!rows.length ? <tr><td colSpan={9} className="p-8 text-center text-dark-on-surface-variant">No scheduled tasks or active Framework jobs are reported.</td></tr> : rows.map((row)=>
                 <tr key={row.id} onClick={() => void inspect(row)} className={'cursor-pointer ' + (selected?.id===row.id ? 'bg-dark-secondary-container/30' : 'hover:bg-dark-surface-container')}>
-                  <td className="p-2 text-dark-primary whitespace-nowrap">{row.external ? '#' + row.framework_job_id : row.id.slice(0,15)}</td>
+                  <td className="p-2 text-dark-primary whitespace-nowrap">{row.framework_job_id ? '#' + row.framework_job_id : row.id.slice(0,15)}</td>
                   <td className="p-2 text-dark-on-surface max-w-[210px] truncate">{row.name}</td><td className="p-2 text-dark-on-surface-variant max-w-[180px] truncate">{row.target_scope}</td><td className="p-2">{row.priority}</td>
                   <td className="p-2"><div className="flex items-center gap-2">{row.status==='Completed'||(row.progress ?? -1)>=0 ? <><div className="h-1.5 w-16 rounded bg-dark-surface-container-high overflow-hidden"><div className="h-full bg-dark-primary" style={{width: String(row.status==='Completed'?100:Math.max(0,Math.min(100,row.progress ?? 0)))+'%'}}/></div><span className="text-dark-on-surface-variant">{row.status==='Completed'?100:Math.round(row.progress ?? 0)}%</span></> : <span className="text-dark-on-surface-variant">{row.status==='Running'?'Running':'—'}</span>}</div></td><td className="p-2 text-dark-on-surface-variant">Not reported</td>
                   <td className="p-2 text-dark-on-surface-variant whitespace-nowrap">{stamp(row.started_at ?? row.scheduled_at ?? row.created_at)}</td>
