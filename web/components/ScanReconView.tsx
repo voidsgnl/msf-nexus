@@ -552,7 +552,7 @@ export function ScanReconView() {
                       <div className="font-body text-[10.5px] text-dark-on-surface-variant">{h.os}</div>
                     </td>
                     <td className="p-2 text-dark-on-surface-variant">
-                      {h.ports.map((p) => `${p}/tcp`).join(', ')}
+                      {h.services?.length ? h.services.join(', ') : h.ports.map((p) => `${p}/tcp`).join(', ')}
                     </td>
                     <td className="p-2 text-dark-on-surface-variant">{h.banners}</td>
                     <td className="p-2 font-body text-label-sm text-dark-primary">
