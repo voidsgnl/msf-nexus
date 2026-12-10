@@ -219,7 +219,8 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     );
     let Ok((kind,scope,command)) = row else { return; };
     if safe && kind == "local_exploit_suggester" { let _ = db.execute("UPDATE nexus_tasks SET status='failed',error='Blocked by Safe Mode' WHERE id=?1",params![task_id]); return; }
-    let cap = if safe { 1 } else { 4 };
+    let configured_cap: i64 = db.query_row("SELECT concurrency_cap FROM nexus_task_settings WHERE workspace_id=?1", params![workspace_id], |r| r.get(0)).unwrap_or(4);
+    let cap = if safe { 1 } else { configured_cap.clamp(1, 32) as usize };
     drop(db);
     loop {
         let active = session.jobs().await.unwrap_or_else(|_| json!({}));
@@ -252,7 +253,8 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
             }
             if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",params![task_id,now(),output]); }
             let _ = session.console_destroy(&console_id).await;
-            emit(json!({"event":"task.completed","task_id":task_id}));
+            enqueue_post_scan_followups(&workspace_id, &scope, &output, safe, &session).await;
+            emit(json!({"event":"task.completed","workspace_id":workspace_id,"task_id":task_id}));
         }
         Err(_) => {
             if let Ok(db)=connection() { let _=db.execute("UPDATE nexus_tasks SET status='failed',finished_at=?2,error='Framework dispatch failed' WHERE id=?1",params![task_id,now()]); }
@@ -260,6 +262,54 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
         }
     }
     drop(gate);
+}
+
+async fn enqueue_post_scan_followups(
+    workspace_id: &str,
+    scope: &str,
+    output: &str,
+    safe: bool,
+    session: &msf_nexus_rpc::auth::session::FrameworkSession<msf_nexus_rpc::transport::msgpack::MessagePackTransport>,
+) {
+    let db = match connection() { Ok(db) => db, Err(_) => return };
+    let enabled = |key: &str| -> bool {
+        db.query_row("SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2", params![workspace_id,key], |r| r.get::<_,i64>(0)).unwrap_or(0) != 0
+    };
+    let mut followups: Vec<(&str,&str,String)> = Vec::new();
+    if enabled("smb_version_on_445") && output.lines().any(|line| line.contains("445/tcp") && line.contains("open")) {
+        followups.push(("smb_version","SMB Version Enumeration",format!("use auxiliary/scanner/smb/smb_version\\nset RHOSTS {scope}\\nrun\\nback")));
+    }
+    if enabled("http_version_on_80_443") && output.lines().any(|line| (line.contains("80/tcp") || line.contains("443/tcp")) && line.contains("open")) {
+        followups.push(("http_version","HTTP Version Enumeration",format!("use auxiliary/scanner/http/http_version\\nset RHOSTS {scope}\\nrun\\nback")));
+    }
+    for (kind,name,command) in followups {
+        let id=format!("task-{}",Uuid::new_v4());
+        let _=db.execute("INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output) VALUES (?1,?2,?3,?4,?5,?6,'Normal','queued',?7,?7,'')",params![id,workspace_id,name,kind,scope,command,now()]);
+        emit(json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":kind}));
+    }
+    drop(db);
+
+    if !safe {
+        let db=match connection(){Ok(db)=>db,Err(_)=>return};
+        let suggester_enabled:i64=db.query_row("SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key='local_exploit_suggester_on_shell'",params![workspace_id],|r|r.get(0)).unwrap_or(0);
+        drop(db);
+        if suggester_enabled != 0 {
+            if let Ok(sessions)=session.sessions().await {
+                if let Some(items)=sessions.as_object() {
+                    for (session_id,details) in items {
+                        let session_type=details.get("type").and_then(Value::as_str).unwrap_or("");
+                        if !session_type.to_ascii_lowercase().contains("meterpreter") { continue; }
+                        let id=format!("task-{}",Uuid::new_v4());
+                        let command=format!("use post/multi/recon/local_exploit_suggester\\nset SESSION {session_id}\\nrun\\nback");
+                        if let Ok(db)=connection(){
+                            let _=db.execute("INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output) VALUES (?1,?2,'Local Exploit Suggester','local_exploit_suggester',?3,?4,'Low','queued',?5,?5,'')",params![id,workspace_id,format!("Session #{session_id}"),command,now()]);
+                        }
+                        emit(json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":"local_exploit_suggester"}));
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
