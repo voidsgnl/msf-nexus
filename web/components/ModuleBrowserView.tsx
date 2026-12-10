@@ -219,7 +219,9 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
           ...definition,
           value: name.toUpperCase() === 'RHOSTS' && selectedHostIp
             ? selectedHostIp
-            : defaultValue,
+            : name.toUpperCase() === 'TARGET'
+              ? String(info.default_target ?? defaultValue ?? '0')
+              : defaultValue,
         };
       }
       setOptions(mapped);
@@ -523,7 +525,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                       {targetEntries.length > 0 ? (
                         <label className="flex flex-col gap-1 max-w-xl">
                           <span className="text-xs text-dark-on-surface-variant">Selected target</span>
-                          <select value={targetIndex} onChange={(event) => setTargetIndex(event.target.value)}
+                          <select value={targetIndex} onChange={(event) => { setTargetIndex(event.target.value); updateOption('TARGET', event.target.value); }}
                             className="rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
                             {targetEntries.map(([id, target]) => <option key={id} value={id}>{id} — {target}</option>)}
                           </select>
