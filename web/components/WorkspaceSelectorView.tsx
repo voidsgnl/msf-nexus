@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -44,6 +44,34 @@ export function WorkspaceSelectorView() {
   const [newSlug, setNewSlug] = useState('');
   const [newCidr, setNewCidr] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [engineStatus, setEngineStatus] = useState<'checking' | 'connected' | 'not_configured' | 'unauthenticated' | 'unsupported_protocol' | 'unavailable'>('checking');
+
+  useEffect(() => {
+    let active = true;
+    const loadEngineStatus = async () => {
+      try {
+        const response = await fetch('/api/engine/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Engine status unavailable');
+        const payload = await response.json() as { status?: string };
+        if (!active) return;
+        const status = payload.status;
+        setEngineStatus(
+          status === 'connected' || status === 'not_configured' ||
+          status === 'unauthenticated' || status === 'unsupported_protocol'
+            ? status
+            : 'unavailable'
+        );
+      } catch {
+        if (active) setEngineStatus('unavailable');
+      }
+    };
+    void loadEngineStatus();
+    const interval = window.setInterval(loadEngineStatus, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   const filteredWorkspaces = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -156,9 +184,13 @@ export function WorkspaceSelectorView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-gutter-sm">
-          <div className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
-            <span className="inline-block w-2 h-2 rounded-full bg-warning" role="status" aria-label="Disconnected" />
-            <span>Engine · Not connected</span>
+          <div className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${engineStatus === 'connected' ? 'bg-success' : engineStatus === 'checking' ? 'bg-warning animate-pulse' : 'bg-warning'}`}
+              role="status"
+              aria-label={`Engine ${engineStatus.replace('_', ' ')}`}
+            />
+            <span>Engine · {engineStatus === 'connected' ? 'Connected' : engineStatus === 'checking' ? 'Checking…' : engineStatus === 'not_configured' ? 'Not configured' : engineStatus === 'unauthenticated' ? 'Authentication required' : engineStatus === 'unsupported_protocol' ? 'Unsupported protocol' : 'Unavailable'}</span>
           </div>
 
           <div className="flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant">
