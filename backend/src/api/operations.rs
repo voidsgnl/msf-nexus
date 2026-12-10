@@ -119,6 +119,11 @@ fn validate_scope(
     Ok(())
 }
 
+fn safe_mode_allows_threads(safe_mode: bool, threads: u32) -> bool {
+    let ceiling = if safe_mode { 3 } else { 64 };
+    (1..=ceiling).contains(&threads)
+}
+
 fn body_error(status: StatusCode, message: &'static str) -> Response {
     (status, Json(serde_json::json!({"error": message}))).into_response()
 }
@@ -180,7 +185,7 @@ pub async fn create(
         Ok(enabled) => enabled,
         Err(status) => return status.into_response(),
     };
-    if safe_mode && body.threads > 3 {
+    if !safe_mode_allows_threads(safe_mode, body.threads) {
         return body_error(
             StatusCode::FORBIDDEN,
             "Safe Mode limits scan concurrency to 3 threads.",
@@ -291,7 +296,7 @@ pub async fn dispatch(
         Ok(enabled) => enabled,
         Err(status) => return status.into_response(),
     };
-    if safe_mode && operation.threads > 3 {
+    if !safe_mode_allows_threads(safe_mode, operation.threads) {
         return body_error(
             StatusCode::FORBIDDEN,
             "Safe Mode blocks this operation because it exceeds the 3-thread ceiling.",
@@ -484,6 +489,22 @@ pub async fn cancel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn safe_mode_enforces_three_thread_ceiling() {
+        assert!(safe_mode_allows_threads(true, 1));
+        assert!(safe_mode_allows_threads(true, 3));
+        assert!(!safe_mode_allows_threads(true, 4));
+        assert!(!safe_mode_allows_threads(true, 0));
+    }
+
+    #[test]
+    fn disabling_safe_mode_restores_configured_thread_ceiling() {
+        assert!(safe_mode_allows_threads(false, 3));
+        assert!(safe_mode_allows_threads(false, 64));
+        assert!(!safe_mode_allows_threads(false, 65));
+        assert!(!safe_mode_allows_threads(false, 0));
+    }
 
     #[test]
     fn cidr_scope_rejects_addresses_outside_allowlist() {
