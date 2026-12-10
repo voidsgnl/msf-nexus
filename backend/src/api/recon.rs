@@ -23,6 +23,14 @@ type FrameworkSession = msf_nexus_rpc::auth::session::FrameworkSession<
     msf_nexus_rpc::transport::msgpack::MessagePackTransport,
 >;
 
+struct ReconTaskMetrics {
+    progress: Option<u64>,
+    hosts_alive: u64,
+    packets_sent: Option<u64>,
+    packet_rate: Option<f64>,
+    output: String,
+}
+
 #[derive(Clone)]
 struct ReconQueueContext {
     session: Arc<FrameworkSession>,
@@ -553,7 +561,13 @@ async fn run_queued_task(
                 Ok(value) => value,
                 Err(error) => {
                     tracing::warn!("Queued recon dispatch failed: {error}");
-                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, None, None, "").await;
+                    update_task_metrics(&tasks, &task_id, "FAILED", ReconTaskMetrics {
+                        progress: None,
+                        hosts_alive: 0,
+                        packets_sent: None,
+                        packet_rate: None,
+                        output: String::new(),
+                    }).await;
                     let _ = events.send(format!("[!] Recon task {task_id} dispatch failed."));
                     return;
                 }
@@ -568,7 +582,13 @@ async fn run_queued_task(
                     return;
                 }
             };
-            update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, None, None, "").await;
+            update_task_metrics(&tasks, &task_id, "RUNNING", ReconTaskMetrics {
+                        progress: None,
+                        hosts_alive: 0,
+                        packets_sent: None,
+                        packet_rate: None,
+                        output: String::new(),
+                    }).await;
             drop(gate);
             let _ = events.send(format!("[*] Recon task {task_id} started.\\n{command}"));
             let track_packets = command.contains("--packet-trace");
@@ -693,11 +713,13 @@ async fn run_task(
             &tasks,
             &task_id,
             status,
-            progress,
-            hosts_alive,
-            track_packets.then_some(packets_sent),
-            packet_rate,
-            &output,
+            ReconTaskMetrics {
+                progress,
+                hosts_alive,
+                packets_sent: track_packets.then_some(packets_sent),
+                packet_rate,
+                output: output.clone(),
+            },
         )
         .await;
         if complete {
@@ -717,11 +739,13 @@ async fn run_task(
             &tasks,
             &task_id,
             "FAILED",
-            None,
-            0,
-            track_packets.then_some(packets_sent),
-            packet_rate,
-            &output,
+            ReconTaskMetrics {
+                progress: None,
+                hosts_alive: 0,
+                packets_sent: track_packets.then_some(packets_sent),
+                packet_rate,
+                output: output.clone(),
+            },
         )
         .await;
         let _ = session.console_destroy(&console_id).await;
@@ -763,11 +787,7 @@ async fn update_task_metrics(
     tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>,
     id: &str,
     status: &str,
-    progress: Option<u64>,
-    hosts: u64,
-    packets_sent: Option<u64>,
-    packet_rate: Option<f64>,
-    output: &str,
+    metrics: ReconTaskMetrics,
 ) {
     let mut items = tasks.write().await;
     if let Some(task) = items
@@ -775,11 +795,11 @@ async fn update_task_metrics(
         .find(|item| item.get("id").and_then(Value::as_str) == Some(id))
     {
         task["status"] = json!(status);
-        task["progress"] = progress.map_or(Value::Null, |value| json!(value));
-        task["hosts_alive"] = json!(hosts);
-        task["packets_sent"] = packets_sent.map_or(Value::Null, |value| json!(value));
-        task["packet_rate"] = packet_rate.map_or(Value::Null, |value| json!(value));
-        task["output"] = json!(output);
+        task["progress"] = metrics.progress.map_or(Value::Null, |value| json!(value));
+        task["hosts_alive"] = json!(metrics.hosts_alive);
+        task["packets_sent"] = metrics.packets_sent.map_or(Value::Null, |value| json!(value));
+        task["packet_rate"] = metrics.packet_rate.map_or(Value::Null, |value| json!(value));
+        task["output"] = json!(metrics.output);
     }
 }
 
