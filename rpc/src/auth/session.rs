@@ -198,6 +198,28 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::console::destroy(&self.client, &token, console_id).await
     }
 
+    /// Read sessions, jobs, hosts and services under one workspace-selection lock.
+    pub async fn workspace_inventory(&self) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        let sessions = methods::inventory::sessions(&self.client, &token).await?;
+        let jobs = methods::inventory::jobs(&self.client, &token).await?;
+        let hosts = methods::db::hosts(&self.client, &token).await;
+        let services = methods::db::services(&self.client, &token).await;
+        Ok(serde_json::json!({
+            "sessions": sessions.get("sessions").cloned().unwrap_or_else(|| serde_json::json!([])),
+            "jobs": jobs.get("jobs").cloned().unwrap_or_else(|| serde_json::json!([])),
+            "hosts": hosts.ok().and_then(|value| value.get("hosts").cloned()).unwrap_or_else(|| serde_json::json!([])),
+            "services": services.ok().and_then(|value| value.get("services").cloned()).unwrap_or_else(|| serde_json::json!([])),
+        }))
+    }
+
     /// Read host and service inventory under one workspace-selection lock.
     pub async fn db_host_inventory(&self) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
