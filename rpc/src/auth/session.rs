@@ -401,10 +401,18 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .as_ref()
             .cloned()
             .ok_or(RpcError::Authentication)?;
-        let sessions = methods::inventory::sessions(&self.client, &token).await?;
-        let jobs = methods::inventory::jobs(&self.client, &token).await?;
-        let hosts = methods::db::hosts(&self.client, &token).await?;
-        let services = methods::db::services(&self.client, &token).await?;
+        let sessions = methods::inventory::sessions(&self.client, &token)
+            .await
+            .map_err(|error| RpcError::Framework(format!("session.list: {error}")))?;
+        let jobs = methods::inventory::jobs(&self.client, &token)
+            .await
+            .map_err(|error| RpcError::Framework(format!("job.list: {error}")))?;
+        let hosts = methods::db::hosts(&self.client, &token)
+            .await
+            .map_err(|error| RpcError::Framework(format!("db.hosts: {error}")))?;
+        let services = methods::db::services(&self.client, &token)
+            .await
+            .map_err(|error| RpcError::Framework(format!("db.services: {error}")))?;
         let sessions = sessions.get("sessions").cloned().ok_or_else(|| {
             RpcError::Decode("session.list returned no session inventory.".to_owned())
         })?;
