@@ -38,10 +38,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/login", post(auth::login))
         .route("/api/v1/auth/session", get(auth::session))
         .route("/api/v1/auth/logout", post(auth::logout))
+        .route("/api/v1/auth/sessions/revoke", post(auth::revoke_sessions))
+        .route("/api/v1/auth/session/rotate", post(auth::rotate_session))
         .layer(middleware::from_fn(prevent_auth_response_caching));
 
     Router::new()
         .route("/healthz", get(health::health))
+        .route("/metrics", get(health::metrics))
         .route("/api/v1/engine/status", get(engine::status))
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
         .route("/api/v1/engine/sessions", get(engine::sessions))
@@ -83,8 +86,24 @@ pub fn router(state: AppState) -> Router {
             get(loot::list).post(loot::create),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/loot/upload",
+            post(loot::upload),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/loot/{loot_id}",
+            get(loot::download),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/listeners",
             get(listeners::list).post(listeners::create),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/listeners/{listener_id}/start",
+            post(listeners::start),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/listeners/{listener_id}/stop",
+            post(listeners::stop),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/findings",
@@ -111,7 +130,7 @@ pub fn router(state: AppState) -> Router {
             get(domain::list_audit),
         )
         .merge(auth_routes)
-        .layer(DefaultBodyLimit::max(16 * 1024))
+        .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
 }

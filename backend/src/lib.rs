@@ -7,6 +7,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod domain;
+pub mod migrations;
 pub mod state;
 
 use std::{env, sync::Arc};
@@ -25,6 +26,8 @@ use crate::state::{
 pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Send + Sync>> {
     let database_path =
         env::var("NEXUS_DATABASE_PATH").unwrap_or_else(|_| ".nexus/nexus.db".to_owned());
+    migrations::apply(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
     let workspaces = WorkspaceStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let operations = OperationStore::open(std::path::Path::new(&database_path))

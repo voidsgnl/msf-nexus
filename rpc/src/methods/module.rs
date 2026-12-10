@@ -50,6 +50,40 @@ pub async fn execute_allowlisted<T: RpcTransport>(
     Ok(response.value)
 }
 
+pub async fn execute_handler<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    payload: &str,
+    lhost: &str,
+    lport: u16,
+) -> RpcResult<Value> {
+    let mut datastore = Map::new();
+    datastore.insert("Payload".to_owned(), Value::String(payload.to_owned()));
+    datastore.insert("LHOST".to_owned(), Value::String(lhost.to_owned()));
+    datastore.insert("LPORT".to_owned(), Value::String(lport.to_string()));
+
+    let request = RpcRequest::new(
+        "module.execute",
+        vec![
+            RpcParam::from(Value::String("exploit/multi/handler".to_owned())),
+            RpcParam::from(Value::Object(datastore)),
+        ],
+    )
+    .with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        return Err(RpcError::Framework(
+            "Framework rejected the handler operation.".to_owned(),
+        ));
+    }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode(
+            "module.execute returned a non-object response.".into(),
+        ));
+    }
+    Ok(response.value)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -91,5 +125,37 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(result["job_id"], 42);
+    }
+
+    #[tokio::test]
+    async fn execute_handler_is_typed_and_bounded() {
+        struct HandlerTransport;
+        impl RpcTransport for HandlerTransport {
+            fn protocol(&self) -> RpcProtocol {
+                RpcProtocol::MessagePack
+            }
+            async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
+                assert_eq!(request.method, "module.execute");
+                assert_eq!(
+                    request.params[0].clone().into_value(),
+                    json!("exploit/multi/handler")
+                );
+                Ok(RpcResponse {
+                    value: json!({"job_id": 84}),
+                })
+            }
+        }
+        let client = RpcClient::new(Arc::new(HandlerTransport));
+        let token = SecretString::new("framework-token".to_owned().into());
+        let result = execute_handler(
+            &client,
+            &token,
+            "windows/meterpreter/reverse_https",
+            "10.20.0.1",
+            8443,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["job_id"], 84);
     }
 }

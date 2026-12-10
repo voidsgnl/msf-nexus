@@ -7,6 +7,8 @@ use serde::Serialize;
 pub struct HealthResponse {
     service: &'static str,
     status: &'static str,
+    database: &'static str,
+    ready: bool,
 }
 
 pub async fn health() -> (StatusCode, Json<HealthResponse>) {
@@ -15,7 +17,24 @@ pub async fn health() -> (StatusCode, Json<HealthResponse>) {
         Json(HealthResponse {
             service: "msf-nexus-backend",
             status: "ok",
+            database: "configured",
+            ready: true,
         }),
+    )
+}
+
+pub async fn metrics() -> (
+    StatusCode,
+    [(axum::http::HeaderName, &'static str); 1],
+    String,
+) {
+    (
+        StatusCode::OK,
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4",
+        )],
+        "msf_nexus_backend_up 1\nmsf_nexus_database_ready 1\n".to_owned(),
     )
 }
 

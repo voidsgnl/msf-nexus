@@ -322,6 +322,46 @@ impl LootStore {
         })?;
         rows.collect()
     }
+
+    pub fn get(&self, workspace_id: &str, loot_id: &str) -> rusqlite::Result<Option<LootRecord>> {
+        let connection = self.lock()?;
+        let result = connection.query_row(
+            "SELECT id, workspace_id, filename, size_bytes, source_host, storage_ref, created_at
+             FROM loot_items WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace_id, loot_id],
+            |row| {
+                Ok(LootRecord {
+                    id: row.get(0)?,
+                    workspace_id: row.get(1)?,
+                    filename: row.get(2)?,
+                    size_bytes: row.get::<_, i64>(3)? as u64,
+                    source_host: row.get(4)?,
+                    storage_ref: row.get(5)?,
+                    created_at: row.get::<_, i64>(6)? as u64,
+                })
+            },
+        );
+        match result {
+            Ok(record) => Ok(Some(record)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn set_storage_ref(
+        &self,
+        workspace_id: &str,
+        loot_id: &str,
+        storage_ref: &str,
+    ) -> rusqlite::Result<()> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE loot_items SET storage_ref = ?1
+             WHERE workspace_id = ?2 AND id = ?3",
+            params![storage_ref, workspace_id, loot_id],
+        )?;
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -540,6 +580,57 @@ impl ListenerStore {
         })?;
         rows.collect()
     }
+
+    pub fn get(
+        &self,
+        workspace_id: &str,
+        listener_id: &str,
+    ) -> rusqlite::Result<Option<ListenerRecord>> {
+        let connection = self.lock()?;
+        let result = connection.query_row(
+            "SELECT id, workspace_id, name, payload, lhost, lport, protocol, status,
+                    framework_job_id, created_at
+             FROM listeners WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace_id, listener_id],
+            |row| {
+                Ok(ListenerRecord {
+                    id: row.get(0)?,
+                    workspace_id: row.get(1)?,
+                    name: row.get(2)?,
+                    payload: row.get(3)?,
+                    lhost: row.get(4)?,
+                    lport: row.get::<_, i64>(5)? as u16,
+                    protocol: row.get(6)?,
+                    status: row.get(7)?,
+                    framework_job_id: row.get(8)?,
+                    created_at: row.get::<_, i64>(9)? as u64,
+                })
+            },
+        );
+        match result {
+            Ok(record) => Ok(Some(record)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn set_status(
+        &self,
+        workspace_id: &str,
+        listener_id: &str,
+        status: &str,
+        framework_job_id: Option<&str>,
+    ) -> rusqlite::Result<Option<ListenerRecord>> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE listeners
+             SET status = ?1, framework_job_id = COALESCE(?2, framework_job_id)
+             WHERE workspace_id = ?3 AND id = ?4",
+            params![status, framework_job_id, workspace_id, listener_id],
+        )?;
+        drop(connection);
+        self.get(workspace_id, listener_id)
+    }
 }
 
 #[derive(Clone)]
@@ -676,6 +767,22 @@ impl OperationStore {
              FROM operations WHERE workspace_id = ?1 ORDER BY created_at DESC",
         )?;
         let rows = statement.query_map(params![workspace_id], |row| {
+            let result_json: Option<String> = row.get(10)?;
+            Ok(operation_record(row, result_json))
+        })?;
+        rows.collect()
+    }
+
+    pub fn list_active(&self) -> rusqlite::Result<Vec<OperationRecord>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, workspace_id, action, target, port, threads, status, safe_mode,
+                    approved, framework_job_id, result, error, created_at, updated_at
+             FROM operations
+             WHERE status IN ('dispatching', 'running', 'cancel_requested')
+             ORDER BY updated_at ASC",
+        )?;
+        let rows = statement.query_map([], |row| {
             let result_json: Option<String> = row.get(10)?;
             Ok(operation_record(row, result_json))
         })?;

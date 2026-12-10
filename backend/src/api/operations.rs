@@ -380,19 +380,42 @@ pub async fn cancel(
         Ok(_) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if !matches!(operation.status.as_str(), "awaiting_approval" | "approved") {
+    if !matches!(
+        operation.status.as_str(),
+        "awaiting_approval" | "approved" | "running"
+    ) {
         return body_error(
             StatusCode::CONFLICT,
-            "Only an un-dispatched operation can be cancelled.",
+            "Only an approved or running operation can be cancelled.",
         );
+    }
+    if operation.status == "running" {
+        let Some(job_id) = operation.framework_job_id.as_deref() else {
+            return body_error(
+                StatusCode::CONFLICT,
+                "The running operation has no Framework job identifier.",
+            );
+        };
+        let Some(session) = state.engine.session.as_ref() else {
+            return body_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Framework session unavailable.",
+            );
+        };
+        if session.stop_job(job_id).await.is_err() {
+            return body_error(
+                StatusCode::BAD_GATEWAY,
+                "Framework rejected the job cancellation request.",
+            );
+        }
     }
     match operations.transition(
         &operation_id,
-        "cancelled",
+        "cancel_requested",
         None,
         None,
         None,
-        "operation cancelled before dispatch",
+        "operation cancellation requested",
     ) {
         Ok(Some(operation)) => Json(operation).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),

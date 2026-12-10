@@ -244,6 +244,36 @@ impl NotificationStore {
         }
         Ok(())
     }
+
+    pub fn create(
+        &self,
+        workspace_id: &str,
+        category: &str,
+        severity: &str,
+        title: &str,
+        subtitle: &str,
+    ) -> rusqlite::Result<()> {
+        let connection = self.lock()?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        connection.execute(
+            "INSERT INTO notifications
+             (id, workspace_id, category, severity, title, subtitle, read, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+            params![
+                format!("alert-{}", uuid::Uuid::new_v4()),
+                workspace_id,
+                category,
+                severity,
+                title,
+                subtitle,
+                now
+            ],
+        )?;
+        Ok(())
+    }
 }
 
 #[derive(Clone)]

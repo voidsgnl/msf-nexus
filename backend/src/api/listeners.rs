@@ -142,3 +142,113 @@ pub async fn create(
         Err(status) => status.into_response(),
     }
 }
+
+pub async fn start(
+    State(state): State<AppState>,
+    Path((workspace_id, listener_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = authenticated(&state, &headers, true) {
+        return status.into_response();
+    }
+    if let Err(status) = validate_workspace(&state, &workspace_id) {
+        return status.into_response();
+    }
+    let listener = match state.listeners.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let record = match listener.get(&workspace_id, &listener_id) {
+        Ok(Some(record)) => record,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let session = match state.engine.session.as_ref() {
+        Some(session) => session,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    match session
+        .start_handler(&record.payload, &record.lhost, record.lport)
+        .await
+    {
+        Ok(result) => {
+            let job_id = result
+                .get("job_id")
+                .and_then(|value| value.as_i64())
+                .map(|value| value.to_string())
+                .or_else(|| {
+                    result
+                        .get("job_id")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_owned)
+                });
+            match listener.set_status(&workspace_id, &listener_id, "Listening", job_id.as_deref()) {
+                Ok(Some(record)) => {
+                    if let Some(audit) = state.audit.as_ref() {
+                        let _ = audit.record(
+                            Some(&workspace_id),
+                            "listener.start",
+                            "success",
+                            Some(&listener_id),
+                        );
+                    }
+                    Json(record).into_response()
+                }
+                Ok(None) => StatusCode::NOT_FOUND.into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            }
+        }
+        Err(_) => (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error": "Framework rejected the listener start request."})),
+        )
+            .into_response(),
+    }
+}
+
+pub async fn stop(
+    State(state): State<AppState>,
+    Path((workspace_id, listener_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = authenticated(&state, &headers, true) {
+        return status.into_response();
+    }
+    let listener = match state.listeners.as_ref() {
+        Some(store) => store,
+        None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let record = match listener.get(&workspace_id, &listener_id) {
+        Ok(Some(record)) => record,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if let Some(job_id) = record.framework_job_id.as_deref() {
+        let session = match state.engine.session.as_ref() {
+            Some(session) => session,
+            None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        };
+        if session.stop_job(job_id).await.is_err() {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({"error": "Framework rejected the listener stop request."})),
+            )
+                .into_response();
+        }
+    }
+    match listener.set_status(&workspace_id, &listener_id, "Paused", None) {
+        Ok(Some(record)) => {
+            if let Some(audit) = state.audit.as_ref() {
+                let _ = audit.record(
+                    Some(&workspace_id),
+                    "listener.stop",
+                    "success",
+                    Some(&listener_id),
+                );
+            }
+            Json(record).into_response()
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}

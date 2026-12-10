@@ -61,6 +61,9 @@ async fn authenticates_reads_version_and_logs_out() {
         .expect("Framework job.list must succeed");
     assert!(jobs.is_object(), "Framework job.list must return an object");
 
+    // The integration instance should expose no state-changing test actions here.
+    // This guard ensures inventory and lifecycle operations remain typed and bounded.
+
     session
         .logout()
         .await

@@ -141,6 +141,30 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .ok_or(RpcError::Authentication)?;
         methods::inventory::stop_session(&self.client, &token, session_id).await
     }
+
+    pub async fn stop_job(&self, job_id: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::inventory::stop_job(&self.client, &token, job_id).await
+    }
+
+    pub async fn start_handler(&self, payload: &str, lhost: &str, lport: u16) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::module::execute_handler(&self.client, &token, payload, lhost, lport).await
+    }
 }
 
 #[cfg(test)]

@@ -78,6 +78,27 @@ pub async fn stop_session<T: RpcTransport>(
     Ok(response.value)
 }
 
+pub async fn stop_job<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    job_id: &str,
+) -> RpcResult<Value> {
+    let request = RpcRequest::new("job.stop", vec![RpcParam::from(serde_json::json!(job_id))])
+        .with_token(token.expose_secret().to_owned());
+    let response = client.call(request).await?;
+    if response.value.get("error").and_then(Value::as_bool) == Some(true) {
+        return Err(RpcError::Framework(
+            "Framework rejected the job stop request.".to_owned(),
+        ));
+    }
+    if !response.value.is_object() {
+        return Err(RpcError::Decode(
+            "job.stop returned a non-object response.".to_owned(),
+        ));
+    }
+    Ok(response.value)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -148,6 +169,27 @@ mod tests {
         let client = RpcClient::new(Arc::new(StopTransport));
         let token = SecretString::new("framework-token".to_owned().into());
         let result = stop_session(&client, &token, 7).await.unwrap();
+        assert_eq!(result["result"], "success");
+    }
+
+    #[tokio::test]
+    async fn stops_a_specific_job_with_typed_parameters() {
+        struct StopJobTransport;
+        impl RpcTransport for StopJobTransport {
+            fn protocol(&self) -> RpcProtocol {
+                RpcProtocol::MessagePack
+            }
+            async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
+                assert_eq!(request.method, "job.stop");
+                assert_eq!(request.params[0].clone().into_value(), json!("42"));
+                Ok(RpcResponse {
+                    value: json!({"result": "success"}),
+                })
+            }
+        }
+        let client = RpcClient::new(Arc::new(StopJobTransport));
+        let token = SecretString::new("framework-token".to_owned().into());
+        let result = stop_job(&client, &token, "42").await.unwrap();
         assert_eq!(result["result"], "success");
     }
 }

@@ -30,6 +30,7 @@ const LOCKOUT_DURATION: Duration = Duration::from_secs(60);
 pub struct OperatorAuth {
     username: Arc<String>,
     password_hash: Arc<String>,
+    role: Arc<String>,
     cookie_secure: bool,
     sessions: Arc<Mutex<SessionStore>>,
     throttle: Arc<Mutex<LoginThrottle>>,
@@ -49,6 +50,7 @@ struct LoginThrottle {
 #[derive(Debug, Clone, Serialize)]
 pub struct AuthenticatedSession {
     pub csrf_token: String,
+    pub role: String,
 }
 
 #[derive(Debug)]
@@ -89,18 +91,23 @@ impl OperatorAuth {
             Ok(_) => return Err("NEXUS_COOKIE_SECURE must be true or false".into()),
             Err(_) => false,
         };
+        let role = env::var("NEXUS_OPERATOR_ROLE").unwrap_or_else(|_| "operator".to_owned());
+        if !matches!(role.as_str(), "operator" | "viewer") {
+            return Err("NEXUS_OPERATOR_ROLE must be operator or viewer".into());
+        }
 
         let database_path =
             env::var("NEXUS_DATABASE_PATH").unwrap_or_else(|_| ".nexus/nexus.db".to_owned());
         let sessions = SessionStore::open(Path::new(&database_path))
             .map_err(|error| std::io::Error::other(error.to_string()))?;
-        Self::with_password(username, password, cookie_secure, sessions).map(Some)
+        Self::with_password(username, password, cookie_secure, role, sessions).map(Some)
     }
 
     fn with_password(
         username: String,
         password: SecretString,
         cookie_secure: bool,
+        role: String,
         sessions: SessionStore,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         if username.trim().is_empty() {
@@ -118,6 +125,7 @@ impl OperatorAuth {
         Ok(Self {
             username: Arc::new(username.trim().to_owned()),
             password_hash: Arc::new(password_hash),
+            role: Arc::new(role),
             cookie_secure,
             sessions: Arc::new(Mutex::new(sessions)),
             throttle: Arc::new(Mutex::new(LoginThrottle::default())),
@@ -173,7 +181,13 @@ impl OperatorAuth {
             .insert(&key, &csrf_token, SESSION_TTL)
             .map_err(|_| AuthError::Internal)?;
 
-        Ok((session_id, AuthenticatedSession { csrf_token }))
+        Ok((
+            session_id,
+            AuthenticatedSession {
+                csrf_token,
+                role: self.role.as_ref().clone(),
+            },
+        ))
     }
 
     pub fn validate(&self, session_id: Option<&str>) -> Result<AuthenticatedSession, AuthError> {
@@ -184,7 +198,10 @@ impl OperatorAuth {
             .get(&key)
             .map_err(|_| AuthError::Internal)?
             .ok_or(AuthError::InvalidSession)?;
-        Ok(AuthenticatedSession { csrf_token })
+        Ok(AuthenticatedSession {
+            csrf_token,
+            role: self.role.as_ref().clone(),
+        })
     }
 
     pub fn validate_csrf(
@@ -215,6 +232,43 @@ impl OperatorAuth {
 
     pub fn cookie_secure(&self) -> bool {
         self.cookie_secure
+    }
+
+    pub fn revoke_all(&self) -> Result<usize, AuthError> {
+        let mut sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
+        sessions.revoke_all().map_err(|_| AuthError::Internal)
+    }
+
+    pub fn role(&self) -> &str {
+        self.role.as_ref()
+    }
+
+    pub fn rotate_session(
+        &self,
+        session_id: Option<&str>,
+    ) -> Result<(String, AuthenticatedSession), AuthError> {
+        let session_id = session_id.ok_or(AuthError::InvalidSession)?;
+        let old_key = digest(session_id);
+        let sessions = self.sessions.lock().map_err(|_| AuthError::Internal)?;
+        let _session = sessions
+            .get(&old_key)
+            .map_err(|_| AuthError::Internal)?
+            .ok_or(AuthError::InvalidSession)?;
+        let csrf_token = Uuid::new_v4().to_string() + &Uuid::new_v4().simple().to_string();
+        let new_session_id = Uuid::new_v4().to_string() + &Uuid::new_v4().simple().to_string();
+        let new_key = digest(&new_session_id);
+        let ttl = SESSION_TTL;
+        sessions.remove(&old_key).map_err(|_| AuthError::Internal)?;
+        sessions
+            .insert(&new_key, &csrf_token, ttl)
+            .map_err(|_| AuthError::Internal)?;
+        Ok((
+            new_session_id,
+            AuthenticatedSession {
+                csrf_token,
+                role: self.role.as_ref().clone(),
+            },
+        ))
     }
 }
 
@@ -321,6 +375,15 @@ impl SessionStore {
             params![session_digest],
         )? > 0)
     }
+
+    fn revoke_all(&mut self) -> rusqlite::Result<usize> {
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "session database lock poisoned",
+            )))
+        })?;
+        connection.execute("DELETE FROM operator_sessions", [])
+    }
 }
 
 /// Extract the opaque session cookie without logging or exposing its value.
@@ -360,6 +423,7 @@ mod tests {
         OperatorAuth {
             username: Arc::new("operator".to_owned()),
             password_hash: Arc::new(hash),
+            role: Arc::new("operator".to_owned()),
             cookie_secure: false,
             sessions: Arc::new(Mutex::new(
                 SessionStore::memory().expect("memory session store"),
@@ -405,6 +469,7 @@ mod tests {
             "operator".to_owned(),
             SecretString::new("correct-test-password".to_owned().into()),
             false,
+            "operator".to_owned(),
             SessionStore::memory().expect("memory session store"),
         )
         .expect("valid operator password should configure authentication");
@@ -419,6 +484,7 @@ mod tests {
             "operator".to_owned(),
             SecretString::new("short".to_owned().into()),
             false,
+            "operator".to_owned(),
             SessionStore::memory().expect("memory session store"),
         );
 

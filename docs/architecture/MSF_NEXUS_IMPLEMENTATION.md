@@ -263,9 +263,9 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Current limitations (deliberate and visible)
 - Browser local storage is temporary single-browser persistence, not database persistence or multi-operator synchronization.
-- Host, session, finding, task, listener and loot fixtures are still global sample records. Selecting a workspace changes the active context, but does not yet isolate those records by workspace. The UI now states this limitation; therefore the Phase 0 exit condition is not yet fully met.
-- No live Framework RPC connection has yet been verified against a deployed instance. The engine status route can make a real read-only version request when `MSF_RPC_URL`, `MSF_RPC_PROTOCOL=msgpack` and a valid server-side `MSF_RPC_TOKEN` are configured.
-- Nexus operator login now uses the Rust backend's Argon2id verification and server-issued HttpOnly session cookie. Browser login no longer submits credentials directly to Framework RPC. Session storage is currently in-memory and therefore development-stage only; process restart invalidates sessions.
+- Host and some display fixtures remain browser-local until their dedicated live data source is connected. Findings, notifications, preferences, workspaces, operations, loot metadata and listener configuration are SQLite-persisted.
+- No live Framework RPC connection has yet been verified against a deployed instance. The ignored integration test and typed RPC routes are ready for a controlled instance.
+- Nexus operator login uses Argon2id and SQLite-backed opaque, HttpOnly, SameSite=Strict sessions. Sessions survive backend restarts and support CSRF-protected rotation/revoke-all.
 
 ## 9. Immediate next implementation tasks
 

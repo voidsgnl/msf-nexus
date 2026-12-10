@@ -118,6 +118,61 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
     }
 }
 
+pub async fn revoke_sessions(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let Some(auth) = state.operator_auth.as_ref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
+    };
+    let session_id = cookie_value(&headers);
+    let session = match auth.validate_csrf(session_id.as_deref(), csrf_value(&headers)) {
+        Ok(session) => session,
+        Err(error) => return auth_error_response(error),
+    };
+    if session.role != "operator" {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": "Operator role required."})),
+        )
+            .into_response();
+    }
+    match auth.revoke_all() {
+        Ok(count) => Json(json!({"revoked": count, "authenticated": false})).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+pub async fn rotate_session(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let Some(auth) = state.operator_auth.as_ref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Operator authentication is not configured."})),
+        )
+            .into_response();
+    };
+    let session_id = cookie_value(&headers);
+    match auth.rotate_session(session_id.as_deref()) {
+        Ok((new_session_id, session)) => {
+            let mut response = Json(json!({
+                "authenticated": true,
+                "csrf_token": session.csrf_token,
+                "role": session.role
+            }))
+            .into_response();
+            let cookie = session_set_cookie(&new_session_id, auth.cookie_secure());
+            if let Ok(value) = HeaderValue::from_str(&cookie) {
+                response.headers_mut().insert(header::SET_COOKIE, value);
+                no_store(response)
+            } else {
+                no_store(StatusCode::INTERNAL_SERVER_ERROR.into_response())
+            }
+        }
+        Err(error) => auth_error_response(error),
+    }
+}
+
 fn cookie_value(headers: &HeaderMap) -> Option<String> {
     headers
         .get(header::COOKIE)
