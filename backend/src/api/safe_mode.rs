@@ -20,15 +20,28 @@ pub struct SafeModeRequest {
     safe_mode: bool,
 }
 
-fn validate_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<String, StatusCode> {
-    let auth = state.operator_auth.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let cookie = headers.get(axum::http::header::COOKIE).and_then(|v| v.to_str().ok());
+fn validate_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    csrf: bool,
+) -> Result<String, StatusCode> {
+    let auth = state
+        .operator_auth
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let cookie = headers
+        .get(axum::http::header::COOKIE)
+        .and_then(|v| v.to_str().ok());
     let session_id = session_cookie(cookie);
     if csrf {
         let token = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), token).map(|session| session.role).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate_csrf(session_id.as_deref(), token)
+            .map(|session| session.role)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
-        auth.validate(session_id.as_deref()).map(|session| session.role).map_err(|_| StatusCode::UNAUTHORIZED)
+        auth.validate(session_id.as_deref())
+            .map(|session| session.role)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
 
@@ -37,10 +50,16 @@ pub async fn get(
     headers: HeaderMap,
 ) -> Result<Json<SafeModeResponse>, StatusCode> {
     let _role = validate_session(&state, &headers, false)?;
-    let enabled = state.safe_mode.as_ref()
+    let enabled = state
+        .safe_mode
+        .as_ref()
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
-        .get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(SafeModeResponse { safe_mode: enabled, max_threads: if enabled { 3 } else { 64 } }))
+        .get()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(SafeModeResponse {
+        safe_mode: enabled,
+        max_threads: if enabled { 3 } else { 64 },
+    }))
 }
 
 pub async fn update(
@@ -52,12 +71,29 @@ pub async fn update(
     if role != "operator" {
         return Err(StatusCode::FORBIDDEN);
     }
-    let store = state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    store.set(body.safe_mode).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let store = state
+        .safe_mode
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    store
+        .set(body.safe_mode)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if let Some(audit) = state.audit.as_ref() {
-        let _ = audit.record(None, "safe_mode.updated", "success", Some(if body.safe_mode { "Safe Mode enabled" } else { "Safe Mode disabled" }));
+        let _ = audit.record(
+            None,
+            "safe_mode.updated",
+            "success",
+            Some(if body.safe_mode {
+                "Safe Mode enabled"
+            } else {
+                "Safe Mode disabled"
+            }),
+        );
     }
-    Ok(Json(SafeModeResponse { safe_mode: body.safe_mode, max_threads: if body.safe_mode { 3 } else { 64 } }))
+    Ok(Json(SafeModeResponse {
+        safe_mode: body.safe_mode,
+        max_threads: if body.safe_mode { 3 } else { 64 },
+    }))
 }
 
 #[cfg(test)]
