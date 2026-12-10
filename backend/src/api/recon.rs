@@ -804,7 +804,9 @@ pub async fn match_modules(
         session.workspace_inventory().await
     } else {
         let _safety_guard = state.safety_gate.lock().await;
-        session.db_host_inventory_in_workspace(&workspace.slug).await
+        session
+            .db_host_inventory_in_workspace(&workspace.slug)
+            .await
     };
     let inventory = match inventory {
         Ok(value) => value,
