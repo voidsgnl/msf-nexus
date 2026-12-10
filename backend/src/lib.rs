@@ -70,7 +70,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_workspaces(Some(workspaces))
             .with_operations(Some(operations))
             .with_loot(Some(loot))
-                .with_listeners(Some(listeners))
+            .with_listeners(Some(listeners))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
             .with_preferences(Some(preferences))
