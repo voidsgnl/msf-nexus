@@ -393,53 +393,19 @@ pub async fn delete(
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
 
-    let current = match session.db_current_workspace().await {
-        Ok(payload) => payload
-            .get("workspace")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
-    };
-    let mut next_framework_workspace = current.clone();
-    if current.as_deref() == Some(workspace.slug.as_str()) {
-        let available = match session.db_workspaces().await {
-            Ok(payload) => payload
-                .get("workspaces")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
-            Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
-        };
-        let alternate = available
-            .iter()
-            .filter_map(|item| item.get("name").and_then(Value::as_str))
-            .find(|name| *name == "default")
-            .or_else(|| {
-                available
-                    .iter()
-                    .filter_map(|item| item.get("name").and_then(Value::as_str))
-                    .find(|name| *name != workspace.slug)
-            });
-        let Some(alternate) = alternate else {
+    let next_framework_workspace = match session
+        .delete_workspace_safely(&workspace.slug)
+        .await
+    {
+        Ok(next) => next,
+        Err(_) => {
             return (
-                StatusCode::CONFLICT,
-                Json(serde_json::json!({"error": "No alternate Framework workspace is available."})),
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({"error": "Metasploit Framework could not safely delete the workspace."})),
             )
                 .into_response();
-        };
-        if session.db_set_workspace(alternate).await.is_err() {
-            return StatusCode::BAD_GATEWAY.into_response();
         }
-        next_framework_workspace = Some(alternate.to_owned());
-    }
-
-    if session.db_del_workspace(&workspace.slug).await.is_err() {
-        return (
-            StatusCode::BAD_GATEWAY,
-            Json(serde_json::json!({"error": "Metasploit Framework could not delete the workspace."})),
-        )
-            .into_response();
-    }
+    };
     match store.delete(&workspace_id) {
         Ok(Some(_)) => {
             if let Some(next_name) = next_framework_workspace.as_deref() {
