@@ -1129,6 +1129,34 @@ mod tests {
     }
 
     #[test]
+    fn workspace_store_persists_a_single_active_selection() {
+        let path = std::env::temp_dir().join(format!("msf-nexus-active-workspace-{}.db", Uuid::new_v4()));
+        let store = WorkspaceStore::open(&path).expect("workspace store should open");
+        let first = store
+            .create("assessment_one", "10.20.0.0/24", "First scope")
+            .expect("first workspace should be created");
+        let second = store
+            .create("assessment_two", "10.30.0.0/24", "Second scope")
+            .expect("second workspace should be created");
+
+        store
+            .set_active(&second.id)
+            .expect("active workspace should update")
+            .expect("selected workspace should exist");
+
+        let workspaces = store.list().expect("workspaces should list");
+        assert_eq!(
+            workspaces.iter().find(|item| item.id == second.id).unwrap().status,
+            "active"
+        );
+        assert_eq!(
+            workspaces.iter().find(|item| item.id == first.id).unwrap().status,
+            "standby"
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn operation_store_tracks_approval_dispatch_and_reconciliation() {
         let path = std::env::temp_dir().join(format!("msf-nexus-operations-{}.db", Uuid::new_v4()));
         let store = OperationStore::open(&path).expect("operation store should open");
