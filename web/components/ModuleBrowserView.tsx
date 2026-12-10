@@ -446,8 +446,18 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                               <option value="">Select…</option>
                               {option.enums.map((entry) => <option key={asString(entry)} value={asString(entry)}>{asString(entry)}</option>)}
                             </select>
+                          ) : ['bool', 'boolean'].includes(String(option.type ?? '').toLowerCase()) ? (
+                            <label className="inline-flex items-center gap-2 rounded bg-dark-surface-container border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+                              <input type="checkbox" checked={option.value === 'true' || option.value === '1'}
+                                onChange={(event) => updateOption(name, event.target.checked ? 'true' : 'false')} />
+                              {option.value === 'true' || option.value === '1' ? 'Enabled' : 'Disabled'}
+                            </label>
+                          ) : ['integer', 'float', 'number'].includes(String(option.type ?? '').toLowerCase()) ? (
+                            <input type="number" value={option.value} onChange={(event) => updateOption(name, event.target.value)}
+                              placeholder={asString(option.default) || `Enter ${name}`}
+                              className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm font-mono text-dark-on-surface outline-none focus:border-dark-primary" />
                           ) : (
-                            <input value={option.value} onChange={(event) => updateOption(name, event.target.value)}
+                            <input type="text" value={option.value} onChange={(event) => updateOption(name, event.target.value)}
                               placeholder={asString(option.default) || `Enter ${name}`}
                               className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-2 text-sm font-mono text-dark-on-surface outline-none focus:border-dark-primary" />
                           )}
