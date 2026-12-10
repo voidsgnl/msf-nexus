@@ -10,6 +10,7 @@ mod loot;
 mod operations;
 mod recon;
 mod safe_mode;
+mod tasks;
 mod workspaces;
 
 use axum::{
@@ -48,6 +49,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health::health))
         .route("/ws/console", get(console::socket))
+        .route("/ws/tasks/stream", get(tasks::stream))
         .route("/metrics", get(health::metrics))
         .route("/api/v1/engine/status", get(engine::status))
         .route("/api/v1/recon/validate-scope", post(recon::validate))
@@ -72,6 +74,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/engine/reconnect", post(engine::reconnect))
         .route("/api/v1/engine/sessions", get(engine::sessions))
         .route("/api/v1/engine/jobs", get(engine::jobs))
+        .route("/api/v1/workspaces/{workspace_id}/tasks", get(tasks::list))
+        .route("/api/v1/workspaces/{workspace_id}/tasks/schedule", post(tasks::schedule))
+        .route("/api/v1/workspaces/{workspace_id}/tasks/{task_id}/action", post(tasks::action))
+        .route("/api/v1/workspaces/{workspace_id}/tasks/triggers", get(tasks::triggers_get).post(tasks::triggers_save))
         .route("/api/v1/engine/hosts", get(engine::hosts))
         .route("/api/v1/engine/inventory", get(engine::inventory))
         .route(
