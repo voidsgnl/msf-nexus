@@ -1,4 +1,4 @@
-//! Workspace-scoped controlled operation routes.
+//! Workspace-organized Framework operation routes.
 
 use axum::{
     Json,
@@ -51,54 +51,7 @@ fn operator_session(
     Ok(())
 }
 
-fn cidr_contains(parent_cidr: &str, target: &str) -> bool {
-    fn parse(value: &str) -> Option<(u32, u32)> {
-        let (address, prefix) = match value.split_once('/') {
-            Some((address, prefix)) => (address, prefix.parse::<u32>().ok()?),
-            None => (value, 32),
-        };
-        let address = u32::from(address.parse::<std::net::Ipv4Addr>().ok()?);
-        if prefix > 32 {
-            return None;
-        }
-        Some((address, prefix))
-    }
-
-    let Some((parent_network, parent_prefix)) = parse(parent_cidr) else {
-        return false;
-    };
-    let Some((target_network, target_prefix)) = parse(target) else {
-        return false;
-    };
-    if target_prefix < parent_prefix {
-        return false;
-    }
-    let mask = if parent_prefix == 0 {
-        0
-    } else {
-        u32::MAX << (32 - parent_prefix)
-    };
-    parent_network & mask == target_network & mask
-}
-
-fn validate_scope(
-    state: &AppState,
-    workspace_id: &str,
-    target: &str,
-) -> Result<(), (StatusCode, &'static str)> {
-    let workspaces = state.workspaces.as_ref().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Workspace persistence unavailable.",
-    ))?;
-    let workspace = workspaces
-        .get(workspace_id)
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Workspace lookup failed.",
-            )
-        })?
-        .ok_or((StatusCode::NOT_FOUND, "Workspace not found."))?;
+fn validate_target(target: &str) -> Result<(), (StatusCode, &'static str)> {
     let is_valid_ipv4_or_cidr = target.parse::<std::net::Ipv4Addr>().is_ok()
         || target.split_once('/').is_some_and(|(network, prefix)| {
             network.parse::<std::net::Ipv4Addr>().is_ok()
@@ -108,12 +61,6 @@ fn validate_scope(
         return Err((
             StatusCode::BAD_REQUEST,
             "A single IPv4 target or IPv4 CIDR is required.",
-        ));
-    }
-    if !cidr_contains(&workspace.cidr, target) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            "Target is outside the workspace scope or exceeds the workspace CIDR.",
         ));
     }
     Ok(())
@@ -165,7 +112,7 @@ pub async fn create(
         return status.into_response();
     }
     let target = body.target.trim();
-    if let Err((status, message)) = validate_scope(&state, &workspace_id, target) {
+    if let Err((status, message)) = validate_target(target) {
         return body_error(status, message);
     }
     if !(1..=65535).contains(&body.port) {
@@ -293,7 +240,7 @@ pub async fn dispatch(
             "This operation type is not enabled for dispatch.",
         );
     }
-    if let Err((status, message)) = validate_scope(&state, &workspace_id, &operation.target) {
+    if let Err((status, message)) = validate_target(&operation.target) {
         return body_error(status, message);
     }
     // Keep the policy stable until the Framework dispatch completes. A concurrent
@@ -542,11 +489,10 @@ mod tests {
     }
 
     #[test]
-    fn cidr_scope_rejects_addresses_outside_allowlist() {
-        assert!(cidr_contains("10.20.0.0/24", "10.20.0.10"));
-        assert!(cidr_contains("10.20.0.0/24", "10.20.0.0/25"));
-        assert!(!cidr_contains("10.20.0.0/24", "10.20.0.0/16"));
-        assert!(!cidr_contains("10.20.0.0/24", "10.20.1.10"));
-        assert!(!cidr_contains("invalid", "10.20.0.10"));
+    fn target_validation_does_not_apply_workspace_cidr_boundaries() {
+        assert!(validate_target("10.20.1.10").is_ok());
+        assert!(validate_target("10.20.1.0/24").is_ok());
+        assert!(validate_target("invalid").is_err());
+        assert!(validate_target("10.20.1.0/33").is_err());
     }
 }
