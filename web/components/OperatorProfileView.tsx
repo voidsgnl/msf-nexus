@@ -132,7 +132,7 @@ export function OperatorProfileView() {
               </h2>
             </div>
             <span className="font-mono text-mono-sm text-dark-on-surface-variant">
-Browser-persisted workspace registry
+Framework-synchronized workspace registry
             </span>
           </header>
 
