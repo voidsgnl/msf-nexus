@@ -136,8 +136,8 @@ export function WorkspaceSelectorView() {
       return;
     }
     const ipv4Cidr = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\/(?:[0-9]|[12]\d|3[0-2])$/;
-    if (!cidr || !ipv4Cidr.test(cidr)) {
-      setStatusBanner('Enter a valid IPv4 CIDR range, for example 10.20.0.0/24.');
+    if (cidr && !ipv4Cidr.test(cidr)) {
+      setStatusBanner('If provided, enter a valid IPv4 CIDR range, for example 10.20.0.0/24.');
       return;
     }
     if (workspaces.some((item) => item.slug.toLowerCase() === slug)) {
@@ -165,7 +165,7 @@ export function WorkspaceSelectorView() {
         body: JSON.stringify({
           slug,
           cidr,
-          description: `Server-persisted workspace scope for ${slug}.`,
+          description: `Metasploit Framework workspace: ${slug}.`,
         }),
       });
       const payload = await response.json() as {
