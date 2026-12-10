@@ -141,7 +141,7 @@ pub async fn list(
         "id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
         "task_type": r.get::<_,String>(2)?, "target_scope": r.get::<_,String>(3)?,
         "command": r.get::<_,String>(4)?, "priority": r.get::<_,String>(5)?,
-        "status": r.get::<_,String>(6), "scheduled_at": r.get::<_,Option<i64>>(7)?,
+        "status": r.get::<_,String>(6)?, "scheduled_at": r.get::<_,Option<i64>>(7)?,
         "created_at": r.get::<_,i64>(8)?, "started_at": r.get::<_,Option<i64>>(9)?,
         "finished_at": r.get::<_,Option<i64>>(10)?, "framework_job_id": r.get::<_,Option<String>>(11)?,
         "output": r.get::<_,String>(12)?, "error": r.get::<_,Option<String>>(13)?
@@ -184,7 +184,7 @@ pub async fn schedule(
     if db.execute(
         "INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'')",
-        params![id, workspace_id, name, request.task_type, request.target_scope, command, priority, status, scheduled_at, now()]
+        params![id, &workspace_id, &name, &request.task_type, &request.target_scope, &command, &priority, status, scheduled_at, now()]
     ).is_err() { return StatusCode::INTERNAL_SERVER_ERROR.into_response(); }
     drop(db);
     emit(json!({"event":"task.created","workspace_id":workspace_id,"task_id":id,"status":status}));
@@ -223,8 +223,11 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     let cap = if safe { 1 } else { 4 };
     if active.as_object().map(|m| m.len()).unwrap_or(0) >= cap {
         drop(db); drop(gate);
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        dispatch(state, workspace_id, task_id).await;
+        let retry_state = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            dispatch(retry_state, workspace_id, task_id).await;
+        });
         return;
     }
     let _ = db.execute("UPDATE nexus_tasks SET status='running',started_at=?2 WHERE id=?1",params![task_id,now()]);
