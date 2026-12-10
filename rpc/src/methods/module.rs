@@ -360,6 +360,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn compatible_payload_queries_use_framework_rpc_parameters() {
+        struct PayloadTransport;
+        impl RpcTransport for PayloadTransport {
+            fn protocol(&self) -> RpcProtocol {
+                RpcProtocol::MessagePack
+            }
+
+            async fn send(&self, request: RpcRequest) -> RpcResult<RpcResponse> {
+                match request.method.as_str() {
+                    "module.compatible_payloads" => {
+                        assert_eq!(
+                            request.params[0].clone().into_value(),
+                            json!("windows/smb/example")
+                        );
+                        Ok(RpcResponse {
+                            value: json!({"payloads": ["windows/x64/meterpreter/reverse_tcp"]}),
+                        })
+                    }
+                    "module.target_compatible_payloads" => {
+                        assert_eq!(
+                            request.params[0].clone().into_value(),
+                            json!("windows/smb/example")
+                        );
+                        assert_eq!(request.params[1].clone().into_value(), json!(2));
+                        Ok(RpcResponse {
+                            value: json!({"payloads": ["windows/x64/shell/reverse_tcp"]}),
+                        })
+                    }
+                    _ => Err(crate::errors::RpcError::Protocol(
+                        "Unexpected compatible payload RPC method.".into(),
+                    )),
+                }
+            }
+        }
+
+        let client = RpcClient::new(Arc::new(PayloadTransport));
+        let token = SecretString::new("framework-token".to_owned().into());
+        let compatible = compatible_payloads(&client, &token, "windows/smb/example")
+            .await
+            .unwrap();
+        assert_eq!(
+            compatible["payloads"][0],
+            "windows/x64/meterpreter/reverse_tcp"
+        );
+        let targeted = target_compatible_payloads(&client, &token, "windows/smb/example", 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            targeted["payloads"][0],
+            "windows/x64/shell/reverse_tcp"
+        );
+    }
+
+    #[tokio::test]
     async fn execute_portscan_is_allowlisted_and_normalizes_parameters() {
         let client = RpcClient::new(Arc::new(ModuleTransport));
         let token = SecretString::new("framework-token".to_owned().into());
