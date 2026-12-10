@@ -1,19 +1,14 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Code2, Copy, Play, Search, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
-export function ModuleBrowserView() {
+export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: string }) {
   const { modules, selectedModuleId, setSelectedModuleId, selectedHostIp } =
     useNexus();
 
-  const [filterText, setFilterText] = useState('');
-
-  useEffect(() => {
-    const requestedModule = new URLSearchParams(window.location.search).get('search');
-    if (requestedModule) setFilterText(requestedModule);
-  }, []);
+  const [filterText, setFilterText] = useState(initialSearch);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [platformFilter, setPlatformFilter] = useState('All');
   const [rankFilter, setRankFilter] = useState('All');
