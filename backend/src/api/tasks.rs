@@ -2,6 +2,7 @@
 //! Only allowlisted, non-destructive enumeration commands may be scheduled here.
 
 use std::{
+    collections::HashMap,
     net::Ipv4Addr,
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -26,7 +27,26 @@ use uuid::Uuid;
 use crate::{auth::session_cookie, state::AppState};
 
 static EVENTS: OnceLock<broadcast::Sender<String>> = OnceLock::new();
-static DISPATCH_GATE: OnceLock<AsyncMutex<()>> = OnceLock::new();
+static ACTIVE_TASKS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
+
+struct TaskPermit {
+    workspace_id: String,
+}
+
+impl Drop for TaskPermit {
+    fn drop(&mut self) {
+        if let Some(active) = ACTIVE_TASKS.get() {
+            if let Ok(mut active) = active.lock() {
+                if let Some(count) = active.get_mut(&self.workspace_id) {
+                    *count = count.saturating_sub(1);
+                    if *count == 0 {
+                        active.remove(&self.workspace_id);
+                    }
+                }
+            }
+        }
+    }
+}
 
 fn now() -> i64 {
     SystemTime::now()
@@ -281,10 +301,6 @@ pub async fn schedule(
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
-    let _gate = DISPATCH_GATE
-        .get_or_init(|| AsyncMutex::new(()))
-        .lock()
-        .await;
     let safe = state
         .safe_mode
         .as_ref()
@@ -342,12 +358,30 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     };
 
     loop {
-        let active = session.jobs().await.unwrap_or_else(|_| json!({}));
-        if active.as_object().map(|jobs| jobs.len()).unwrap_or(0) < cap {
+        let framework_jobs = session.jobs().await.unwrap_or_else(|_| json!({}));
+        let framework_count = framework_jobs.as_object().map(|jobs| jobs.len()).unwrap_or(0);
+        let claimed = {
+            let active = ACTIVE_TASKS.get_or_init(|| Mutex::new(HashMap::new()));
+            if let Ok(mut active) = active.lock() {
+                let count = active.get(&workspace_id).copied().unwrap_or(0);
+                if count < cap && framework_count < cap {
+                    active.insert(workspace_id.clone(), count + 1);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if claimed {
             break;
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
+    let _permit = TaskPermit {
+        workspace_id: workspace_id.clone(),
+    };
 
     {
         let db = match connection() {
