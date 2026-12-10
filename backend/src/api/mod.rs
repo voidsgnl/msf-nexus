@@ -59,6 +59,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/modules/execute", post(modules::execute))
         .route("/api/v1/modules/results", post(modules::results))
         .route("/api/v1/modules/ack", post(modules::ack))
+        .route("/api/v1/modules/compatible-payloads", post(modules::compatible_payloads))
         .route("/api/v1/engine/status", get(engine::status))
         .route("/api/v1/recon/validate-scope", post(recon::validate))
         .route("/api/v1/recon/preview", post(recon::preview))
