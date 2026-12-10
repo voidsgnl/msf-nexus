@@ -159,6 +159,36 @@ pub async fn execute<T: RpcTransport>(
     .await
 }
 
+/// Retrieve the asynchronous result for a Framework module run UUID.
+pub async fn results<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    uuid: &str,
+) -> RpcResult<Value> {
+    module_request(
+        client,
+        token,
+        "module.results",
+        vec![RpcParam::from(Value::String(uuid.to_owned()))],
+    )
+    .await
+}
+
+/// Acknowledge a completed module run so Framework can release its result data.
+pub async fn ack<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    uuid: &str,
+) -> RpcResult<Value> {
+    module_request(
+        client,
+        token,
+        "module.ack",
+        vec![RpcParam::from(Value::String(uuid.to_owned()))],
+    )
+    .await
+}
+
 pub async fn execute_allowlisted<T: RpcTransport>(
     client: &RpcClient<T>,
     token: &SecretString,
