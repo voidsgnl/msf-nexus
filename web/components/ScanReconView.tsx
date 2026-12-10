@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Play, Radar, Terminal } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
@@ -17,7 +17,7 @@ type ReconTask = {
   command: string;
   scope: string;
   status: 'RUNNING' | 'QUEUED' | 'COMPLETED' | 'FAILED';
-  progress: number;
+  progress: number | null;
   hosts_alive: number;
   packets_sent: number | null;
   packet_rate: number | null;
@@ -64,6 +64,7 @@ export function ScanReconView() {
   const [matchedModules, setMatchedModules] = useState<Record<string, string[]>>({});
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+  const completedTasksRef = useRef<Set<string>>(new Set());
 
   const scopeBlocks = useMemo(() => scopeInput.split(',').filter((entry) => entry.trim()).length, [scopeInput]);
 
@@ -127,7 +128,14 @@ export function ScanReconView() {
       ]);
       if (taskResponse.ok) {
         const payload = await taskResponse.json() as { tasks?: ReconTask[] };
-        setReconTasks(Array.isArray(payload.tasks) ? payload.tasks : []);
+        const incomingTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+        for (const task of incomingTasks) {
+          if (task.status === 'COMPLETED' && !completedTasksRef.current.has(task.id)) {
+            completedTasksRef.current.add(task.id);
+            void refreshFrameworkInventory();
+          }
+        }
+        setReconTasks(incomingTasks);
       }
       if (moduleResponse.ok) {
         const payload = await moduleResponse.json() as { matches?: Array<{ host?: unknown; port?: number; candidates?: Array<{ path?: string }> }> };
@@ -434,7 +442,7 @@ export function ScanReconView() {
                     </span>
                   ) : t.status === 'RUNNING' ? (
                     <span className="px-2 py-0.5 rounded-sm bg-dark-secondary-container text-dark-primary font-mono text-[10px] tabular-nums shrink-0 whitespace-nowrap">
-                      RUNNING ({t.progress}%)
+                      {t.progress === null ? 'RUNNING' : `RUNNING (${t.progress}%)`}
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-sm bg-dark-surface-container-high text-dark-on-surface-variant font-label text-[10px] shrink-0 whitespace-nowrap">
@@ -442,7 +450,7 @@ export function ScanReconView() {
                     </span>
                   )}
                 </div>
-                {t.status === 'RUNNING' && (
+                {t.status === 'RUNNING' && t.progress !== null && (
                   <div className="h-1 rounded-full bg-dark-surface-container-highest overflow-hidden">
                     <div
                       className="h-full bg-dark-primary-container transition-all"
