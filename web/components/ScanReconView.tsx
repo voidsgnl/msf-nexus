@@ -96,6 +96,7 @@ export function ScanReconView() {
       return;
     }
     let cancelled = false;
+    setPreviewCommand('');
     const timer = setTimeout(async () => {
       try {
         const response = await fetch('/api/recon/validate-scope', {
@@ -273,6 +274,7 @@ export function ScanReconView() {
                 id="scan-scope"
                 type="text"
                 value={scopeInput}
+                placeholder="IP, CIDR or range — comma separated"
                 onChange={(e) => setScopeInput(e.target.value)}
                 className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
               />
@@ -320,25 +322,45 @@ export function ScanReconView() {
             <span className={`w-2 h-2 rounded-full ${safeMode ? 'bg-success' : 'bg-warning'}`} />
             <span className={`font-mono text-mono-sm ${safeMode ? 'text-success' : 'text-warning'}`}>
               {safeMode
-                ? `Safe Mode Rate-Limit: ${taskSettings.packetRateLimit} pkt/s`
-                : 'Safe Mode Paused (Unthrottled)'}
+                ? 'Safe Mode: 100 pkt/s ceiling · T3 maximum'
+                : 'Safe Mode off · T4 available'}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPortProfile((prev) => prev === 'top1000' ? 'all' : prev === 'all' ? 'custom' : 'top1000')}
-              className="px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Ports: {portProfile === 'top1000' ? 'Top 1000' : portProfile === 'all' ? 'All 65535' : 'Custom'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimingProfile((prev) => prev >= (safeMode ? 3 : 4) ? 1 : prev + 1)}
-              className="px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Timing: T{timingProfile} {timingProfile === 1 ? '(Slow)' : timingProfile === 2 ? '(Polite)' : timingProfile === 3 ? '(Normal)' : '(Aggressive)'}
-            </button>
+            <label className="flex items-center gap-1.5 font-label text-label-sm text-dark-on-surface-variant">
+              Ports
+              <select
+                value={portProfile}
+                onChange={(event) => setPortProfile(event.target.value as typeof portProfile)}
+                className="rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1 text-dark-on-surface"
+              >
+                <option value="top1000">Top 1000</option>
+                <option value="all">All 65535</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            {portProfile === 'custom' && (
+              <input
+                aria-label="Custom ports"
+                value={customPorts}
+                onChange={(event) => setCustomPorts(event.target.value)}
+                placeholder="22,80,443,8000-8100"
+                className="w-44 rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1 font-mono text-mono-sm text-dark-on-surface"
+              />
+            )}
+            <label className="flex items-center gap-1.5 font-label text-label-sm text-dark-on-surface-variant">
+              Timing
+              <select
+                value={timingProfile}
+                onChange={(event) => setTimingProfile(Number(event.target.value))}
+                className="rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1 text-dark-on-surface"
+              >
+                <option value={1}>T1 · Slow</option>
+                <option value={2}>T2 · Polite</option>
+                <option value={3}>T3 · Normal</option>
+                <option value={4} disabled={safeMode}>T4 · Aggressive</option>
+              </select>
+            </label>
             <button
               type="button"
               onClick={handleDryRun}
@@ -349,14 +371,36 @@ export function ScanReconView() {
             <button
               type="button"
               onClick={handleExecuteScan}
-              className="inline-flex items-center gap-1.5 px-gutter-md py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+              disabled={isExecuting || !scopeState?.valid || !previewCommand}
+              className="inline-flex items-center gap-1.5 px-gutter-md py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Execute Scan</span>
+              <span>{isExecuting ? 'Dispatching…' : 'Execute Scan'}</span>
             </button>
           </div>
         </div>
       </section>
+
+      {scopeState && (
+        <div className={`rounded border px-3 py-2 font-body text-body-xs ${scopeState.valid ? 'border-success/40 bg-success-container/20 text-success' : 'border-warning/40 bg-warning-container/20 text-warning'}`}>
+          {scopeState.valid
+            ? `Scope validated against ${activeWorkspace?.cidr ?? 'workspace boundary'}: ${scopeState.total_ips.toLocaleString()} addresses across ${scopeState.blocks} entries.`
+            : scopeState.errors.join(' ')}
+        </div>
+      )}
+
+      {isPreviewOpen && (
+        <section className="rounded-md border border-dark-primary/40 bg-dark-surface-container-low p-gutter-md flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-headline text-title-sm text-dark-on-surface">Dry Run · Exact Framework Commands</h2>
+            <button type="button" onClick={() => setIsPreviewOpen(false)} className="font-label text-label-sm text-dark-on-surface-variant hover:text-dark-on-surface">Close</button>
+          </div>
+          {previewErrors.map((error) => <p key={error} className="font-body text-body-sm text-warning">{error}</p>)}
+          {previewCommand && <pre className="overflow-x-auto rounded bg-dark-surface-container-lowest p-3 font-mono text-mono-sm text-dark-on-surface whitespace-pre-wrap">{previewCommand}</pre>}
+          {previewWarnings.map((warning) => <p key={warning} className="font-body text-body-xs text-warning">{warning}</p>)}
+          <p className="font-body text-body-xs text-dark-on-surface-variant">Preview does not send traffic. Execute Scan dispatches these generated commands to the selected Framework workspace.</p>
+        </section>
+      )}
 
       {/* Middle Split: Queue + Inventory */}
       <div className="grid grid-cols-12 gap-gutter-sm flex-1 min-h-0">
@@ -397,7 +441,7 @@ export function ScanReconView() {
                     </span>
                   )}
                 </div>
-                {t.status === 'Running' && (
+                {t.status === 'RUNNING' && (
                   <div className="h-1 rounded-full bg-dark-surface-container-highest overflow-hidden">
                     <div
                       className="h-full bg-dark-primary-container transition-all"
@@ -419,8 +463,8 @@ export function ScanReconView() {
               <div className="text-[16px] font-bold text-dark-on-surface">{reconTasks.length}</div>
             </div>
             <div>
-              <div className="font-label text-label-sm text-dark-on-surface-variant">Scope Blocks</div>
-              <div className="text-[16px] font-bold text-dark-on-surface">{scopeBlocks}</div>
+              <div className="font-label text-label-sm text-dark-on-surface-variant">Hosts Alive</div>
+              <div className="text-[16px] font-bold text-dark-on-surface">{reconTasks.reduce((total, task) => total + (task.hosts_alive ?? 0), 0)}</div>
             </div>
           </div>
         </section>
@@ -488,7 +532,13 @@ export function ScanReconView() {
                     </td>
                     <td className="p-2 text-dark-on-surface-variant">{h.banners}</td>
                     <td className="p-2 font-body text-label-sm text-dark-primary">
-                      —
+                      {(matchedModules[h.ip] ?? []).length > 0 ? (
+                        <div className="flex flex-col gap-1">
+                          {(matchedModules[h.ip] ?? []).slice(0, 4).map((modulePath) => (
+                            <a key={modulePath} href={`/modules?search=${encodeURIComponent(modulePath)}`} className="hover:underline whitespace-nowrap">{modulePath.split('/').slice(-2).join('/')}</a>
+                          ))}
+                        </div>
+                      ) : '—'}
                     </td>
                     <td className="p-2 text-dark-on-surface tabular-nums">{h.confidence > 0 ? `${h.confidence}%` : '—'}</td>
                     <td className="p-2">
