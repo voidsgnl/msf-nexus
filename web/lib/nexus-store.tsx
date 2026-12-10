@@ -1012,6 +1012,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
               os,
               osShort,
               ports,
+              services: hostServices.map((service) => {
+                const servicePort = typeof service.port === 'number' ? service.port : '—';
+                const protocol = typeof service.proto === 'string' ? service.proto : 'tcp';
+                const serviceName = typeof service.name === 'string' && service.name ? service.name : 'unknown';
+                return `${servicePort}/${protocol} ${serviceName}`;
+              }),
               banners: hostServices.map((service) => typeof service.info === 'string' ? service.info : '').filter(Boolean).join('; ') || 'Not reported',
               confidence: 0,
               status: state === 'alive' || state === 'up' ? 'Active' : state === 'dead' || state === 'down' ? 'Offline' : 'Idle',
