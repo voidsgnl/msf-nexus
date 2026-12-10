@@ -58,6 +58,7 @@ export function ScanReconView() {
   const [reconLogs, setReconLogs] = useState<string[]>([]);
   const [reconTasks, setReconTasks] = useState<ReconTask[]>([]);
   const [previewCommand, setPreviewCommand] = useState('');
+  const [previewRequestKey, setPreviewRequestKey] = useState('');
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
   const [scopeState, setScopeState] = useState<ScopeState | null>(null);
@@ -159,7 +160,7 @@ export function ScanReconView() {
       return;
     }
     void refreshReconData();
-    const timer = setInterval(() => void refreshReconData(), 2000);
+    const timer = setInterval(() => void refreshReconData(), 5000);
     return () => clearInterval(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace]);
@@ -222,6 +223,7 @@ export function ScanReconView() {
       });
       const payload = await response.json() as { valid?: boolean; command?: string; warnings?: string[]; errors?: string[]; error?: string };
       setPreviewCommand(payload.command ?? '');
+      setPreviewRequestKey(payload.command ? JSON.stringify(reconRequest) : '');
       setPreviewWarnings(payload.warnings ?? []);
       setPreviewErrors(payload.errors ?? (response.ok ? [] : [payload.error ?? 'Preview was rejected.']));
       setIsPreviewOpen(true);
@@ -233,7 +235,7 @@ export function ScanReconView() {
   };
 
   const handleExecuteScan = async () => {
-    if (!workspace || !scopeState?.valid || !previewCommand) {
+    if (!workspace || !scopeState?.valid || !previewCommand || previewRequestKey !== JSON.stringify(reconRequest)) {
       setReconLogs((prev) => [...prev, '[!] Validate scope and generate a valid dry-run preview before execution.']);
       return;
     }
