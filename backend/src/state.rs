@@ -27,6 +27,7 @@ pub struct AppState {
     pub findings: Option<FindingStore>,
     pub notifications: Option<NotificationStore>,
     pub preferences: Option<PreferenceStore>,
+    pub safe_mode: Option<SafeModeStore>,
 }
 
 impl AppState {
@@ -42,7 +43,13 @@ impl AppState {
             findings: None,
             notifications: None,
             preferences: None,
+            safe_mode: None,
         }
+    }
+
+    pub fn with_safe_mode(mut self, safe_mode: Option<SafeModeStore>) -> Self {
+        self.safe_mode = safe_mode;
+        self
     }
 
     pub fn with_operator_auth(mut self, operator_auth: Option<OperatorAuth>) -> Self {
@@ -637,6 +644,64 @@ impl ListenerStore {
         )?;
         drop(connection);
         self.get(workspace_id, listener_id)
+    }
+}
+
+/// Persistent, global safety policy. Safe Mode defaults to enabled on first run.
+#[derive(Clone)]
+pub struct SafeModeStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl SafeModeStore {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS safety_settings (
+                id TEXT PRIMARY KEY CHECK (id = 'global'),
+                safe_mode INTEGER NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL
+            );
+            INSERT OR IGNORE INTO safety_settings (id, safe_mode, updated_at)
+            VALUES ('global', 1, 0);",
+        )?;
+        Ok(Self { connection: Arc::new(Mutex::new(connection)) })
+    }
+
+    pub fn get(&self) -> rusqlite::Result<bool> {
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "safety settings database lock poisoned",
+            )))
+        })?;
+        connection.query_row(
+            "SELECT safe_mode FROM safety_settings WHERE id = 'global'",
+            [],
+            |row| Ok(row.get::<_, i64>(0)? != 0),
+        )
+    }
+
+    pub fn set(&self, enabled: bool) -> rusqlite::Result<()> {
+        let connection = self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "safety settings database lock poisoned",
+            )))
+        })?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        connection.execute(
+            "UPDATE safety_settings SET safe_mode = ?1, updated_at = ?2 WHERE id = 'global'",
+            params![enabled as i64, now],
+        )?;
+        Ok(())
     }
 }
 
