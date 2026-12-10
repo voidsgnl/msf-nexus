@@ -132,6 +132,23 @@ pub async fn del_workspace<T: RpcTransport>(
     require_success("db.del_workspace", result)
 }
 
+
+/// Return credential records stored in the active Framework database workspace.
+pub async fn creds<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+) -> RpcResult<Value> {
+    db_call(client, token, "db.creds", Vec::new()).await
+}
+
+/// Return loot metadata stored in the active Framework database workspace.
+pub async fn loots<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+) -> RpcResult<Value> {
+    db_call(client, token, "db.loots", Vec::new()).await
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
