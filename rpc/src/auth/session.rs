@@ -239,7 +239,9 @@ impl<T: RpcTransport> FrameworkSession<T> {
             let items = available
                 .get("workspaces")
                 .and_then(Value::as_array)
-                .ok_or_else(|| RpcError::Decode("db.workspaces returned no workspace list.".into()))?;
+                .ok_or_else(|| {
+                    RpcError::Decode("db.workspaces returned no workspace list.".into())
+                })?;
             let alternate = items
                 .iter()
                 .filter_map(|item| item.get("name").and_then(Value::as_str))
