@@ -25,10 +25,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [frameworkCandidates, setFrameworkCandidates] = useState<Array<{ path: string; type: string; reason: string }>>([]);
 
   useEffect(() => {
-    if (!workspace) {
-      setFrameworkCandidates([]);
-      return;
-    }
+    if (!workspace) return;
     let cancelled = false;
     fetch(`/api/recon/match-modules/${encodeURIComponent(workspace)}`, { cache: 'no-store' })
       .then(async (response) => {
@@ -53,10 +50,10 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
 
   const filteredFrameworkCandidates = useMemo(() => {
     const query = filterText.trim().toLowerCase();
-    return frameworkCandidates.filter((item) =>
+    return (workspace ? frameworkCandidates : []).filter((item) =>
       !query || item.path.toLowerCase().includes(query) || item.reason.toLowerCase().includes(query)
     );
-  }, [frameworkCandidates, filterText]);
+  }, [frameworkCandidates, filterText, workspace]);
 
   const filteredModules = useMemo(() => {
     const q = filterText.trim().toLowerCase();
