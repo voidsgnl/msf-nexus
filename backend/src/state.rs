@@ -32,6 +32,7 @@ pub struct AppState {
     pub safety_gate: Arc<tokio::sync::Mutex<()>>,
     /// Active reconnaissance tasks and their live console output channel.
     pub recon_tasks: Arc<tokio::sync::RwLock<Vec<serde_json::Value>>>,
+    pub recon_queue_gate: Arc<tokio::sync::Mutex<()>>,
     pub recon_events: tokio::sync::broadcast::Sender<String>,
     /// Framework module metadata cache used by the read-only candidate matcher.
     pub recon_module_catalog: Arc<tokio::sync::RwLock<Option<serde_json::Value>>>,
@@ -54,6 +55,7 @@ impl AppState {
             safe_mode: None,
             safety_gate: Arc::new(tokio::sync::Mutex::new(())),
             recon_tasks: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+            recon_queue_gate: Arc::new(tokio::sync::Mutex::new(())),
             recon_events,
             recon_module_catalog: Arc::new(tokio::sync::RwLock::new(None)),
         }
