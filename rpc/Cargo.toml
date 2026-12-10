@@ -11,7 +11,7 @@ name = "msf_nexus_rpc"
 path = "src/lib.rs"
 
 [dependencies]
-tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "net", "io-util"] }
 serde = "1"
 serde_json = "1"
 secrecy = "0.10"
