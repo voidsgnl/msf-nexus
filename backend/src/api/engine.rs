@@ -4,6 +4,7 @@ use axum::{
     Json,
     extract::State,
     http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -182,24 +183,34 @@ pub async fn jobs(
 pub async fn inventory(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<EngineInventoryResponse>, StatusCode> {
-    operator_session(&state, &headers, false)?;
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
 
     let Some(session) = state.engine.session.as_ref() else {
-        return Err(StatusCode::UNAUTHORIZED);
+        return StatusCode::UNAUTHORIZED.into_response();
     };
     if !session.is_authenticated().await {
-        return Err(StatusCode::UNAUTHORIZED);
+        return StatusCode::UNAUTHORIZED.into_response();
     }
 
     match session.workspace_inventory().await {
-        Ok(items) => Ok(Json(EngineInventoryResponse {
+        Ok(items) => Json(EngineInventoryResponse {
             inventory: "workspace",
             items,
-        })),
-        Err(_) => {
-            tracing::warn!("Framework workspace inventory request failed");
-            Err(StatusCode::BAD_GATEWAY)
+        })
+        .into_response(),
+        Err(error) => {
+            tracing::warn!(error = %error, "Framework workspace inventory request failed");
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({
+                    "error": "Framework workspace inventory could not be loaded.",
+                    "detail": error.to_string()
+                })),
+            )
+                .into_response()
         }
     }
 }
