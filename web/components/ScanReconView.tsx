@@ -253,55 +253,6 @@ export function ScanReconView() {
   };
 
   return (
-        h.ip.toLowerCase().includes(q) ||
-        h.hostname.toLowerCase().includes(q) ||
-        h.banners.toLowerCase().includes(q)
-      );
-    });
-    if (sortBy === 'Confidence') {
-      return [...list].sort((a, b) => b.confidence - a.confidence);
-    }
-    if (sortBy === 'IP') {
-      return [...list].sort((a, b) => a.ip.localeCompare(b.ip));
-    }
-    return list;
-  }, [hosts, hostSearch, osFilter, sortBy]);
-
-  const handleDryRun = () => {
-    setReconLogs((prev) => [
-      ...prev,
-      `[*] Dry Run Preview: ${preset?.cmd ?? ''} ${scopeInput} (Ports: ${portProfile}, Timing: ${timingProfile}, Rate: ${taskSettings.packetRateLimit} pkt/s)`,
-      '[*] Preview only. This checks the selected parameters; it does not validate reachability or send network traffic.',
-    ]);
-  };
-
-  const handleExecuteScan = async () => {
-    if (!preset || !scopeInput.trim()) {
-      setReconLogs((prev) => [...prev, '[!] Select a scan preset and enter an authorized target scope.']);
-      return;
-    }
-    if (!workspace) {
-      setReconLogs((prev) => [...prev, '[!] Select a persisted workspace before executing a scan.']);
-      return;
-    }
-    try {
-      setReconLogs((prev) => [...prev, `[*] Creating approved scan operation for ${scopeInput.trim()}`]);
-      let operation = await createOperation(scopeInput.trim(), 445, taskSettings.threadsPerModule);
-      operation = await approveOperation(operation.id);
-      operation = await dispatchOperation(operation.id);
-      setReconLogs((prev) => [
-        ...prev,
-        `[+] Scan operation ${operation.id} dispatched; persisted status: ${operation.status}.`,
-      ]);
-    } catch (error) {
-      setReconLogs((prev) => [
-        ...prev,
-        `[!] ${error instanceof Error ? error.message : 'Scan execution failed.'}`,
-      ]);
-    }
-  };
-
-  return (
     <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
       <div>
         <h1 className="font-headline text-headline-lg text-dark-on-surface">Scan &amp; Recon</h1>
