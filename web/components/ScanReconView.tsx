@@ -293,7 +293,7 @@ export function ScanReconView() {
                 id="scan-scope"
                 type="text"
                 value={scopeInput}
-                placeholder="IP, CIDR or range — comma separated"
+                placeholder="IP, network range or hostname — comma separated"
                 onChange={(e) => setScopeInput(e.target.value)}
                 className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
               />
