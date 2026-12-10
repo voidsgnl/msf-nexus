@@ -426,29 +426,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   }, [isHydrated]);
 
   useEffect(() => {
-    if (!isHydrated) return;
-    let active = true;
-    void (async () => {
-      try {
-        const response = await fetch('/api/safemode', { cache: 'no-store' });
-        if (!response.ok) return;
-        const payload = await response.json() as { safe_mode?: boolean };
-        if (active && typeof payload.safe_mode === 'boolean') {
-          setSafeMode(payload.safe_mode);
-          setTaskSettings((current) => ({ ...current, enforceSafeMode: payload.safe_mode! }));
-        }
-      } catch {
-        // Keep Safe Mode enabled locally if the server cannot be reached.
-        if (active) {
-          setSafeMode(true);
-          setTaskSettings((current) => ({ ...current, enforceSafeMode: true }));
-        }
-      }
-    })();
-    return () => { active = false; };
-  }, [isHydrated]);
-
-  useEffect(() => {
     if (!isHydrated || !workspace) return;
     let active = true;
     void (async () => {
