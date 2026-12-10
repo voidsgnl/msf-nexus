@@ -564,7 +564,7 @@ async fn run_task(
             || output.contains("Auxiliary module execution completed")
             || output.contains("Auxiliary module execution finished");
         let complete =
-            !busy && (saw_busy || completion_marker || !output.is_empty() || idle_polls >= 4);
+            !busy && (saw_busy || completion_marker || idle_polls >= 4);
         let progress = if complete {
             Some(100)
         } else {
