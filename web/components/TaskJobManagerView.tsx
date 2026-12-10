@@ -138,10 +138,14 @@ export function TaskJobManagerView() {
           if (closed || typeof event.data !== 'string') return;
           try {
             const msg = JSON.parse(event.data) as { event?: string; task_id?: string; data?: string; jobs_l?: unknown };
-            if (msg.event === 'task.output' && msg.data) setStream((v) => v.concat(msg.data!.split(/\r?\n/).filter(Boolean)).slice(-500));
+            if (msg.event === 'task.output' && msg.data) {
+              setStream((v) => v.concat(msg.data!.split(/\r?\n/).filter(Boolean)).slice(-500));
+              window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { taskId: msg.task_id, data: msg.data } }));
+            }
             else if (msg.event === 'resync_required') void refresh();
             else if (msg.event?.startsWith('task.')) {
               setStream((v) => v.concat('[*] ' + msg.event + ' ' + (msg.task_id ?? ''), ...(msg.jobs_l ? ['msf6 > jobs -l', JSON.stringify(msg.jobs_l)] : [])).slice(-500));
+              window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { taskId: msg.task_id, line: '[*] ' + msg.event, jobs_l: msg.jobs_l } }));
               void refresh();
             }
           } catch { setStream((v) => v.concat(String(event.data)).slice(-500)); }
@@ -235,6 +239,7 @@ export function TaskJobManagerView() {
 
   const showOutput = (row: TaskRow) => {
     setSelectedId(row.id);
+    window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { taskId: row.id, selected: true, data: row.output ?? '' } }));
     setStream((row.output ?? '').split(/\r?\n/).filter(Boolean).slice(-500).length
       ? (row.output ?? '').split(/\r?\n/).filter(Boolean).slice(-500)
       : ['[!] No captured output is available for ' + row.name + '.']);
