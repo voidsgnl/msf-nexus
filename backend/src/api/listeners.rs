@@ -128,8 +128,7 @@ pub async fn create(
                 .create(&workspace_id, name, payload, lhost, body.lport, protocol)
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
         }) {
-        Ok(record) => {            (StatusCode::CREATED, Json(record)).into_response()
-        }
+        Ok(record) => (StatusCode::CREATED, Json(record)).into_response(),
         Err(status) => status.into_response(),
     }
 }
@@ -174,8 +173,7 @@ pub async fn start(
                         .map(str::to_owned)
                 });
             match listener.set_status(&workspace_id, &listener_id, "Listening", job_id.as_deref()) {
-                Ok(Some(record)) => {                    Json(record).into_response()
-                }
+                Ok(Some(record)) => Json(record).into_response(),
                 Ok(None) => StatusCode::NOT_FOUND.into_response(),
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             }
@@ -219,8 +217,7 @@ pub async fn stop(
         }
     }
     match listener.set_status(&workspace_id, &listener_id, "Paused", None) {
-        Ok(Some(record)) => {            Json(record).into_response()
-        }
+        Ok(Some(record)) => Json(record).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

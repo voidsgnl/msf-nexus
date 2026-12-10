@@ -321,7 +321,8 @@ pub async fn stop_job(
     let result = session
         .stop_job(&job_id)
         .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;    let confirmation = session.jobs().await.unwrap_or_else(|_| json!({}));
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let confirmation = session.jobs().await.unwrap_or_else(|_| json!({}));
     Ok(Json(EngineInventoryResponse {
         inventory: "job_stop",
         items: json!({"result": result, "jobs": confirmation}),

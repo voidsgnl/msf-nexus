@@ -89,7 +89,8 @@ pub async fn update_finding(
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
         .update_status(&workspace_id, &finding_id, &body.status)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .ok_or(StatusCode::NOT_FOUND)?;    Ok(Json(finding))
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(finding))
 }
 
 #[derive(Serialize)]
