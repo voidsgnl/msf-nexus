@@ -361,3 +361,106 @@ pub async fn select(
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
+
+pub async fn delete(
+    State(state): State<AppState>,
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(store) = state.workspaces.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let workspace = match store.get(&workspace_id) {
+        Ok(Some(workspace)) => workspace,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if workspace.slug == "default" {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error": "The Framework default workspace cannot be deleted."})),
+        )
+            .into_response();
+    }
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+
+    let current = match session.db_current_workspace().await {
+        Ok(payload) => payload
+            .get("workspace")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
+    };
+    let mut next_framework_workspace = current.clone();
+    if current.as_deref() == Some(workspace.slug.as_str()) {
+        let available = match session.db_workspaces().await {
+            Ok(payload) => payload
+                .get("workspaces")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default(),
+            Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
+        };
+        let alternate = available
+            .iter()
+            .filter_map(|item| item.get("name").and_then(Value::as_str))
+            .find(|name| *name == "default")
+            .or_else(|| {
+                available
+                    .iter()
+                    .filter_map(|item| item.get("name").and_then(Value::as_str))
+                    .find(|name| *name != workspace.slug)
+            });
+        let Some(alternate) = alternate else {
+            return (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({"error": "No alternate Framework workspace is available."})),
+            )
+                .into_response();
+        };
+        if session.db_set_workspace(alternate).await.is_err() {
+            return StatusCode::BAD_GATEWAY.into_response();
+        }
+        next_framework_workspace = Some(alternate.to_owned());
+    }
+
+    if session.db_del_workspace(&workspace.slug).await.is_err() {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error": "Metasploit Framework could not delete the workspace."})),
+        )
+            .into_response();
+    }
+    match store.delete(&workspace_id) {
+        Ok(Some(_)) => {
+            if let Some(next_name) = next_framework_workspace.as_deref() {
+                if let Ok(local_workspaces) = store.list() {
+                    if let Some(next) = local_workspaces.iter().find(|item| item.slug == next_name) {
+                        let _ = store.set_active(&next.id);
+                    }
+                }
+            }
+            Json(serde_json::json!({
+                "deleted": true,
+                "framework_current_workspace": next_framework_workspace,
+            }))
+            .into_response()
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": "Framework workspace was deleted, but Nexus could not clean up its local records."})),
+        )
+            .into_response(),
+    }
+}
+
