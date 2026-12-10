@@ -246,7 +246,7 @@ pub async fn stop_session(
         .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
     let session_key = session_id.to_string();
-    if !inventory.contains_key(&session_key) {
+    if inventory.get(&session_key).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
 
