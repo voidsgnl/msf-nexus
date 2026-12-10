@@ -553,7 +553,7 @@ async fn run_queued_task(
                 Ok(value) => value,
                 Err(error) => {
                     tracing::warn!("Queued recon dispatch failed: {error}");
-                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, "").await;
+                    update_task_metrics(&tasks, &task_id, "FAILED", None, 0, None, None, "").await;
                     let _ = events.send(format!("[!] Recon task {task_id} dispatch failed."));
                     return;
                 }
@@ -568,10 +568,11 @@ async fn run_queued_task(
                     return;
                 }
             };
-            update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
+            update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, None, None, "").await;
             drop(gate);
             let _ = events.send(format!("[*] Recon task {task_id} started.\\n{command}"));
-            run_task(session, console_id, task_id, tasks, events).await;
+            let track_packets = command.contains("--packet-trace");
+            run_task(session, console_id, task_id, tasks, events, track_packets).await;
             return;
         }
         drop(gate);
@@ -596,8 +597,13 @@ async fn run_task(
     task_id: String,
     tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
     events: tokio::sync::broadcast::Sender<String>,
+    track_packets: bool,
 ) {
     let mut output = String::new();
+    let mut packets_sent = 0u64;
+    let mut last_rate_packets = 0u64;
+    let mut last_rate_at = Instant::now();
+    let mut packet_rate = track_packets.then_some(0.0);
     let mut saw_busy = false;
     let mut idle_polls = 0u8;
     let mut finished = false;
@@ -615,9 +621,20 @@ async fn run_task(
         if let Some(data) = response
             .get("data")
             .and_then(Value::as_str)
-            .filter(|v| !v.is_empty())
+            .filter(|value| !value.is_empty())
         {
-            output.push_str(data);
+            if track_packets {
+                packets_sent = packets_sent.saturating_add(data.matches("SENT (").count() as u64);
+            }
+            let visible = if track_packets {
+                data.lines()
+                    .filter(|line| !line.contains("SENT (") && !line.contains("RCVD ("))
+                    .collect::<Vec<_>>()
+                    .join("\\n")
+            } else {
+                data.to_owned()
+            };
+            output.push_str(&visible);
             if output.len() > 200_000 {
                 let mut start = output.len() - 200_000;
                 while !output.is_char_boundary(start) {
@@ -625,7 +642,9 @@ async fn run_task(
                 }
                 output = output[start..].to_owned();
             }
-            let _ = events.send(data.to_owned());
+            if !visible.is_empty() {
+                let _ = events.send(visible);
+            }
         }
         let busy = response
             .get("busy")
@@ -636,6 +655,12 @@ async fn run_task(
             idle_polls = 0;
         } else {
             idle_polls = idle_polls.saturating_add(1);
+        }
+        if track_packets && last_rate_at.elapsed().as_secs_f64() >= 1.0 {
+            let elapsed = last_rate_at.elapsed().as_secs_f64();
+            packet_rate = Some((packets_sent.saturating_sub(last_rate_packets)) as f64 / elapsed);
+            last_rate_packets = packets_sent;
+            last_rate_at = Instant::now();
         }
         let hosts_alive = output.matches("Nmap scan report for").count() as u64;
         let completion_marker = output.contains("Nmap done")
@@ -664,7 +689,17 @@ async fn run_task(
         } else {
             progress_from_output(&output)
         };
-        update_task_metrics(&tasks, &task_id, status, progress, hosts_alive, &output).await;
+        update_task_metrics(
+            &tasks,
+            &task_id,
+            status,
+            progress,
+            hosts_alive,
+            track_packets.then_some(packets_sent),
+            packet_rate,
+            &output,
+        )
+        .await;
         if complete {
             let _ = session.console_destroy(&console_id).await;
             let message = if failed_marker {
@@ -678,7 +713,17 @@ async fn run_task(
         }
     }
     if !finished {
-        update_task_metrics(&tasks, &task_id, "FAILED", None, 0, &output).await;
+        update_task_metrics(
+            &tasks,
+            &task_id,
+            "FAILED",
+            None,
+            0,
+            track_packets.then_some(packets_sent),
+            packet_rate,
+            &output,
+        )
+        .await;
         let _ = session.console_destroy(&console_id).await;
         let _ = events.send(format!("[!] Recon task {task_id} timed out."));
     }
@@ -720,6 +765,8 @@ async fn update_task_metrics(
     status: &str,
     progress: Option<u64>,
     hosts: u64,
+    packets_sent: Option<u64>,
+    packet_rate: Option<f64>,
     output: &str,
 ) {
     let mut items = tasks.write().await;
@@ -730,6 +777,8 @@ async fn update_task_metrics(
         task["status"] = json!(status);
         task["progress"] = progress.map_or(Value::Null, |value| json!(value));
         task["hosts_alive"] = json!(hosts);
+        task["packets_sent"] = packets_sent.map_or(Value::Null, |value| json!(value));
+        task["packet_rate"] = packet_rate.map_or(Value::Null, |value| json!(value));
         task["output"] = json!(output);
     }
 }
