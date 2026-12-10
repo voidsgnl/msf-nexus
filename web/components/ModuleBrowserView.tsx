@@ -95,7 +95,9 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
 
-  const selectedModule = modules.find((item) => item.id === selectedPath) ?? null;
+  const selectedModule = modules.find((item) => item.id === selectedPath && item.type === moduleType)
+    ?? modules.find((item) => item.type === moduleType)
+    ?? null;
 
   const postModuleAction = useCallback(async (
     action: 'info' | 'options' | 'check' | 'execute',
