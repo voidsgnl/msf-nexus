@@ -91,6 +91,10 @@ pub fn router(state: AppState) -> Router {
             post(workspaces::select),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}",
+            axum::routing::delete(workspaces::delete),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/loot",
             get(loot::list).post(loot::create),
         )
