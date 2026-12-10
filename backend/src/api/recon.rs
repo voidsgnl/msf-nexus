@@ -1,0 +1,402 @@
+//! Scope-enforced reconnaissance preview, dispatch and inventory routes.
+
+use std::{net::Ipv4Addr, sync::Arc, time::Duration};
+
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::time::sleep;
+use uuid::Uuid;
+
+use crate::{auth::session_cookie, state::AppState};
+
+#[derive(Debug, Clone, Copy)]
+struct IpSpan {
+    first: u32,
+    last: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReconRequest {
+    workspace_id: String,
+    scope: String,
+    preset: String,
+    ports: Option<String>,
+    custom_ports: Option<String>,
+    timing: Option<u8>,
+}
+
+#[derive(Debug, Serialize)]
+struct ScopeValidation {
+    valid: bool,
+    scope: String,
+    total_ips: u64,
+    blocks: usize,
+    safe_mode: bool,
+    max_rate: Option<u32>,
+    timing_ceiling: u8,
+    errors: Vec<String>,
+}
+
+fn operator_session(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), StatusCode> {
+    let auth = state.operator_auth.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let cookie = headers.get(header::COOKIE).and_then(|value| value.to_str().ok());
+    let session_id = session_cookie(cookie);
+    if csrf {
+        let token = headers.get("x-csrf-token").and_then(|value| value.to_str().ok());
+        auth.validate_csrf(session_id.as_deref(), token).map_err(|_| StatusCode::UNAUTHORIZED)
+    } else {
+        auth.validate(session_id.as_deref()).map_err(|_| StatusCode::UNAUTHORIZED)
+    }
+}
+
+fn parse_span(value: &str) -> Result<IpSpan, String> {
+    let value = value.trim();
+    if let Some((start, end)) = value.split_once('-') {
+        let first = u32::from(start.trim().parse::<Ipv4Addr>().map_err(|_| format!("Invalid IPv4 range start: {start}"))?);
+        let last = u32::from(end.trim().parse::<Ipv4Addr>().map_err(|_| format!("Invalid IPv4 range end: {end}"))?);
+        if first > last { return Err(format!("IP range is reversed: {value}")); }
+        return Ok(IpSpan { first, last });
+    }
+    if let Some((address, prefix)) = value.split_once('/') {
+        let ip = u32::from(address.parse::<Ipv4Addr>().map_err(|_| format!("Invalid CIDR address: {address}"))?);
+        let prefix = prefix.parse::<u8>().map_err(|_| format!("Invalid CIDR prefix: {prefix}"))?;
+        if prefix > 32 { return Err(format!("CIDR prefix is outside 0–32: {value}")); }
+        let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+        let first = ip & mask;
+        let last = first | !mask;
+        return Ok(IpSpan { first, last });
+    }
+    let ip = u32::from(value.parse::<Ipv4Addr>().map_err(|_| format!("Invalid IPv4 target: {value}"))?);
+    Ok(IpSpan { first: ip, last: ip })
+}
+
+fn span_within(child: IpSpan, parent: IpSpan) -> bool {
+    child.first >= parent.first && child.last <= parent.last
+}
+
+fn validate_scope(state: &AppState, workspace_id: &str, scope: &str) -> Result<(u64, usize), Vec<String>> {
+    let workspaces = state.workspaces.as_ref().ok_or_else(|| vec!["Workspace persistence is unavailable.".to_owned()])?;
+    let workspace = workspaces.get(workspace_id)
+        .map_err(|_| vec!["Workspace lookup failed.".to_owned()])?
+        .ok_or_else(|| vec!["Workspace not found.".to_owned()])?;
+    let parent = parse_span(&workspace.cidr).map_err(|_| vec!["The active workspace has no valid IPv4 CIDR boundary configured.".to_owned()])?;
+    let entries: Vec<&str> = scope.split(',').map(str::trim).filter(|value| !value.is_empty()).collect();
+    if entries.is_empty() { return Err(vec!["Enter at least one IP, CIDR subnet or IP range.".to_owned()]); }
+    if entries.len() > 128 { return Err(vec!["A maximum of 128 scope entries is permitted.".to_owned()]); }
+    let mut total = 0u64;
+    let mut errors = Vec::new();
+    for entry in &entries {
+        match parse_span(entry) {
+            Ok(span) if !span_within(span, parent) => errors.push(format!("{entry} is outside the workspace boundary {}.", workspace.cidr)),
+            Ok(span) => {
+                total = total.saturating_add(u64::from(span.last) - u64::from(span.first) + 1);
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    if total > 4096 { errors.push("A single reconnaissance request is limited to 4,096 addresses.".to_owned()); }
+    if errors.is_empty() { Ok((total, entries.len())) } else { Err(errors) }
+}
+
+fn validate_ports(selector: &str, custom: Option<&str>) -> Result<String, String> {
+    match selector {
+        "top1000" => Ok("1-1000".to_owned()),
+        "all" => Ok("1-65535".to_owned()),
+        "custom" => {
+            let value = custom.unwrap_or_default().trim();
+            if value.is_empty() || value.len() > 256 { return Err("Enter custom ports (for example 22,80,443,8000-8100).".to_owned()); }
+            for item in value.split(',').map(str::trim) {
+                if let Some((start, end)) = item.split_once('-') {
+                    let a = start.parse::<u16>().ok().filter(|v| *v > 0).ok_or_else(|| format!("Invalid port range: {item}"))?;
+                    let b = end.parse::<u16>().ok().filter(|v| *v > 0).ok_or_else(|| format!("Invalid port range: {item}"))?;
+                    if a > b { return Err(format!("Reversed port range: {item}")); }
+                } else {
+                    item.parse::<u16>().ok().filter(|v| *v > 0).ok_or_else(|| format!("Invalid port: {item}"))?;
+                }
+            }
+            Ok(value.to_owned())
+        }
+        _ => Err("Unknown port selector.".to_owned()),
+    }
+}
+
+fn command_for(request: &ReconRequest, scope: &str, safe_mode: bool, rate: u32) -> Result<(String, Vec<String>), String> {
+    let ports = validate_ports(request.ports.as_deref().unwrap_or("top1000"), request.custom_ports.as_deref())?;
+    let timing = request.timing.unwrap_or(3);
+    if !(1..=4).contains(&timing) { return Err("Nmap timing must be between T1 and T4.".to_owned()); }
+    if safe_mode && timing > 3 { return Err("Safe Mode caps Nmap timing at T3.".to_owned()); }
+    let timing = timing.min(if safe_mode { 3 } else { 4 });
+    let mut warnings = Vec::new();
+    let command = match request.preset.as_str() {
+        "db_nmap" => format!("db_nmap -sV -O -p {ports} -T{timing} {} {}", if safe_mode { format!("--max-rate {rate}") } else { String::new() }, scope).replace("  ", " "),
+        "syn" => format!("db_nmap -sS -Pn -p {ports} -T{timing} {} {}", if safe_mode { format!("--max-rate {rate}") } else { String::new() }, scope).replace("  ", " "),
+        "udp" => {
+            if request.ports.as_deref().unwrap_or("top1000") != "top1000" {
+                warnings.push("UDP Fast Scan always uses the Nmap top 100 UDP ports.".to_owned());
+            }
+            format!("db_nmap -sU --top-ports 100 -T{timing} {} {}", if safe_mode { format!("--max-rate {rate}") } else { String::new() }, scope).replace("  ", " ")
+        }
+        "smb_http" => {
+            if safe_mode {
+                warnings.push("SMB/HTTP auxiliary scanners have no universal packet-rate option. Safe Mode blocks this preset rather than claiming a guaranteed 100 pkt/s ceiling.".to_owned());
+                return Err(warnings.join(" "));
+            }
+            format!("use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nrun\nback\nuse auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nrun\nback")
+        }
+        "arp" => {
+            if safe_mode {
+                warnings.push("ARP sweep has no universal packet-rate option. Safe Mode blocks this preset rather than claiming a guaranteed 100 pkt/s ceiling.".to_owned());
+                return Err(warnings.join(" "));
+            }
+            format!("use auxiliary/scanner/discovery/arp_sweep\nset RHOSTS {scope}\nrun\nback")
+        }
+        _ => return Err("Unknown reconnaissance preset.".to_owned()),
+    };
+    Ok((command, warnings))
+}
+
+fn safe_mode(state: &AppState) -> Result<bool, StatusCode> {
+    state.safe_mode.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .get().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+fn build_validation(state: &AppState, request: &ReconRequest) -> Result<ScopeValidation, StatusCode> {
+    let safe = safe_mode(state)?;
+    let (total, blocks) = match validate_scope(state, &request.workspace_id, &request.scope) {
+        Ok(result) => result,
+        Err(errors) => return Ok(ScopeValidation {
+            valid: false, scope: request.scope.clone(), total_ips: 0, blocks: 0,
+            safe_mode: safe, max_rate: if safe { Some(100) } else { None },
+            timing_ceiling: if safe { 3 } else { 4 }, errors,
+        }),
+    };
+    let mut errors = Vec::new();
+    if let Err(error) = command_for(request, &request.scope, safe, 100) { errors.push(error); }
+    Ok(ScopeValidation {
+        valid: errors.is_empty(), scope: request.scope.clone(), total_ips: total, blocks,
+        safe_mode: safe, max_rate: if safe { Some(100) } else { None },
+        timing_ceiling: if safe { 3 } else { 4 }, errors,
+    })
+}
+
+pub async fn validate(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ReconRequest>) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+    match build_validation(&state, &request) {
+        Ok(result) => Json(result).into_response(),
+        Err(status) => status.into_response(),
+    }
+}
+
+pub async fn preview(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ReconRequest>) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+    let validation = match build_validation(&state, &request) {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
+    };
+    if !validation.valid {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({"valid":false,"errors":validation.errors}))).into_response();
+    }
+    let safe = validation.safe_mode;
+    match command_for(&request, &request.scope, safe, 100) {
+        Ok((command, warnings)) => Json(json!({
+            "valid": true, "command": command, "scope": request.scope,
+            "total_ips": validation.total_ips, "safe_mode": safe,
+            "max_rate": validation.max_rate, "timing_ceiling": validation.timing_ceiling,
+            "warnings": warnings
+        })).into_response(),
+        Err(error) => (StatusCode::FORBIDDEN, Json(json!({"valid":false,"errors":[error]}))).into_response(),
+    }
+}
+
+pub async fn execute(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ReconRequest>) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) { return status.into_response(); }
+    let _safety_guard = state.safety_gate.lock().await;
+    let validation = match build_validation(&state, &request) {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
+    };
+    if !validation.valid {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({"error":validation.errors.join(" "),"errors":validation.errors}))).into_response();
+    }
+    let (command, warnings) = match command_for(&request, &request.scope, validation.safe_mode, 100) {
+        Ok(value) => value,
+        Err(error) => return (StatusCode::FORBIDDEN, Json(json!({"error":error}))).into_response(),
+    };
+    let Some(session) = state.engine.session.clone() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    let workspace = match state.workspaces.as_ref().and_then(|store| store.get(&request.workspace_id).ok().flatten()) {
+        Some(value) => value,
+        None => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let console = match session.execute_recon_in_workspace(&workspace.slug, &command).await {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!("Recon command dispatch failed: {error}");
+            return (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework rejected the reconnaissance command."}))).into_response();
+        }
+    };
+    let console_id = match console.get("console_id").and_then(Value::as_str) {
+        Some(value) => value.to_owned(),
+        None => return (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework returned an invalid console identifier."}))).into_response(),
+    };
+    let id = format!("recon-{}", Uuid::new_v4());
+    let task = json!({
+        "id":id, "workspace_id":request.workspace_id, "command":command,
+        "scope":request.scope, "preset":request.preset, "status":"RUNNING",
+        "progress":0, "packets_sent":null, "packet_rate":null, "hosts_alive":0,
+        "console_id":console_id, "created_at":now(), "output":"", "warnings":warnings
+    });
+    {
+        let mut tasks = state.recon_tasks.write().await;
+        tasks.insert(0, task.clone());
+        tasks.truncate(50);
+    }
+    let _ = state.recon_events.send(format!("[*] Recon task {id} started\n{command}"));
+    let session = session.clone();
+    let tasks = state.recon_tasks.clone();
+    let events = state.recon_events.clone();
+    tokio::spawn(async move {
+        run_task(session, console_id, id, tasks, events).await;
+    });
+    (StatusCode::ACCEPTED, Json(task)).into_response()
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+async fn run_task(
+    session: Arc<msf_nexus_rpc::auth::session::FrameworkSession<msf_nexus_rpc::transport::msgpack::MessagePackTransport>>,
+    console_id: String,
+    task_id: String,
+    tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
+    events: tokio::sync::broadcast::Sender<String>,
+) {
+    let mut output = String::new();
+    let mut saw_busy = false;
+    for _ in 0..3600 {
+        sleep(Duration::from_millis(500)).await;
+        let response = match session.console_read(&console_id).await {
+            Ok(value) => value,
+            Err(_) => {
+                update_task(&tasks, &task_id, "FAILED", 0, &output);
+                let _ = events.send("[!] Recon console read failed.".to_owned());
+                break;
+            }
+        };
+        if let Some(data) = response.get("data").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+            output.push_str(data);
+            if output.len() > 200_000 { output = output[output.len()-200_000..].to_owned(); }
+            let _ = events.send(data.to_owned());
+        }
+        let busy = response.get("busy").and_then(Value::as_bool).unwrap_or(true);
+        saw_busy |= busy;
+        let hosts_alive = output.matches("Nmap scan report for").count() as u64;
+        let progress = if busy { 5 } else if saw_busy { 100 } else { 0 };
+        update_task_metrics(&tasks, &task_id, if !busy && saw_busy { "COMPLETED" } else { "RUNNING" }, progress, hosts_alive, &output);
+        if !busy && saw_busy {
+            let _ = session.console_destroy(&console_id).await;
+            let _ = events.send(format!("[+] Recon task {task_id} completed."));
+            break;
+        }
+    }
+}
+
+fn update_task(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: u64, output: &str) {
+    let tasks = tasks.clone();
+    let id = id.to_owned();
+    let status = status.to_owned();
+    let output = output.to_owned();
+    tokio::spawn(async move {
+        let mut items = tasks.write().await;
+        if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(&id)) {
+            task["status"] = json!(status);
+            task["progress"] = json!(progress);
+            task["output"] = json!(output);
+        }
+    });
+}
+
+fn update_task_metrics(tasks: &Arc<tokio::sync::RwLock<Vec<Value>>>, id: &str, status: &str, progress: u64, hosts: u64, output: &str) {
+    let tasks = tasks.clone();
+    let id = id.to_owned();
+    let status = status.to_owned();
+    let output = output.to_owned();
+    tokio::spawn(async move {
+        let mut items = tasks.write().await;
+        if let Some(task) = items.iter_mut().find(|item| item.get("id").and_then(Value::as_str) == Some(&id)) {
+            task["status"] = json!(status);
+            task["progress"] = json!(progress);
+            task["hosts_alive"] = json!(hosts);
+            task["output"] = json!(output);
+        }
+    });
+}
+
+pub async fn tasks(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+    let items = state.recon_tasks.read().await.iter()
+        .filter(|task| task.get("workspace_id").and_then(Value::as_str) == Some(&workspace_id))
+        .cloned().collect::<Vec<_>>();
+    Json(json!({"tasks":items})).into_response()
+}
+
+pub async fn hosts(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+    let Some(workspace) = state.workspaces.as_ref().and_then(|store| store.get(&workspace_id).ok().flatten()) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(session) = state.engine.session.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    if session.db_set_workspace(&workspace.slug).await.is_err() {
+        return (StatusCode::BAD_GATEWAY, Json(json!({"error":"Could not select the requested Framework workspace."}))).into_response();
+    }
+    match session.db_host_inventory().await {
+        Ok(items) => Json(json!({"inventory":items})).into_response(),
+        Err(_) => (StatusCode::BAD_GATEWAY, Json(json!({"error":"Framework host/service inventory is unavailable."}))).into_response(),
+    }
+}
+
+pub async fn match_modules(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
+    let Some(workspace) = state.workspaces.as_ref().and_then(|store| store.get(&workspace_id).ok().flatten()) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(session) = state.engine.session.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    if session.db_set_workspace(&workspace.slug).await.is_err() { return StatusCode::BAD_GATEWAY.into_response(); }
+    let inventory = match session.db_host_inventory().await {
+        Ok(value) => value,
+        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
+    };
+    let services = inventory.get("services").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut matches = Vec::new();
+    for service in services {
+        let port = service.get("port").and_then(Value::as_u64).unwrap_or(0);
+        let name = service.get("name").and_then(Value::as_str).unwrap_or_default().to_lowercase();
+        let product = service.get("info").and_then(Value::as_str).unwrap_or_default().to_lowercase();
+        let mut candidates = Vec::new();
+        if port == 445 || name.contains("smb") || product.contains("samba") || product.contains("windows") {
+            candidates.push(json!({"path":"auxiliary/scanner/smb/smb_version","type":"auxiliary","reason":"SMB service or port 445 detected"}));
+        }
+        if port == 80 || port == 443 || name.contains("http") {
+            candidates.push(json!({"path":"auxiliary/scanner/http/http_version","type":"auxiliary","reason":"HTTP service or web port detected"}));
+        }
+        if port == 22 || name.contains("ssh") {
+            candidates.push(json!({"path":"auxiliary/scanner/ssh/ssh_version","type":"auxiliary","reason":"SSH service or port 22 detected"}));
+        }
+        if port == 21 || name.contains("ftp") {
+            candidates.push(json!({"path":"auxiliary/scanner/ftp/ftp_version","type":"auxiliary","reason":"FTP service or port 21 detected"}));
+        }
+        if port == 3389 || name.contains("rdp") {
+            candidates.push(json!({"path":"auxiliary/scanner/rdp/rdp_scanner","type":"auxiliary","reason":"RDP service or port 3389 detected"}));
+        }
+        if !candidates.is_empty() {
+            matches.push(json!({"host":service.get("host").or_else(|| service.get("host_id")), "port":port,"service":name,"candidates":candidates}));
+        }
+    }
+    Json(json!({"matches":matches,"source":"observed service names and ports","automatic_execution":false})).into_response()
+}
