@@ -139,7 +139,7 @@ export function LootVaultView() {
 
   const handleImportSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    addCredential({
+    const localRecord = {
       sourceHost: importHost,
       port: 22,
       proto: 'tcp',
@@ -148,8 +148,13 @@ export function LootVaultView() {
       realm: importRealm,
       type: importType,
       valueMasked: importVal,
-      status: 'Unverified',
-    });
+      status: 'Unverified' as const,
+    };
+    addCredential(localRecord);
+    setCredentials((previous) => [
+      ...previous,
+      { ...localRecord, id: `local-${Date.now()}`, num: previous.length + 1 },
+    ]);
     setConsoleLogs((prev) => [
       ...prev,
       `[+] Imported ${importType} for ${importAccount} from ${importHost}`,
