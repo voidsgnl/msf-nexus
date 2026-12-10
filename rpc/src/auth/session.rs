@@ -171,9 +171,17 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .get("id")
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .or_else(|| created.get("id").and_then(Value::as_i64).map(|id| id.to_string()))
-            .ok_or_else(|| RpcError::Decode("console.create returned no console identifier.".to_owned()))?;
-        methods::console::write(&self.client, &token, &console_id, &format!("{command}\\n")).await?;
+            .or_else(|| {
+                created
+                    .get("id")
+                    .and_then(Value::as_i64)
+                    .map(|id| id.to_string())
+            })
+            .ok_or_else(|| {
+                RpcError::Decode("console.create returned no console identifier.".to_owned())
+            })?;
+        methods::console::write(&self.client, &token, &console_id, &format!("{command}\\n"))
+            .await?;
         Ok(serde_json::json!({"console_id": console_id}))
     }
 
@@ -294,14 +302,17 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::db::set_workspace(&self.client, &token, workspace).await?;
         let hosts = methods::db::hosts(&self.client, &token).await?;
         let services = methods::db::services(&self.client, &token).await?;
-        let hosts = hosts.get("hosts").cloned().ok_or_else(|| {
-            RpcError::Decode("db.hosts returned no host inventory.".to_owned())
-        })?;
+        let hosts = hosts
+            .get("hosts")
+            .cloned()
+            .ok_or_else(|| RpcError::Decode("db.hosts returned no host inventory.".to_owned()))?;
         let services = services.get("services").cloned().ok_or_else(|| {
             RpcError::Decode("db.services returned no service inventory.".to_owned())
         })?;
         if !hosts.is_array() || !services.is_array() {
-            return Err(RpcError::Decode("Framework returned an invalid host/service inventory shape.".to_owned()));
+            return Err(RpcError::Decode(
+                "Framework returned an invalid host/service inventory shape.".to_owned(),
+            ));
         }
         Ok(serde_json::json!({"hosts": hosts, "services": services}))
     }
