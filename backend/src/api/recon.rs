@@ -379,47 +379,178 @@ pub async fn hosts(State(state): State<AppState>, headers: HeaderMap, Path(works
     }
 }
 
-pub async fn match_modules(State(state): State<AppState>, headers: HeaderMap, Path(workspace_id): Path<String>) -> Response {
-    if let Err(status) = operator_session(&state, &headers, false) { return status.into_response(); }
-    let Some(workspace) = state.workspaces.as_ref().and_then(|store| store.get(&workspace_id).ok().flatten()) else {
+pub async fn match_modules(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(workspace_id): Path<String>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, false) {
+        return status.into_response();
+    }
+    let Some(workspace) = state
+        .workspaces
+        .as_ref()
+        .and_then(|store| store.get(&workspace_id).ok().flatten())
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Some(session) = state.engine.session.as_ref() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     let inventory = match session.db_host_inventory_in_workspace(&workspace.slug).await {
         Ok(value) => value,
         Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
     };
-    let hosts = inventory.get("hosts").and_then(Value::as_array).cloned().unwrap_or_default();
-    let services = inventory.get("services").and_then(Value::as_array).cloned().unwrap_or_default();
-    let host_addresses: std::collections::HashMap<String, String> = hosts.iter().filter_map(|host| {
-        Some((host.get("id")?.to_string().trim_matches('"').to_owned(), host.get("address")?.as_str()?.to_owned()))
-    }).collect();
+    let catalog = if let Some(cached) = state.recon_module_catalog.read().await.clone() {
+        cached
+    } else {
+        match session.module_catalog().await {
+            Ok(value) => {
+                *state.recon_module_catalog.write().await = Some(value.clone());
+                value
+            }
+            Err(_) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({"error":"Framework module metadata is unavailable."})),
+                )
+                    .into_response();
+            }
+        }
+    };
+    let hosts = inventory
+        .get("hosts")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let services = inventory
+        .get("services")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let host_addresses: std::collections::HashMap<String, String> = hosts
+        .iter()
+        .filter_map(|host| {
+            Some((
+                host.get("id")?.to_string().trim_matches('"').to_owned(),
+                host.get("address")?.as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+    let auxiliary = catalog
+        .get("auxiliary")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let exploits = catalog
+        .get("exploits")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let module_names = |items: &[Value], prefix: &str| -> Vec<String> {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|name| {
+                if name.starts_with("auxiliary/") || name.starts_with("exploit/") {
+                    name.to_owned()
+                } else {
+                    format!("{prefix}/{name}")
+                }
+            })
+            .collect()
+    };
+    let auxiliary_names = module_names(&auxiliary, "auxiliary");
+    let exploit_names = module_names(&exploits, "exploit");
     let mut matches = Vec::new();
     for service in services {
         let port = service.get("port").and_then(Value::as_u64).unwrap_or(0);
-        let name = service.get("name").and_then(Value::as_str).unwrap_or_default().to_lowercase();
-        let product = service.get("info").and_then(Value::as_str).unwrap_or_default().to_lowercase();
+        let name = service
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_lowercase();
+        let product = service
+            .get("info")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_lowercase();
+        let cpe = service
+            .get("cpe")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_lowercase();
+        let family = if port == 445 || name.contains("smb") || product.contains("samba") {
+            Some("smb")
+        } else if [80, 443, 8080, 8443].contains(&port) || name.contains("http") {
+            Some("http")
+        } else if port == 22 || name.contains("ssh") {
+            Some("ssh")
+        } else if port == 21 || name.contains("ftp") {
+            Some("ftp")
+        } else if port == 3389 || name.contains("rdp") {
+            Some("rdp")
+        } else {
+            None
+        };
         let mut candidates = Vec::new();
-        if port == 445 || name.contains("smb") || product.contains("samba") || product.contains("windows") {
-            candidates.push(json!({"path":"auxiliary/scanner/smb/smb_version","type":"auxiliary","reason":"SMB service or port 445 detected"}));
-        }
-        if port == 80 || port == 443 || name.contains("http") {
-            candidates.push(json!({"path":"auxiliary/scanner/http/http_version","type":"auxiliary","reason":"HTTP service or web port detected"}));
-        }
-        if port == 22 || name.contains("ssh") {
-            candidates.push(json!({"path":"auxiliary/scanner/ssh/ssh_version","type":"auxiliary","reason":"SSH service or port 22 detected"}));
-        }
-        if port == 21 || name.contains("ftp") {
-            candidates.push(json!({"path":"auxiliary/scanner/ftp/ftp_version","type":"auxiliary","reason":"FTP service or port 21 detected"}));
-        }
-        if port == 3389 || name.contains("rdp") {
-            candidates.push(json!({"path":"auxiliary/scanner/rdp/rdp_scanner","type":"auxiliary","reason":"RDP service or port 3389 detected"}));
+        if let Some(family) = family {
+            for path in auxiliary_names
+                .iter()
+                .filter(|path| path.contains("scanner") && path.contains(family))
+                .take(8)
+            {
+                candidates.push(json!({
+                    "path":path,
+                    "type":"auxiliary",
+                    "reason":format!("Framework scanner metadata matches observed {family} service")
+                }));
+            }
+            // Exploit candidates require a product/CPE fingerprint, not merely an open port.
+            let fingerprint = if !cpe.is_empty() {
+                cpe.split(':').rev().take(2).collect::<Vec<_>>().join("_")
+            } else {
+                String::new()
+            };
+            if !fingerprint.is_empty() {
+                let tokens: Vec<&str> = fingerprint
+                    .split(|character: char| !character.is_ascii_alphanumeric())
+                    .filter(|token| token.len() > 3)
+                    .collect();
+                for path in exploit_names.iter().filter(|path| {
+                    let path = path.to_lowercase();
+                    tokens.iter().any(|token| path.contains(token))
+                }).take(5) {
+                    candidates.push(json!({
+                        "path":path,
+                        "type":"exploit",
+                        "reason":"Framework exploit metadata shares a CPE product fingerprint; manual verification required"
+                    }));
+                }
+            }
         }
         if !candidates.is_empty() {
-            let host_id = service.get("host_id").map(|value| value.to_string().trim_matches('"').to_owned()).unwrap_or_default();
+            let host_id = service
+                .get("host_id")
+                .or_else(|| service.get("host"))
+                .map(|value| value.to_string().trim_matches('"').to_owned())
+                .unwrap_or_default();
             let address = host_addresses.get(&host_id).cloned().unwrap_or_default();
-            matches.push(json!({"host":address,"host_id":host_id,"port":port,"service":name,"candidates":candidates}));
+            matches.push(json!({
+                "host":address,
+                "host_id":host_id,
+                "port":port,
+                "service":name,
+                "banner":product,
+                "cpe":cpe,
+                "candidates":candidates
+            }));
         }
     }
-    Json(json!({"matches":matches,"source":"observed service names and ports","automatic_execution":false})).into_response()
+    Json(json!({
+        "matches":matches,
+        "source":"cached Framework module.auxiliary/module.exploits metadata matched against observed workspace service data",
+        "automatic_execution":false
+    }))
+    .into_response()
 }
