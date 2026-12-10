@@ -273,8 +273,6 @@ export function TaskSettingsView() {
                 </button>
               </div>
 
-              <label className="flex flex-col gap-1">
-                
           </section>
         </div>
 
