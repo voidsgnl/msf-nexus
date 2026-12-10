@@ -126,29 +126,38 @@ pub async fn list(
             {
                 match session.db_workspaces().await {
                     Ok(payload) => {
-                        framework_workspaces = payload
-                            .get("workspaces")
-                            .and_then(Value::as_array)
-                            .cloned()
-                            .unwrap_or_default();
-                        database_connected = true;
-                        database_driver = status
-                            .get("driver")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned);
-                        match session.db_current_workspace().await {
-                            Ok(current) => {
-                                framework_current_workspace = current
-                                    .get("workspace")
-                                    .and_then(Value::as_str)
-                                    .map(str::to_owned);
+                        if let Some(items) = payload.get("workspaces").and_then(Value::as_array) {
+                            framework_workspaces = items.clone();
+                            database_connected = true;
+                            database_driver = status
+                                .get("driver")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned);
+                            match session.db_current_workspace().await {
+                                Ok(current) => {
+                                    framework_current_workspace = current
+                                        .get("workspace")
+                                        .and_then(Value::as_str)
+                                        .map(str::to_owned);
+                                    if framework_current_workspace.is_none() {
+                                        database_error = Some(
+                                            "Framework database is connected, but the active workspace response was invalid."
+                                                .to_owned(),
+                                        );
+                                    }
+                                }
+                                Err(_) => {
+                                    database_error = Some(
+                                        "Framework database is connected, but its active workspace could not be read."
+                                            .to_owned(),
+                                    );
+                                }
                             }
-                            Err(_) => {
-                                database_error = Some(
-                                    "Framework database is connected, but its active workspace could not be read."
-                                        .to_owned(),
-                                );
-                            }
+                        } else {
+                            database_error = Some(
+                                "Framework database status succeeded, but its workspace inventory response was invalid."
+                                    .to_owned(),
+                            );
                         }
                     }
                     Err(_) => {
