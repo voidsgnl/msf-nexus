@@ -149,7 +149,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [operatorPreferences, setOperatorPreferences] = useState<OperatorPreferences>(DEFAULT_OPERATOR_PREFERENCES);
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [isHydrated, setIsHydrated] = useState(false);
-  const [safeMode, setSafeMode] = useState<boolean>(true);
+  const [safeMode, setSafeMode] = useState<boolean>(false);
   const [hosts, setHosts] = useState<TargetHost[]>([]);
   const [selectedHostIp, setSelectedHostIp] = useState<string>('');
   const [modules] = useState<NexusModule[]>([]);
@@ -794,7 +794,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const resetTaskSettings = () => {
     setTaskSettings(DEFAULT_TASK_SETTINGS);
-    void persistSafeMode(true);
+    void persistSafeMode(false);
   };
 
   const syncNow = () => {
