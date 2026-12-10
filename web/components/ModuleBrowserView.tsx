@@ -514,7 +514,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
                       className="inline-flex items-center gap-2 rounded border border-dark-outline-variant bg-dark-surface-container-high px-3 py-2 text-sm text-dark-on-surface disabled:opacity-40">
                       <ShieldCheck className="h-4 w-4" /> {checking ? 'Checking…' : 'Check'}
                     </button>
-                    <button type="button" onClick={() => void handleExecute()} disabled={running || loadingDetails || !['exploit', 'auxiliary', 'post', 'payload', 'evasion'].includes(selectedModule.type)}
+                    <button type="button" onClick={() => void handleExecute()} disabled={running || loadingDetails || !['exploit', 'auxiliary', 'post', 'payload'].includes(selectedModule.type)}
                       className="inline-flex items-center gap-2 rounded bg-dark-primary-container px-3 py-2 text-sm font-medium text-dark-on-primary-container disabled:opacity-50">
                       <Play className="h-4 w-4" /> {running ? 'Submitting…' : 'Run Module'}
                     </button>
