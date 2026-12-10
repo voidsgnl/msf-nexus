@@ -220,7 +220,7 @@ if [[ "$READY" -ne 1 ]]; then
   exit 1
 fi
 
-echo "[Nexus] Backend is ready; Framework RPC authentication and version verification succeeded."
+echo "[Nexus] Backend health check passed. Framework connectivity is verified separately by the authenticated engine status endpoint."
 echo
 echo "[3/3] Starting web application..."
 
@@ -231,8 +231,20 @@ if [[ ! -d "$WEB_DIR/node_modules" ]]; then
   (cd "$WEB_DIR" && "$BUN_BIN" install --frozen-lockfile)
 fi
 
+WEB_BUILD_STALE=0
 if [[ ! -s "$WEB_DIR/.next/BUILD_ID" || ! -f "$WEB_STANDALONE_DIR/server.js" ]]; then
-  echo "[Nexus] No production web build found; building it now..."
+  WEB_BUILD_STALE=1
+else
+  BUILD_TIME="$(stat -c %Y "$WEB_DIR/.next/BUILD_ID" 2>/dev/null || printf '0')"
+  LATEST_WEB_COMMIT_TIME="$(git -C "$ROOT_DIR" log -1 --format=%ct -- web 2>/dev/null || printf '0')"
+  if [[ "$LATEST_WEB_COMMIT_TIME" =~ ^[0-9]+$ && "$BUILD_TIME" =~ ^[0-9]+$ ]] &&
+     (( LATEST_WEB_COMMIT_TIME > BUILD_TIME )); then
+    WEB_BUILD_STALE=1
+  fi
+fi
+
+if [[ "$WEB_BUILD_STALE" -eq 1 ]]; then
+  echo "[Nexus] Production web build is missing or older than the latest web changes; rebuilding..."
   (cd "$WEB_DIR" && "$BUN_BIN" run build)
 fi
 
