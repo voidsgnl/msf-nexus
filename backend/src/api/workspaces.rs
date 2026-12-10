@@ -252,53 +252,10 @@ pub async fn create(
         _ => {}
     }
 
-    let database_status = match session.db_status().await {
-        Ok(status)
-            if status
-                .get("db")
-                .and_then(Value::as_str)
-                .is_some_and(|name| !name.is_empty()) =>
-            {
-                status
-            }
-        _ => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(serde_json::json!({"error": "Metasploit Framework database is not connected. Workspace was not created."})),
-            )
-                .into_response();
-        }
-    };
-    let _ = database_status;
-
-    let framework_workspaces = match session.db_workspaces().await {
-        Ok(payload) => payload
-            .get("workspaces")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default(),
-        Err(_) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(serde_json::json!({"error": "Could not retrieve Metasploit Framework workspaces."})),
-            )
-                .into_response();
-        }
-    };
-    let exists_in_framework = framework_workspaces
-        .iter()
-        .any(|workspace| workspace.get("name").and_then(Value::as_str) == Some(slug.as_str()));
-    if !exists_in_framework && session.db_add_workspace(&slug).await.is_err() {
+    if session.ensure_workspace_selected(&slug).await.is_err() {
         return (
             StatusCode::BAD_GATEWAY,
-            Json(serde_json::json!({"error": "Metasploit Framework rejected workspace creation."})),
-        )
-            .into_response();
-    }
-    if session.db_set_workspace(&slug).await.is_err() {
-        return (
-            StatusCode::BAD_GATEWAY,
-            Json(serde_json::json!({"error": "Workspace exists in Framework, but Framework could not select it."})),
+            Json(serde_json::json!({"error": "Metasploit Framework could not create or select the workspace. Check that its database is connected."})),
         )
             .into_response();
     }
