@@ -79,7 +79,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
     });
     let address = SocketAddr::from_str(&config.bind_address)?;
-    let listener = TcpListener::bind(address).await?;
+    let listener = TcpListener::bind(address).await.map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "Could not bind the MSF Nexus backend to {address}: {error}. Check whether another process is listening on that address."
+            ),
+        )
+    })?;
 
     tracing::info!(%address, "MSF Nexus backend listening");
 
