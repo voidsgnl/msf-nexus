@@ -5,8 +5,10 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-};
+}
+;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     auth::session_cookie,
@@ -23,6 +25,11 @@ pub struct CreateWorkspaceRequest {
 #[derive(Serialize)]
 pub struct WorkspaceListResponse {
     workspaces: Vec<WorkspaceRecord>,
+    framework_workspaces: Vec<Value>,
+    framework_current_workspace: Option<String>,
+    active_workspace_id: Option<String>,
+    database_connected: bool,
+    database_error: Option<String>,
 }
 
 fn operator_session(
@@ -99,10 +106,99 @@ pub async fn list(
         .workspaces
         .as_ref()
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let workspaces = store
+    let mut workspaces = store
         .list()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(WorkspaceListResponse { workspaces }))
+    let mut framework_workspaces = Vec::new();
+    let mut framework_current_workspace = None;
+    let mut database_connected = false;
+    let mut database_error = None;
+
+    if let Some(session) = state.engine.session.as_ref() {
+        match session.db_status().await {
+            Ok(status)
+                if status
+                    .get("db")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| !name.is_empty()) =>
+            {
+                match session.db_workspaces().await {
+                    Ok(payload) => {
+                        framework_workspaces = payload
+                            .get("workspaces")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default();
+                        database_connected = true;
+                        match session.db_current_workspace().await {
+                            Ok(current) => {
+                                framework_current_workspace = current
+                                    .get("workspace")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned);
+                            }
+                            Err(_) => {
+                                database_error = Some(
+                                    "Framework database is connected, but its active workspace could not be read."
+                                        .to_owned(),
+                                );
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        database_error = Some(
+                            "Framework database status succeeded, but workspace inventory is unavailable."
+                                .to_owned(),
+                        );
+                    }
+                }
+            }
+            Ok(_) => {
+                database_error = Some(
+                    "Metasploit Framework is connected, but its database is not connected."
+                        .to_owned(),
+                );
+            }
+            Err(_) => {
+                database_error = Some(
+                    "Metasploit database status is unavailable. Check the Framework database service."
+                        .to_owned(),
+                );
+            }
+        }
+    } else {
+        database_error = Some("Framework RPC session is unavailable.".to_owned());
+    }
+
+    let active_workspace_id = framework_current_workspace.as_ref().and_then(|current| {
+        workspaces
+            .iter()
+            .find(|workspace| workspace.slug == *current)
+            .map(|workspace| workspace.id.clone())
+    });
+    if let Some(active_id) = active_workspace_id.as_deref() {
+        if let Some(active) = store
+            .set_active(active_id)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        {
+            for workspace in &mut workspaces {
+                workspace.status = if workspace.id == active.id {
+                    "active".to_owned()
+                } else {
+                    "standby".to_owned()
+                };
+            }
+        }
+    }
+
+    Ok(Json(WorkspaceListResponse {
+        workspaces,
+        framework_workspaces,
+        framework_current_workspace,
+        active_workspace_id,
+        database_connected,
+        database_error,
+    }))
 }
 
 pub async fn create(
@@ -115,6 +211,13 @@ pub async fn create(
     }
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let Some(session) = state.engine.session.as_ref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({"error": "Framework RPC is not connected; workspace creation requires a live Framework database."})),
+        )
+            .into_response();
     };
     let Some(slug) = normalize_slug(&body.slug) else {
         return (
@@ -138,8 +241,76 @@ pub async fn create(
         .take(500)
         .collect::<String>();
 
+    match store.list() {
+        Ok(existing) if existing.iter().any(|workspace| workspace.slug == slug) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({"error": "A workspace with this slug already exists in Nexus."})),
+            )
+                .into_response();
+        }
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        _ => {}
+    }
+
+    let database_status = match session.db_status().await {
+        Ok(status)
+            if status
+                .get("db")
+                .and_then(Value::as_str)
+                .is_some_and(|name| !name.is_empty()) => status,
+        _ => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "Metasploit Framework database is not connected. Workspace was not created."})),
+            )
+                .into_response();
+        }
+    };
+    let _ = database_status;
+
+    let framework_workspaces = match session.db_workspaces().await {
+        Ok(payload) => payload
+            .get("workspaces")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({"error": "Could not retrieve Metasploit Framework workspaces."})),
+            )
+                .into_response();
+        }
+    };
+    let exists_in_framework = framework_workspaces.iter().any(|workspace| {
+        workspace.get("name").and_then(Value::as_str) == Some(slug.as_str())
+    });
+    if !exists_in_framework && session.db_add_workspace(&slug).await.is_err() {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error": "Metasploit Framework rejected workspace creation."})),
+        )
+            .into_response();
+    }
+    if session.db_set_workspace(&slug).await.is_err() {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error": "Workspace exists in Framework, but Framework could not select it."})),
+        )
+            .into_response();
+    }
+
     match store.create(&slug, body.cidr.trim(), &description) {
-        Ok(workspace) => (StatusCode::CREATED, Json(workspace)).into_response(),
+        Ok(workspace) => {
+            let active = store
+                .set_active(&workspace.id)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR);
+            match active {
+                Ok(Some(active)) => (StatusCode::CREATED, Json(active)).into_response(),
+                _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            }
+        }
         Err(rusqlite::Error::SqliteFailure(error, _))
             if error.code == rusqlite::ErrorCode::ConstraintViolation =>
         {
@@ -152,3 +323,60 @@ pub async fn create(
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
+
+pub async fn select(
+    State(state): State<AppState>,
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    let Some(store) = state.workspaces.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let workspace = match store.get(&workspace_id) {
+        Ok(Some(workspace)) => workspace,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let status = match session.db_status().await {
+        Ok(status)
+            if status
+                .get("db")
+                .and_then(Value::as_str)
+                .is_some_and(|name| !name.is_empty()) => status,
+        _ => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let _ = status;
+    let available = match session.db_workspaces().await {
+        Ok(payload) => payload
+            .get("workspaces")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.iter().any(|item| {
+                    item.get("name").and_then(Value::as_str) == Some(workspace.slug.as_str())
+                })
+            }),
+        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
+    };
+    if !available {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error": "This Nexus workspace does not exist in the connected Framework database."})),
+        )
+            .into_response();
+    }
+    if session.db_set_workspace(&workspace.slug).await.is_err() {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
+    match store.set_active(&workspace_id) {
+        Ok(Some(active)) => Json(active).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
