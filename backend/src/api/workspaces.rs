@@ -185,6 +185,28 @@ pub async fn list(
         database_error = Some("Framework RPC session is unavailable.".to_owned());
     }
 
+    // Mirror native Framework workspaces into Nexus's lightweight metadata
+    // registry so the dashboard can switch between existing Framework workspaces.
+    // This does not create or modify any Metasploit workspace.
+    for framework_workspace in &framework_workspaces {
+        let Some(name) = framework_workspace.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(slug) = normalize_slug(name) else {
+            continue;
+        };
+        if !workspaces.iter().any(|workspace| workspace.slug == slug) {
+            let _ = store.create(
+                &slug,
+                "",
+                "Imported from Metasploit Framework.",
+            );
+        }
+    }
+    workspaces = store
+        .list()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     let active_workspace_id = framework_current_workspace.as_ref().and_then(|current| {
         workspaces
             .iter()
