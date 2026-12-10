@@ -50,7 +50,7 @@ export function OperatorProfileView() {
             Operator &amp; Workspace Preferences
           </h1>
           <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Manage browser-persisted workspace scopes, operator console defaults, and guardrail posture.
+            Manage workspaces, operator console defaults, and engine preferences.
           </p>
         </div>
         <div className="flex items-center gap-gutter-xs">
@@ -128,7 +128,7 @@ export function OperatorProfileView() {
             <div className="flex items-center gap-2">
               <FolderOpen className="w-4 h-4 text-dark-primary" aria-hidden="true" />
               <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Workspace Scope Switcher
+                Workspace Switcher
               </h2>
             </div>
             <span className="font-mono text-mono-sm text-dark-on-surface-variant">
@@ -169,7 +169,7 @@ Framework-synchronized workspace registry
                       {ws.description}
                     </div>
                     <div className="font-mono text-mono-sm text-dark-on-surface mt-1">
-                      CIDR Scope: {ws.cidr}
+
                     </div>
                   </div>
                   <span
