@@ -179,6 +179,31 @@ pub async fn jobs(
     }
 }
 
+pub async fn hosts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineInventoryResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+
+    let Some(session) = state.engine.session.as_ref() else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+    if !session.is_authenticated().await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    match session.db_host_inventory().await {
+        Ok(items) => Ok(Json(EngineInventoryResponse {
+            inventory: "hosts_and_services",
+            items,
+        })),
+        Err(_) => {
+            tracing::warn!("Framework host and service inventory request failed");
+            Err(StatusCode::BAD_GATEWAY)
+        }
+    }
+}
+
 pub async fn stop_session(
     State(state): State<AppState>,
     axum::extract::Path((workspace_id, session_id)): axum::extract::Path<(String, u32)>,
