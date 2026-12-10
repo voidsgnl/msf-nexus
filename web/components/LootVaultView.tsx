@@ -1,15 +1,65 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, FileDown, FileText, KeyRound, Lock, Plus, Send, ShieldCheck, Upload, X } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
+import type { CredentialRecord, LootArtifact } from '@/lib/nexus-data';
 
 export function LootVaultView() {
-  const {
-    credentials,
-    addCredential,
-    lootFiles,
-  } = useNexus();
+  const { addCredential, lootFiles } = useNexus();
+  const [credentials, setCredentials] = useState<CredentialRecord[]>([]);
+  const [frameworkLoot, setFrameworkLoot] = useState<LootArtifact[]>([]);
+  const [inventoryState, setInventoryState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+
+  useEffect(() => {
+    let active = true;
+    const mask = (value: unknown) => {
+      const secret = typeof value === 'string' ? value : value == null ? '' : String(value);
+      if (!secret) return '—';
+      if (secret.length <= 8) return '•'.repeat(secret.length);
+      return `${secret.slice(0, 3)}••••••${secret.slice(-3)}`;
+    };
+    const load = async () => {
+      try {
+        const [credsResponse, lootResponse] = await Promise.all([
+          fetch('/api/engine/credentials', { cache: 'no-store' }),
+          fetch('/api/engine/loot', { cache: 'no-store' }),
+        ]);
+        if (!credsResponse.ok || !lootResponse.ok) throw new Error('Framework inventory unavailable');
+        const [credsPayload, lootPayload] = await Promise.all([credsResponse.json(), lootResponse.json()]);
+        const rawCreds = credsPayload.items?.creds ?? credsPayload.items?.credentials ?? [];
+        const rawLoot = lootPayload.items?.loots ?? lootPayload.items?.loot ?? [];
+        const mappedCreds: CredentialRecord[] = (Array.isArray(rawCreds) ? rawCreds : []).map((item: Record<string, unknown>, index: number) => {
+          const secret = item.pass ?? item.private ?? item.value;
+          const rawType = String(item.private_type ?? item.type ?? 'Credential').toLowerCase();
+          const type: CredentialRecord['type'] = rawType.includes('ntlm') ? 'NTLM Hash' : rawType.includes('sha') ? 'SHA-512 Hash' : rawType.includes('ssh') || String(secret ?? '').includes('OPENSSH') ? 'SSH Key' : 'API Token';
+          return {
+            id: String(item.id ?? `framework-cred-${index}`), num: index + 1,
+            sourceHost: String(item.host ?? item.address ?? 'Unknown host'),
+            port: Number(item.port ?? 0), proto: String(item.proto ?? ''),
+            service: String(item.service_name ?? item.service ?? 'unknown'),
+            account: String(item.user ?? item.username ?? '—'),
+            realm: String(item.realm ?? item.domain ?? ''), type,
+            valueMasked: mask(secret), status: item.active === false ? 'Unverified' : 'Verified',
+          };
+        });
+        const mappedLoot: LootArtifact[] = (Array.isArray(rawLoot) ? rawLoot : []).map((item: Record<string, unknown>, index: number) => ({
+          id: String(item.id ?? `framework-loot-${index}`),
+          filename: String(item.name ?? item.filename ?? item.type ?? 'Framework loot'),
+          size: item.size ? String(item.size) : '—',
+          sourceHost: String(item.host ?? item.address ?? 'Unknown host'),
+          preview: String(item.info ?? item.path ?? item.type ?? 'Framework loot record'),
+        }));
+        if (active) { setCredentials(mappedCreds); setFrameworkLoot(mappedLoot); setInventoryState('ready'); }
+      } catch {
+        if (active) setInventoryState('unavailable');
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, []);
+
+  const displayedLoot = [...frameworkLoot, ...lootFiles];
 
   const [selectedCredId, setSelectedCredId] = useState<string>(credentials[0]?.id || '');
   const [filterText, setFilterText] = useState('');
@@ -46,20 +96,20 @@ export function LootVaultView() {
     credentials.find((c) => c.id === selectedCredId) || credentials[0];
 
 
-  if (!selectedCred && lootFiles.length === 0) {
+  if (!selectedCred && displayedLoot.length === 0) {
     return (
       <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
         <div>
           <h1 className="font-headline text-headline-lg text-dark-on-surface">Loot &amp; Credentials</h1>
           <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Collected artifacts and credentials reported by the connected Framework.
+            Live credentials and loot metadata from the selected Framework database workspace.
           </p>
         </div>
         <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
           <Lock className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
           <h2 className="font-headline text-title-md text-dark-on-surface">No loot or credentials</h2>
           <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
-            No artifacts or credential records have been retrieved for this workspace.
+            {inventoryState === 'loading' ? 'Loading live Framework database records…' : inventoryState === 'unavailable' ? 'Framework credential and loot inventory could not be loaded. Check the Framework connection and database workspace.' : 'No credential or loot records were returned by the connected Framework.'}
           </p>
         </section>
       </main>
@@ -133,7 +183,7 @@ export function LootVaultView() {
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Import Loot</span>
+            <span>Import Local Loot</span>
           </button>
           <button
             type="button"
@@ -141,7 +191,7 @@ export function LootVaultView() {
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Add Credential</span>
+            <span>Add Local Record</span>
           </button>
           <button
             type="button"
@@ -150,12 +200,12 @@ export function LootVaultView() {
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm cursor-not-allowed whitespace-nowrap shrink-0 opacity-60"
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Verification Unavailable</span>
+            <span>Framework Records</span>
           </button>
         </div>
       </div>
 
-      {/* 4 Summary Cards */}
+      <div className="text-[11px] text-dark-on-surface-variant">{inventoryState === 'ready' ? 'Framework database connected · live inventory' : inventoryState === 'loading' ? 'Connecting to Framework database…' : 'Framework inventory unavailable'}</div>\n\n      {/* 4 Summary Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-sm">
         <article className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex items-start justify-between gap-2">
           <div>
@@ -214,7 +264,7 @@ export function LootVaultView() {
             <span>Loot Files</span>
           </div>
           <div className="font-headline text-[22px] leading-7 font-bold text-dark-on-surface tabular-nums mt-1">
-            {lootFiles.length} Collected
+            {displayedLoot.length} Collected
           </div>
           <div className="font-label text-label-sm text-dark-on-surface-variant mt-0.5">
             SAM dump, shadow, config, env files
@@ -446,9 +496,9 @@ export function LootVaultView() {
 
           <section className="flex-1 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
             <h2 className="font-headline text-title-sm text-dark-on-surface">
-              Collected Loot Files ({lootFiles.length})
+              Collected Loot Files ({displayedLoot.length})
             </h2>
-            {lootFiles.map((file) => (
+            {displayedLoot.map((file) => (
               <button
                 key={file.id}
                 type="button"
