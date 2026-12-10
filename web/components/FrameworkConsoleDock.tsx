@@ -14,6 +14,7 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<ConsoleStatus>('connecting');
   const [lines, setLines] = useState<string[]>([]);
+  const [taskStreamLabel, setTaskStreamLabel] = useState<string | null>(null);
   const [command, setCommand] = useState('');
   const socketRef = useRef<WebSocket | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -89,6 +90,30 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [lines, open]);
 
+  useEffect(() => {
+    const handleTaskStream = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        taskId?: string;
+        selected?: boolean;
+        data?: string;
+        line?: string;
+        jobs_l?: unknown;
+      }>).detail;
+      if (detail.taskId) setTaskStreamLabel(detail.taskId);
+      if (detail.selected && detail.taskId) {
+        appendLines('[*] Live Worker Stream attached to Task #' + detail.taskId);
+      }
+      if (detail.line) appendLines(detail.line);
+      if (detail.data) appendLines(detail.data);
+      if (detail.jobs_l) {
+        appendLines('msf6 > jobs -l');
+        appendLines(JSON.stringify(detail.jobs_l, null, 2));
+      }
+    };
+    window.addEventListener('nexus-task-stream', handleTaskStream);
+    return () => window.removeEventListener('nexus-task-stream', handleTaskStream);
+  }, [appendLines]);
+
   const displayStatus: ConsoleStatus = !engineConnected || !workspace ? 'offline' : status;
 
   const sendCommand = () => {
@@ -105,7 +130,7 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
           <header className="px-gutter-md py-2 border-b border-dark-outline-variant flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <span className="font-label text-label-md text-dark-on-surface">Framework Console</span>
+              <span className="font-label text-label-md text-dark-on-surface">{taskStreamLabel ? `Live Worker Stream — Task #${taskStreamLabel}` : "Framework Console"}</span>
               <span className={`font-mono text-mono-sm ${displayStatus === 'connected' ? 'text-success' : 'text-warning'}`}>
                 {displayStatus === 'connected' ? 'Connected' : displayStatus === 'connecting' ? 'Connecting…' : 'Unavailable'}
               </span>
@@ -164,7 +189,7 @@ export function FrameworkConsoleDock({ workspace, engineConnected }: FrameworkCo
         aria-expanded={open}
       >
         {displayStatus === 'connected' ? <Wifi className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <WifiOff className="w-3.5 h-3.5 text-warning" aria-hidden="true" />}
-        <span className="font-label text-label-sm">Framework Console</span>
+        <span className="font-label text-label-sm">{taskStreamLabel ? `Task #${taskStreamLabel} · Framework Console` : "Framework Console"}</span>
         {open ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />}
       </button>
     </div>
