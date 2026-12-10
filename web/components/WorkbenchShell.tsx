@@ -70,6 +70,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   const [searchFocused, setSearchFocused] = useState(false);
   const [authActionError, setAuthActionError] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<'checking' | 'connected' | 'not_configured' | 'unauthenticated' | 'unsupported_protocol' | 'unavailable'>('checking');
+  const [databaseStatus, setDatabaseStatus] = useState<'checking' | 'connected' | 'disconnected' | 'unavailable'>('checking');
+  const [databaseDriver, setDatabaseDriver] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeSessionCount = useMemo(
@@ -142,6 +144,35 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
 
     void loadEngineStatus();
     const interval = window.setInterval(loadEngineStatus, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadDatabaseStatus = async () => {
+      try {
+        const response = await fetch('/api/workspaces', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Framework database status unavailable');
+        const payload = await response.json() as {
+          database_connected?: boolean;
+          database_driver?: string | null;
+        };
+        if (!active) return;
+        setDatabaseStatus(payload.database_connected ? 'connected' : 'disconnected');
+        setDatabaseDriver(payload.database_driver ?? null);
+      } catch {
+        if (active) {
+          setDatabaseStatus('unavailable');
+          setDatabaseDriver(null);
+        }
+      }
+    };
+
+    void loadDatabaseStatus();
+    const interval = window.setInterval(loadDatabaseStatus, 15000);
     return () => {
       active = false;
       window.clearInterval(interval);
@@ -472,10 +503,21 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
               }</span>
             </span>
           </div>
-          <div className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant">
+          <div
+            className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant"
+            title={databaseStatus === 'disconnected' ? 'Framework RPC is reachable, but the Framework database is not connected.' : undefined}
+          >
             <Database className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Data: <span className="text-dark-on-surface">No live data source</span>
+              DB: <span className={databaseStatus === 'connected' ? 'text-success' : 'text-warning'}>
+                {databaseStatus === 'checking'
+                  ? 'Checking…'
+                  : databaseStatus === 'connected'
+                    ? `${databaseDriver ? databaseDriver.toUpperCase() : 'Framework'} connected`
+                    : databaseStatus === 'disconnected'
+                      ? 'Disconnected'
+                      : 'Unavailable'}
+              </span>
             </span>
           </div>
           <Link
