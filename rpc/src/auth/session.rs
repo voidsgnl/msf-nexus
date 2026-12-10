@@ -150,6 +150,33 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::db::current_workspace(&self.client, &token).await
     }
 
+    /// Select the Framework workspace and enqueue a generated reconnaissance command
+    /// while holding one RPC operation lock, preventing workspace-switch interleaving.
+    pub async fn execute_recon_in_workspace(
+        &self,
+        workspace: &str,
+        command: &str,
+    ) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::db::set_workspace(&self.client, &token, workspace).await?;
+        let created = methods::console::create(&self.client, &token).await?;
+        let console_id = created
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| created.get("id").and_then(Value::as_i64).map(|id| id.to_string()))
+            .ok_or_else(|| RpcError::Decode("console.create returned no console identifier.".to_owned()))?;
+        methods::console::write(&self.client, &token, &console_id, &format!("{command}\\n")).await?;
+        Ok(serde_json::json!({"console_id": console_id}))
+    }
+
     pub async fn console_create(&self) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
         let token = self
