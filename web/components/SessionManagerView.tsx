@@ -24,11 +24,8 @@ export function SessionManagerView() {
     selectedSessionId,
     setSelectedSessionId,
     closeSession,
-    closeAllSessions,
-    restoreSessions,
     listeners,
-    addListener,
-    pushActivity,
+    refreshFrameworkInventory,
   } = useNexus();
 
   const [filterText, setFilterText] = useState('');
@@ -371,7 +368,7 @@ export function SessionManagerView() {
               </div>
               <div className="pt-2 border-t border-dark-outline-variant/60 font-body text-body-sm text-dark-on-surface-variant">
                 Interactive session commands are unavailable until the authenticated Framework console bridge is connected.
-              </div>       </form>
+              </div>
             </div>
           </section>
         </div>
