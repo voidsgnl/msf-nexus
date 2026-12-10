@@ -1,6 +1,7 @@
 //! HTTP API composition.
 
 mod auth;
+mod console;
 mod domain;
 mod engine;
 mod health;
@@ -45,6 +46,7 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/healthz", get(health::health))
+        .route("/ws/console", get(console::socket))
         .route("/metrics", get(health::metrics))
         .route("/api/v1/engine/status", get(engine::status))
         .route(
