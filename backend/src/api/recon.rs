@@ -482,6 +482,7 @@ pub async fn execute(
     let tasks = state.recon_tasks.clone();
     let events = state.recon_events.clone();
     let queue_gate = state.recon_queue_gate.clone();
+    let safety_gate = state.safety_gate.clone();
     let workspace_slug = workspace.slug;
     tokio::spawn(async move {
         run_queued_task(
@@ -492,6 +493,7 @@ pub async fn execute(
             tasks,
             events,
             queue_gate,
+            safety_gate,
         )
         .await;
     });
@@ -510,6 +512,7 @@ async fn run_queued_task(
     tasks: Arc<tokio::sync::RwLock<Vec<Value>>>,
     events: tokio::sync::broadcast::Sender<String>,
     queue_gate: Arc<tokio::sync::Mutex<()>>,
+    safety_gate: Arc<tokio::sync::Mutex<()>>,
 ) {
     loop {
         let gate = queue_gate.lock().await;
@@ -530,6 +533,7 @@ async fn run_queued_task(
         if active == 0 && oldest_queued.as_deref() == Some(task_id.as_str()) {
             update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
             drop(gate);
+            let _safety_guard = safety_gate.lock().await;
             let console = match session
                 .execute_recon_in_workspace(&workspace, &command)
                 .await
