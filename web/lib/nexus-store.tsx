@@ -66,7 +66,7 @@ interface NexusContextValue {
   themeMode: 'dark' | 'light';
   setThemeMode: (mode: 'dark' | 'light') => void;
   workspace: WorkspaceId | '';
-  setWorkspace: (w: WorkspaceId) => void;
+  setWorkspace: (w: WorkspaceId) => Promise<void>;
   workspaces: WorkspaceRecord[];
   addWorkspace: (workspace: WorkspaceRecord) => void;
   operatorPreferences: OperatorPreferences;
@@ -177,8 +177,20 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     alerts, activityLog, vulnerabilities, listeners, threatTags,
   ]);
 
-  const switchWorkspace = (nextWorkspace: WorkspaceId) => {
+  const switchWorkspace = async (nextWorkspace: WorkspaceId): Promise<void> => {
     if (nextWorkspace === workspace) return;
+    const response = await fetch(
+      `/api/workspaces/${encodeURIComponent(nextWorkspace)}/select`,
+      {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': await csrfToken() },
+        cache: 'no-store',
+      }
+    );
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      throw new Error(payload.error ?? 'Framework workspace selection failed.');
+    }
     const currentData = currentWorkspaceData();
     const nextData = workspaceData[nextWorkspace] ?? emptyWorkspaceData();
 
@@ -370,6 +382,8 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
             status: 'active' | 'standby' | 'archived';
             description: string;
           }>;
+          active_workspace_id?: string | null;
+          database_connected?: boolean;
         };
         if (!active || !Array.isArray(payload.workspaces)) return;
         const records: WorkspaceRecord[] = payload.workspaces.map((item) => ({
@@ -386,8 +400,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         }));
         setWorkspaces(records);
         setWorkspace((current) => {
-          if (current && records.some((item) => item.id === current)) return current;
-          return records[0]?.id ?? '';
+          const activeId = payload.active_workspace_id;
+          if (activeId && records.some((item) => item.id === activeId)) {
+            return activeId as WorkspaceId;
+          }
+          if (payload.database_connected === false) return '';
+          return current && records.some((item) => item.id === current) ? current : '';
         });
       } catch {
         // Keep browser-local records when the workspace service is unavailable.
