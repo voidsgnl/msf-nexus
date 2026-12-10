@@ -42,6 +42,18 @@ fn is_read_only_command(input: &str) -> bool {
 }
 
 fn authenticated(state: &AppState, headers: &HeaderMap) -> bool {
+    let origin = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok());
+    let host = headers.get(header::HOST).and_then(|value| value.to_str().ok());
+    let same_host_origin = origin.zip(host).is_some_and(|(origin, host)| {
+        let origin_host = origin
+            .split_once("://")
+            .map(|(_, authority)| authority.split(':').next().unwrap_or_default());
+        let request_host = host.split(':').next().unwrap_or_default();
+        origin_host.is_some_and(|origin_host| !origin_host.is_empty() && origin_host == request_host)
+    });
+    if !same_host_origin {
+        return false;
+    }
     let Some(auth) = state.operator_auth.as_ref() else {
         return false;
     };
