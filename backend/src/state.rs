@@ -319,7 +319,6 @@ impl WorkspaceStore {
                     id: row.get(0)?,
                     slug: row.get(1)?,
                     display_name: row.get(2)?,
-                    cidr: row.get(3)?,
                     status: row.get(4)?,
                     description: row.get(5)?,
                 })
