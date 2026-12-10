@@ -234,7 +234,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
               .filter((item: unknown): item is Record<string, unknown> =>
                 typeof item === 'object' &&
                 item !== null &&
-                typeof (item as Record<string, unknown>).name === 'string' &&
+                typeof (item as Record<string, unknown>).name === 'string'
               )
               .map((item: Record<string, unknown>) => {
                 const name = item.name as string;
