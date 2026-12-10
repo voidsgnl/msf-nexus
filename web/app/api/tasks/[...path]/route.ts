@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 function validTaskPath(parts: string[]): boolean {
   if (parts.length === 2 && parts[1] === 'tasks') return true;
-  if (parts.length === 3 && parts[1] === 'tasks' && ['schedule', 'triggers'].includes(parts[2])) return true;
+  if (parts.length === 3 && parts[1] === 'tasks' && ['schedule', 'triggers', 'controls', 'settings'].includes(parts[2])) return true;
   if (parts.length === 4 && parts[1] === 'tasks' && /^task-[a-f0-9-]+$/.test(parts[2]) && parts[3] === 'action') return true;
   return false;
 }
