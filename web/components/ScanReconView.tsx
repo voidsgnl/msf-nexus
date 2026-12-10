@@ -138,6 +138,9 @@ export function ScanReconView() {
           }
         }
         setReconTasks(incomingTasks);
+        if (incomingTasks.some((task) => task.status === 'RUNNING')) {
+          void refreshFrameworkInventory();
+        }
       }
       if (moduleResponse.ok) {
         const payload = await moduleResponse.json() as { matches?: Array<{ host?: unknown; port?: number; candidates?: Array<{ path?: string }> }> };
