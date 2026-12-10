@@ -180,8 +180,13 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .ok_or_else(|| {
                 RpcError::Decode("console.create returned no console identifier.".to_owned())
             })?;
-        methods::console::write(&self.client, &token, &console_id, &format!("{command}\\n"))
-            .await?;
+        if let Err(error) =
+            methods::console::write(&self.client, &token, &console_id, &format!("{command}\\n"))
+                .await
+        {
+            let _ = methods::console::destroy(&self.client, &token, &console_id).await;
+            return Err(error);
+        }
         Ok(serde_json::json!({"console_id": console_id}))
     }
 
