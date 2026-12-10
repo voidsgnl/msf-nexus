@@ -1056,6 +1056,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Refresh the live Framework inventory after the backend selects a workspace.
+  useEffect(() => {
+    if (!isHydrated || !workspace) return;
+    void refreshFrameworkInventory();
+  }, [isHydrated, workspace]);
+
   const updateVulnerabilityStatus = (id: string, status: VulnerabilityFinding['status']) => {
     setVulnerabilities((prev) => prev.map((v) => (v.id === id ? { ...v, status } : v)));
     if (workspace) {
