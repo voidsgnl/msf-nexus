@@ -196,7 +196,7 @@ export const DEFAULT_TASK_SETTINGS: TaskEngineSettings = {
   threadsPerModule: 16,
   queuePolicy: 'priority',
   workerMemoryCapMb: 2048,
-  enforceSafeMode: true,
+  enforceSafeMode: false,
   packetRateLimit: 100,
   excludedCidrs: '',
   jobTimeoutMin: 45,
