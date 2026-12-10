@@ -992,7 +992,8 @@ fn apply_queue_control(workspace_id: &str, action: &str) -> Result<(), StatusCod
             db.execute(
                 "DELETE FROM nexus_tasks WHERE workspace_id=?1 AND status IN ('completed','failed','terminated','cancelled')",
                 params![workspace_id],
-            ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            )
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         }
         _ => return Err(StatusCode::BAD_REQUEST),
     }
