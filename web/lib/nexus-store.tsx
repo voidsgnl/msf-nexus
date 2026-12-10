@@ -112,7 +112,6 @@ interface NexusContextValue {
   operations: NexusOperation[];
   refreshOperations: () => Promise<void>;
   createOperation: (target: string, port: number, threads: number) => Promise<NexusOperation>;
-  approveOperation: (operationId: string) => Promise<NexusOperation>;
   dispatchOperation: (operationId: string) => Promise<NexusOperation>;
   cancelOperation: (operationId: string) => Promise<NexusOperation>;
   vulnerabilities: VulnerabilityFinding[];
@@ -920,8 +919,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     return payload;
   };
 
-  const approveOperation = (operationId: string) =>
-    operationAction(operationId, 'approve');
   const dispatchOperation = (operationId: string) =>
     operationAction(operationId, 'dispatch');
   const cancelOperation = (operationId: string) =>
@@ -1209,7 +1206,6 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         operations,
         refreshOperations,
         createOperation,
-        approveOperation,
         dispatchOperation,
         cancelOperation,
         vulnerabilities,
