@@ -1,4 +1,4 @@
-//! Typed allowlisted Framework module operations.
+//! Typed Metasploit Framework module discovery and execution RPC operations.
 
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Map, Value};
