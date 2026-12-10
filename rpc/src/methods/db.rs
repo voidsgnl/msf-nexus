@@ -242,7 +242,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            requests[7].params[0].clone().into_value(),
+            requests[5].params[0].clone().into_value(),
             json!("assessment_one")
         );
         assert_eq!(
@@ -250,7 +250,7 @@ mod tests {
             json!("assessment_one")
         );
         assert_eq!(
-            requests[5].params[0].clone().into_value(),
+            requests[7].params[0].clone().into_value(),
             json!("assessment_one")
         );
     }
