@@ -112,7 +112,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
             <Code2 className="w-5 h-5 text-dark-primary" aria-hidden="true" />
             <div>
               <h2 className="font-headline text-title-md text-dark-on-surface">Framework Candidate Modules</h2>
-              <p className="font-body text-body-xs text-dark-on-surface-variant">Read-only candidates matched from this workspace's observed services and cached Metasploit module metadata. Nothing is executed here.</p>
+              <p className="font-body text-body-xs text-dark-on-surface-variant">Read-only candidates matched from this workspace&apos;s observed services and cached Metasploit module metadata. Nothing is executed here.</p>
             </div>
           </div>
           <input
