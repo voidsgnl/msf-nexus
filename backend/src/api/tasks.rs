@@ -2,7 +2,7 @@
 //! Only allowlisted, non-destructive enumeration commands may be scheduled here.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -48,6 +48,15 @@ impl Drop for TaskPermit {
             }
         }
     }
+}
+
+fn framework_job_ids(value: &Value) -> HashSet<String> {
+    value
+        .get("jobs")
+        .and_then(Value::as_object)
+        .or_else(|| value.as_object())
+        .map(|jobs| jobs.keys().map(|id| id.trim_start_matches("job_").to_owned()).collect())
+        .unwrap_or_default()
 }
 
 fn parse_progress(output: &str) -> Option<f64> {
@@ -267,7 +276,7 @@ pub async fn schedule(
     let Some(workspaces) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let workspace = match workspaces.get(&workspace_id) {
+    let _workspace = match workspaces.get(&workspace_id) {
         Ok(Some(w)) => w,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -496,6 +505,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
     }
 
     let jobs_l = session.jobs().await.unwrap_or_else(|_| json!({}));
+    let jobs_before = framework_job_ids(&jobs_l);
     emit(json!({
         "event": "task.started",
         "workspace_id": workspace_id,
@@ -535,6 +545,29 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
             let mut output = String::new();
             while idle_polls < 3 {
                 tokio::time::sleep(Duration::from_millis(800)).await;
+                // Associate a Framework background job only when this dispatch
+                // introduced exactly one previously unseen job. This avoids
+                // guessing when unrelated operator activity creates multiple jobs.
+                let current_jobs = session.jobs().await.unwrap_or_else(|_| json!({}));
+                let new_jobs: Vec<String> = framework_job_ids(&current_jobs)
+                    .difference(&jobs_before)
+                    .cloned()
+                    .collect();
+                if new_jobs.len() == 1 {
+                    let job_id = &new_jobs[0];
+                    if let Ok(db) = connection() {
+                        let _ = db.execute(
+                            "UPDATE nexus_tasks SET framework_job_id=?2 WHERE id=?1 AND framework_job_id IS NULL",
+                            params![task_id, job_id],
+                        );
+                    }
+                    emit(json!({
+                        "event": "task.job_attached",
+                        "workspace_id": workspace_id,
+                        "task_id": task_id,
+                        "framework_job_id": job_id
+                    }));
+                }
                 match session.console_read(&console_id).await {
                     Ok(value) => {
                         if let Some(data) = value.get("data").and_then(Value::as_str) {
