@@ -219,7 +219,13 @@ impl<T: RpcTransport> FrameworkSession<T> {
     /// Retrieve the native module catalog for one Framework module type.
     pub async fn module_list(&self, module_type: &str) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
-        let token = self.token.read().await.as_ref().cloned().ok_or(RpcError::Authentication)?;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
         methods::module::list(&self.client, &token, module_type).await
     }
 

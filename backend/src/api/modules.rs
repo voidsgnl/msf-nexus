@@ -19,21 +19,37 @@ pub struct ModuleRequest {
     datastore: Map<String, Value>,
 }
 
-fn operator_session(state: &AppState, headers: &HeaderMap, require_csrf: bool) -> Result<(), StatusCode> {
-    let auth = state.operator_auth.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let cookie = headers.get(header::COOKIE).and_then(|value| value.to_str().ok());
+fn operator_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    require_csrf: bool,
+) -> Result<(), StatusCode> {
+    let auth = state
+        .operator_auth
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let cookie = headers
+        .get(header::COOKIE)
+        .and_then(|value| value.to_str().ok());
     let session_id = session_cookie(cookie);
     if require_csrf {
-        let csrf = headers.get("x-csrf-token").and_then(|value| value.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), csrf).map_err(|_| StatusCode::UNAUTHORIZED)?;
+        let csrf = headers
+            .get("x-csrf-token")
+            .and_then(|value| value.to_str().ok());
+        auth.validate_csrf(session_id.as_deref(), csrf)
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
     } else {
-        auth.validate(session_id.as_deref()).map_err(|_| StatusCode::UNAUTHORIZED)?;
+        auth.validate(session_id.as_deref())
+            .map_err(|_| StatusCode::UNAUTHORIZED)?;
     }
     Ok(())
 }
 
 fn valid_module_type(value: &str) -> bool {
-    matches!(value, "auxiliary" | "exploit" | "post" | "payload" | "encoder" | "nop" | "evasion")
+    matches!(
+        value,
+        "auxiliary" | "exploit" | "post" | "payload" | "encoder" | "nop" | "evasion"
+    )
 }
 
 fn valid_module_name(value: &str) -> bool {
@@ -43,13 +59,18 @@ fn valid_module_name(value: &str) -> bool {
         && !value.contains("..")
         && value.split('/').all(|part| {
             !part.is_empty()
-                && part.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+                && part
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
         })
 }
 
 fn validate_request(body: &ModuleRequest) -> Result<(), (StatusCode, &'static str)> {
     if !valid_module_type(&body.module_type) {
-        return Err((StatusCode::BAD_REQUEST, "Unsupported Framework module type."));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Unsupported Framework module type.",
+        ));
     }
     if !valid_module_name(&body.name) {
         return Err((StatusCode::BAD_REQUEST, "Invalid Framework module path."));
@@ -59,10 +80,14 @@ fn validate_request(body: &ModuleRequest) -> Result<(), (StatusCode, &'static st
 
 fn rpc_error(error: impl std::fmt::Display) -> Response {
     tracing::warn!(%error, "Framework module RPC request failed");
-    (StatusCode::BAD_GATEWAY, Json(serde_json::json!({
-        "error": "Metasploit Framework rejected or could not complete the module request.",
-        "detail": error.to_string()
-    }))).into_response()
+    (
+        StatusCode::BAD_GATEWAY,
+        Json(serde_json::json!({
+            "error": "Metasploit Framework rejected or could not complete the module request.",
+            "detail": error.to_string()
+        })),
+    )
+        .into_response()
 }
 
 pub async fn catalog(
@@ -74,13 +99,19 @@ pub async fn catalog(
         return status.into_response();
     }
     if !valid_module_type(&module_type) {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "Unsupported Framework module type."}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "Unsupported Framework module type."})),
+        )
+            .into_response();
     }
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session.module_list(&module_type).await {
-        Ok(items) => Json(serde_json::json!({"module_type": module_type, "modules": items})).into_response(),
+        Ok(items) => {
+            Json(serde_json::json!({"module_type": module_type, "modules": items})).into_response()
+        }
         Err(error) => rpc_error(error),
     }
 }
@@ -139,7 +170,10 @@ pub async fn check(
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    match session.module_check(&body.module_type, &body.name, body.datastore).await {
+    match session
+        .module_check(&body.module_type, &body.name, body.datastore)
+        .await
+    {
         Ok(result) => Json(result).into_response(),
         Err(error) => rpc_error(error),
     }
@@ -159,7 +193,10 @@ pub async fn execute(
     let Some(session) = state.engine.session.as_ref() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    match session.module_execute(&body.module_type, &body.name, body.datastore).await {
+    match session
+        .module_execute(&body.module_type, &body.name, body.datastore)
+        .await
+    {
         Ok(result) => Json(result).into_response(),
         Err(error) => rpc_error(error),
     }
@@ -181,7 +218,15 @@ mod tests {
 
     #[test]
     fn module_types_cover_framework_catalog_groups() {
-        for value in ["auxiliary", "exploit", "post", "payload", "encoder", "nop", "evasion"] {
+        for value in [
+            "auxiliary",
+            "exploit",
+            "post",
+            "payload",
+            "encoder",
+            "nop",
+            "evasion",
+        ] {
             assert!(valid_module_type(value));
         }
         assert!(!valid_module_type("console"));
