@@ -5,5 +5,6 @@
 
 pub mod auth;
 pub mod core;
+pub mod db;
 pub mod inventory;
 pub mod module;
