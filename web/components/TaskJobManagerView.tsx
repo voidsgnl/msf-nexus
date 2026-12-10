@@ -63,7 +63,7 @@ export function TaskJobManagerView() {
   }, [csrf]);
 
   const refresh = useCallback(async () => {
-    if (!workspace) { setRows([]); return; }
+    if (!workspace) return;
     const response = await fetch('/api/tasks/' + encodeURIComponent(workspace) + '/tasks', { cache: 'no-store' });
     if (!response.ok) throw new Error('Task inventory could not be loaded.');
     const data = await response.json() as { tasks?: Array<Record<string, unknown>>; framework_jobs?: Record<string, unknown> };
