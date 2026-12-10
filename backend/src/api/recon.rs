@@ -501,6 +501,7 @@ async fn run_task(
 ) {
     let mut output = String::new();
     let mut saw_busy = false;
+    let mut idle_polls = 0u8;
     let mut finished = false;
     for _ in 0..3600 {
         sleep(Duration::from_millis(500)).await;
@@ -529,11 +530,12 @@ async fn run_task(
             .and_then(Value::as_bool)
             .unwrap_or(true);
         saw_busy |= busy;
+        if busy { idle_polls = 0; } else { idle_polls = idle_polls.saturating_add(1); }
         let hosts_alive = output.matches("Nmap scan report for").count() as u64;
         let completion_marker = output.contains("Nmap done")
             || output.contains("Auxiliary module execution completed")
             || output.contains("Auxiliary module execution finished");
-        let complete = !busy && (saw_busy || completion_marker);
+        let complete = !busy && (saw_busy || completion_marker || !output.is_empty() || idle_polls >= 4);
         let progress = if complete {
             Some(100)
         } else {
