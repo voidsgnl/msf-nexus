@@ -202,6 +202,61 @@ pub async fn execute(
     }
 }
 
+#[derive(Deserialize)]
+pub struct ModuleRunRequest {
+    uuid: String,
+}
+
+fn valid_run_uuid(value: &str) -> bool {
+    value.len() == 24 && value.chars().all(|ch| ch.is_ascii_alphanumeric())
+}
+
+/// Retrieve the current state or completed output for a Framework module run.
+pub async fn results(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<ModuleRunRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    if !valid_run_uuid(&body.uuid) {
+        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({
+            "error": "A valid 24-character Framework module run UUID is required."
+        }))).into_response();
+    }
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    match session.module_results(&body.uuid).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => rpc_error(error),
+    }
+}
+
+/// Acknowledge a completed module run so Framework can release its result buffer.
+pub async fn ack(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<ModuleRunRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    if !valid_run_uuid(&body.uuid) {
+        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({
+            "error": "A valid 24-character Framework module run UUID is required."
+        }))).into_response();
+    }
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    match session.module_ack(&body.uuid).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => rpc_error(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,5 +285,12 @@ mod tests {
             assert!(valid_module_type(value));
         }
         assert!(!valid_module_type("console"));
+    }
+
+    #[test]
+    fn module_run_uuid_requires_twenty_four_alphanumeric_characters() {
+        assert!(valid_run_uuid("0123456789abcdefghijklmn"));
+        assert!(!valid_run_uuid("short"));
+        assert!(!valid_run_uuid("0123456789abcdefghijklm!"));
     }
 }
