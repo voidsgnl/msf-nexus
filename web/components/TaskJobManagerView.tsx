@@ -19,9 +19,7 @@ export function TaskJobManagerView() {
 
   const [selectedTaskId, setSelectedTaskId] = useState<number>(tasks[0]?.id || 0);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [taskName, setTaskName] = useState('');
   const [taskScope, setTaskScope] = useState('');
-  const [taskPriority, setTaskPriority] = useState<'High' | 'Medium' | 'Normal' | 'Low'>('Normal');
   const [triggerSavedMsg, setTriggerSavedMsg] = useState<string | null>(null);
   const [streamExtras, setStreamExtras] = useState<string[]>([]);
 
@@ -78,15 +76,15 @@ export function TaskJobManagerView() {
       <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-label text-label-md text-dark-on-surface-variant tabular-nums">
           <span>
-            Running Records: <strong className="text-success">{runningCount}</strong>
+            Running Jobs: <strong className="text-success">{runningCount}</strong>
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
-            Scheduled Tasks: <strong className="text-dark-on-surface">{tasks.length}</strong>
+            Framework Jobs: <strong className="text-dark-on-surface">{tasks.length}</strong>
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
-            Completed Records: <strong className="text-dark-on-surface">{completedCount}</strong>
+            Completed Jobs: <strong className="text-dark-on-surface">{completedCount}</strong>
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
@@ -94,10 +92,7 @@ export function TaskJobManagerView() {
           </span>
           <span className="text-dark-outline-variant" aria-hidden="true">|</span>
           <span>
-            Queue Status:{' '}
-            <strong className={runningCount > 0 ? 'text-success' : 'text-warning'}>
-              Persisted operation queue
-            </strong>
+            Inventory: <strong className="text-dark-on-surface">Framework RPC</strong>
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-gutter-xs">
@@ -107,7 +102,7 @@ export function TaskJobManagerView() {
             className="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
           >
             <CalendarPlus className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-            <span>Create Scoped Operation</span>
+            <span>Create TCP/445 Operation</span>
           </button>
           <Link
             href="/tasks/settings"
@@ -235,7 +230,7 @@ export function TaskJobManagerView() {
                                   }}
                                   className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary cursor-pointer whitespace-nowrap"
                                 >
-                                  {t.status === 'Running' ? 'Mark paused' : 'Resume task'}
+                                  Job control unavailable
                                 </button>
                               )}
                               <button
@@ -245,7 +240,7 @@ export function TaskJobManagerView() {
                                   setSelectedTaskId(t.id);
                                   setStreamExtras((prev) => [
                                     ...prev,
-                                    `[*] [Task #${t.id}] Inspecting output stream for ${t.name}`,
+                                    `[*] Selected Framework job #${t.id}: ${t.name}. Live output is not exposed by job.list.`,
                                   ]);
                                 }}
                                 className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container border border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary cursor-pointer whitespace-nowrap"
@@ -398,7 +393,7 @@ export function TaskJobManagerView() {
             className="w-full max-w-md rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm shadow-2xl"
           >
             <header className="flex items-center justify-between border-b border-dark-outline-variant pb-2">
-              <h3 className="font-headline text-title-sm text-dark-on-surface">New Scheduled Task</h3>
+              <h3 className="font-headline text-title-sm text-dark-on-surface">Create Scoped TCP/445 Operation</h3>
               <button
                 type="button"
                 onClick={() => setNewTaskOpen(false)}
@@ -408,15 +403,6 @@ export function TaskJobManagerView() {
               </button>
             </header>
             <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-dark-on-surface-variant">Module / Job Name</span>
-              <input
-                type="text"
-                value={taskName}
-                onChange={(e) => setTaskName(e.target.value)}
-                className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface outline-none focus:border-dark-primary"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-dark-on-surface-variant">Target Scope</span>
               <input
                 type="text"
@@ -424,19 +410,6 @@ export function TaskJobManagerView() {
                 onChange={(e) => setTaskScope(e.target.value)}
                 className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface outline-none focus:border-dark-primary"
               />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-dark-on-surface-variant">Priority</span>
-              <select
-                value={taskPriority}
-                onChange={(e) => setTaskPriority(e.target.value as typeof taskPriority)}
-                className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-label text-label-sm text-dark-on-surface outline-none"
-              >
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Normal">Normal</option>
-                <option value="Low">Low</option>
-              </select>
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button
