@@ -110,7 +110,7 @@ cleanup() {
 
 if [[ -f "$SUPERVISOR_PID_FILE" ]]; then
   old_pid="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
-  if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
+  if is_nexus_pid "$old_pid"; then
     echo "[Nexus] MSF Nexus is already running (PID $old_pid)." >&2
     exit 1
   fi
