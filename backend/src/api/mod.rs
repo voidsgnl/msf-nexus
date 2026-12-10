@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderValue, header},
     middleware::{self, Next},
     response::Response,
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use tower_http::trace::TraceLayer;
 
@@ -89,6 +89,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/select",
             post(workspaces::select),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}",
+            delete(workspaces::delete),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}",
