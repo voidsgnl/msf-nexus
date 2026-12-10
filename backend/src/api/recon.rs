@@ -729,6 +729,7 @@ pub async fn hosts(
     if let Err(status) = operator_session(&state, &headers, false) {
         return status.into_response();
     }
+    let _safety_guard = state.safety_gate.lock().await;
     let Some(workspace) = state
         .workspaces
         .as_ref()
@@ -760,6 +761,7 @@ pub async fn match_modules(
     if let Err(status) = operator_session(&state, &headers, false) {
         return status.into_response();
     }
+    let _safety_guard = state.safety_gate.lock().await;
     let Some(workspace) = state
         .workspaces
         .as_ref()
