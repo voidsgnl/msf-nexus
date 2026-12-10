@@ -243,7 +243,7 @@ impl WorkspaceStore {
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
         let workspace = match transaction.query_row(
-            "SELECT id, slug, display_name, cidr, status, description
+            "SELECT id, slug, display_name, status, description
              FROM workspaces WHERE id = ?1",
             params![workspace_id],
             |row| {
@@ -316,7 +316,7 @@ impl WorkspaceStore {
     pub fn get(&self, workspace_id: &str) -> rusqlite::Result<Option<WorkspaceRecord>> {
         let connection = self.lock()?;
         let result = connection.query_row(
-            "SELECT id, slug, display_name, cidr, status, description
+            "SELECT id, slug, display_name, status, description
              FROM workspaces WHERE id = ?1",
             params![workspace_id],
             |row| {
@@ -324,8 +324,8 @@ impl WorkspaceStore {
                     id: row.get(0)?,
                     slug: row.get(1)?,
                     display_name: row.get(2)?,
-                    status: row.get(4)?,
-                    description: row.get(5)?,
+                    status: row.get(3)?,
+                    description: row.get(4)?,
                 })
             },
         );
