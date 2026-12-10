@@ -6,6 +6,7 @@ mod domain;
 mod engine;
 mod health;
 mod listeners;
+mod modules;
 mod loot;
 mod operations;
 mod recon;
@@ -51,6 +52,11 @@ pub fn router(state: AppState) -> Router {
         .route("/ws/console", get(console::socket))
         .route("/ws/tasks/stream", get(tasks::stream))
         .route("/metrics", get(health::metrics))
+        .route("/api/v1/modules/{module_type}", get(modules::catalog))
+        .route("/api/v1/modules/info", post(modules::info))
+        .route("/api/v1/modules/options", post(modules::options))
+        .route("/api/v1/modules/check", post(modules::check))
+        .route("/api/v1/modules/execute", post(modules::execute))
         .route("/api/v1/engine/status", get(engine::status))
         .route("/api/v1/recon/validate-scope", post(recon::validate))
         .route("/api/v1/recon/preview", post(recon::preview))
