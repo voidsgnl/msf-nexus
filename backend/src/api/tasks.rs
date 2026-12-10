@@ -805,3 +805,29 @@ async fn stream_socket(mut socket: WebSocket, workspace_id: String) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheduled_targets_must_be_contained_by_workspace_scope() {
+        assert!(within_workspace("10.20.0.12", "10.20.0.0/24"));
+        assert!(within_workspace("10.20.0.0/25", "10.20.0.0/24"));
+        assert!(!within_workspace("10.20.1.0/24", "10.20.0.0/24"));
+        assert!(!within_workspace("2001:db8::1", "10.20.0.0/24"));
+    }
+
+    #[test]
+    fn safe_mode_builds_a_rate_limited_nmap_command() {
+        let (_, command) = command_for("db_nmap", "10.20.0.0/24", true, 100).unwrap();
+        assert!(command.contains("-T3"));
+        assert!(command.contains("--max-rate 100"));
+    }
+
+    #[test]
+    fn task_scheduler_rejects_unapproved_module_types() {
+        assert!(command_for("exploit", "10.20.0.10", false, 4).is_err());
+        assert!(command_for("local_exploit_suggester", "10.20.0.10", false, 4).is_err());
+    }
+}
