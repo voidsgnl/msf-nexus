@@ -232,6 +232,79 @@ impl WorkspaceStore {
         self.get(workspace_id)
     }
 
+    /// Delete a workspace and its workspace-scoped Nexus records atomically.
+    pub fn delete(&self, workspace_id: &str) -> rusqlite::Result<Option<WorkspaceRecord>> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let workspace = match transaction.query_row(
+            "SELECT id, slug, display_name, cidr, status, description
+             FROM workspaces WHERE id = ?1",
+            params![workspace_id],
+            |row| {
+                Ok(WorkspaceRecord {
+                    id: row.get(0)?,
+                    slug: row.get(1)?,
+                    display_name: row.get(2)?,
+                    cidr: row.get(3)?,
+                    status: row.get(4)?,
+                    description: row.get(5)?,
+                })
+            },
+        ) {
+            Ok(workspace) => workspace,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+
+        for table in [
+            "loot_items",
+            "audit_events",
+            "listeners",
+            "findings",
+            "notifications",
+        ] {
+            let exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                params![table],
+                |row| row.get(0),
+            )?;
+            if exists {
+                transaction.execute(
+                    &format!("DELETE FROM {table} WHERE workspace_id = ?1"),
+                    params![workspace_id],
+                )?;
+            }
+        }
+
+        let operations_exist: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'operations')",
+            [],
+            |row| row.get(0),
+        )?;
+        if operations_exist {
+            let events_exist: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'operation_events')",
+                [],
+                |row| row.get(0),
+            )?;
+            if events_exist {
+                transaction.execute(
+                    "DELETE FROM operation_events
+                     WHERE operation_id IN (SELECT id FROM operations WHERE workspace_id = ?1)",
+                    params![workspace_id],
+                )?;
+            }
+            transaction.execute(
+                "DELETE FROM operations WHERE workspace_id = ?1",
+                params![workspace_id],
+            )?;
+        }
+
+        transaction.execute("DELETE FROM workspaces WHERE id = ?1", params![workspace_id])?;
+        transaction.commit()?;
+        Ok(Some(workspace))
+    }
+
     pub fn get(&self, workspace_id: &str) -> rusqlite::Result<Option<WorkspaceRecord>> {
         let connection = self.lock()?;
         let result = connection.query_row(
