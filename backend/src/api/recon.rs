@@ -256,6 +256,13 @@ fn command_for(
         warnings.push("Safe Mode reduced the requested timing template to T3.".to_owned());
     }
     let command = match request.preset.as_str() {
+        "ping" => format!(
+            "db_nmap -sn -PE -T{timing} --stats-every 1s {} {} {}",
+            if safe_mode { format!("--max-rate {rate}") } else { String::new() },
+            packet_trace,
+            scope
+        )
+        .replace("  ", " "),
         "db_nmap" => format!(
             "db_nmap -sV -O {port_args} -T{timing} --stats-every 1s {} {} {}",
             if safe_mode {
@@ -1150,6 +1157,12 @@ mod tests {
 
     #[test]
     fn safe_mode_preview_enforces_rate_and_timing_ceiling() {
+        let ping = request("ping", 3);
+        let (ping_command, _) = command_for(&ping, &ping.scope, true, 100).unwrap();
+        assert!(ping_command.contains("db_nmap -sn -PE"));
+        assert!(ping_command.contains("--max-rate 100"));
+        assert!(ping_command.contains("-T3"));
+
         let req = request("db_nmap", 3);
         let (command, _) = command_for(&req, &req.scope, true, 100).unwrap();
         assert!(command.contains("--max-rate 100"));
