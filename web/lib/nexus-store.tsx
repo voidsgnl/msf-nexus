@@ -928,7 +928,12 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     try {
       const inventoryResponse = await fetch('/api/engine/inventory', { cache: 'no-store' });
       if (!inventoryResponse.ok) {
-        throw new Error('The Framework workspace inventory could not be refreshed.');
+        const failure = await inventoryResponse.json().catch(() => ({})) as {
+          error?: string;
+          detail?: string;
+        };
+        const message = [failure.error, failure.detail].filter(Boolean).join(' — ');
+        throw new Error(message || 'The Framework workspace inventory could not be refreshed.');
       }
       const inventoryPayload = await inventoryResponse.json() as {
         items?: {
