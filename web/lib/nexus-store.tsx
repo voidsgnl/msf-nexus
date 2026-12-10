@@ -930,30 +930,21 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const refreshFrameworkInventory = async () => {
     setLastSyncedLabel('Refreshing verified engine inventory...');
     try {
-      const [sessionsResponse, jobsResponse, hostsResponse] = await Promise.all([
-        fetch('/api/engine/sessions', { cache: 'no-store' }),
-        fetch('/api/engine/jobs', { cache: 'no-store' }),
-        fetch('/api/engine/hosts', { cache: 'no-store' }),
-      ]);
-      if (!sessionsResponse.ok || !jobsResponse.ok) {
-        throw new Error('The Framework session and job inventory could not be refreshed.');
+      const inventoryResponse = await fetch('/api/engine/inventory', { cache: 'no-store' });
+      if (!inventoryResponse.ok) {
+        throw new Error('The Framework workspace inventory could not be refreshed.');
       }
-
-      const sessionPayload = await sessionsResponse.json() as {
-        items?: Record<string, Record<string, unknown>>;
+      const inventoryPayload = await inventoryResponse.json() as {
+        items?: {
+          sessions?: Record<string, Record<string, unknown>>;
+          jobs?: Record<string, unknown>;
+          hosts?: Array<Record<string, unknown>>;
+          services?: Array<Record<string, unknown>>;
+        };
       };
-      const jobPayload = await jobsResponse.json() as {
-        items?: Record<string, unknown>;
-      };
-      const hostPayload = hostsResponse.ok
-        ? await hostsResponse.json() as {
-            items?: {
-              hosts?: Array<Record<string, unknown>>;
-              services?: Array<Record<string, unknown>>;
-            };
-          }
-        : null;
-      const liveSessions: NexusSession[] = Object.entries(sessionPayload.items ?? {}).map(
+      const sessionItems = inventoryPayload.items?.sessions ?? {};
+      const jobItems = inventoryPayload.items?.jobs ?? {};
+      const liveSessions: NexusSession[] = Object.entries(sessionItems).map(
         ([id, item]) => {
           const type = typeof item.type === 'string' ? item.type : 'unknown';
           const platform = typeof item.platform === 'string' ? item.platform : 'Unknown';
@@ -993,9 +984,9 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       setSessions(liveSessions);
       setSelectedSessionId(liveSessions[0]?.id ?? '');
 
-      if (hostPayload?.items) {
-        const services = hostPayload.items.services ?? [];
-        const liveHosts: TargetHost[] = (hostPayload.items.hosts ?? [])
+      if (inventoryPayload.items) {
+        const services = inventoryPayload.items.services ?? [];
+        const liveHosts: TargetHost[] = (inventoryPayload.items.hosts ?? [])
           .map((item, index) => {
             const ip = typeof item.address === 'string' ? item.address : '';
             const os = typeof item.os_name === 'string' ? item.os_name : 'Not identified';
@@ -1038,7 +1029,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         setSelectedHostIp('');
       }
 
-      const liveJobs: TaskJob[] = Object.entries(jobPayload.items ?? {}).map(
+      const liveJobs: TaskJob[] = Object.entries(jobItems).map(
         ([id, name], index) => ({
           id: Number.isNaN(Number(id)) ? index + 1 : Number(id),
           name: typeof name === 'string' ? name : `Framework Job ${id}`,
@@ -1054,7 +1045,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         })
       );
       setTasks(liveJobs);
-      setLastSyncedLabel(`Verified ${liveSessions.length} sessions, ${liveJobs.length} jobs and ${hostPayload?.items?.hosts?.length ?? 0} hosts`);
+      setLastSyncedLabel(`Verified ${liveSessions.length} sessions, ${liveJobs.length} jobs and ${inventoryPayload.items?.hosts?.length ?? 0} hosts`);
     } catch (error) {
       setLastSyncedLabel(
         error instanceof Error ? error.message : 'Framework inventory refresh failed'
