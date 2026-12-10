@@ -51,6 +51,21 @@ impl Drop for TaskPermit {
     }
 }
 
+fn parse_progress(output: &str) -> Option<f64> {
+    output.lines().rev().find_map(|line| {
+        if !line.to_ascii_lowercase().contains("% done") {
+            return None;
+        }
+        line.split_whitespace().find_map(|token| {
+            token
+                .trim_end_matches('%')
+                .parse::<f64>()
+                .ok()
+                .filter(|value| (0.0..=100.0).contains(value))
+        })
+    })
+}
+
 fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -73,7 +88,7 @@ fn connection() -> Result<std::sync::MutexGuard<'static, Connection>, StatusCode
                 priority TEXT NOT NULL, status TEXT NOT NULL, scheduled_at INTEGER,
                 created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER,
                 framework_console_id TEXT, framework_job_id TEXT, output TEXT NOT NULL DEFAULT '',
-                error TEXT, disabled INTEGER NOT NULL DEFAULT 0
+                error TEXT, progress REAL NOT NULL DEFAULT -1, disabled INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_nexus_tasks_workspace ON nexus_tasks(workspace_id, created_at);
             CREATE TABLE IF NOT EXISTS nexus_task_triggers (
@@ -87,6 +102,7 @@ fn connection() -> Result<std::sync::MutexGuard<'static, Connection>, StatusCode
                 paused INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
             );"
         ).map_err(|e| e.to_string())?;
+        let _ = conn.execute("ALTER TABLE nexus_tasks ADD COLUMN progress REAL NOT NULL DEFAULT -1", []);
         Ok(Mutex::new(conn))
     });
     match db {
@@ -217,7 +233,7 @@ pub async fn list(
     };
     let mut statement = match db.prepare(
         "SELECT id, name, task_type, target_scope, command, priority, status, scheduled_at,
-         created_at, started_at, finished_at, framework_job_id, output, error
+         created_at, started_at, finished_at, framework_job_id, output, error, progress
          FROM nexus_tasks WHERE workspace_id=?1 ORDER BY created_at DESC LIMIT 250",
     ) {
         Ok(s) => s,
@@ -483,8 +499,8 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
                         }
                         if let Ok(db) = connection() {
                             let _ = db.execute(
-                                "UPDATE nexus_tasks SET output=?2 WHERE id=?1",
-                                params![task_id, output],
+                                "UPDATE nexus_tasks SET output=?2,progress=?3 WHERE id=?1",
+                                params![task_id, output, parse_progress(&output).unwrap_or(-1.0)],
                             );
                         }
                         emit(json!({
@@ -502,7 +518,7 @@ async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
 
             if let Ok(db) = connection() {
                 let _ = db.execute(
-                    "UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3 WHERE id=?1",
+                    "UPDATE nexus_tasks SET status='completed',finished_at=?2,output=?3,progress=100 WHERE id=?1",
                     params![task_id, now(), output],
                 );
             }
