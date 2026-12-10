@@ -29,12 +29,18 @@ pub async fn list<T: RpcTransport>(
             "Framework module catalog request failed.".to_owned(),
         ));
     }
-    if !response.value.is_array() {
-        return Err(RpcError::Decode(format!(
-            "{method} returned an invalid module catalog."
-        )));
-    }
-    Ok(response.value)
+    let modules = response
+        .value
+        .get("modules")
+        .and_then(Value::as_array)
+        .cloned()
+        .or_else(|| response.value.as_array().cloned())
+        .ok_or_else(|| {
+            RpcError::Decode(format!(
+                "{method} returned an invalid module catalog; expected a modules array."
+            ))
+        })?;
+    Ok(Value::Array(modules))
 }
 
 fn catalog_method(module_type: &str) -> Option<&'static str> {
@@ -258,6 +264,14 @@ mod tests {
                 value: json!({"job_id": 42}),
             })
         }
+    }
+
+    #[test]
+    fn catalog_response_extracts_framework_modules_array() {
+        let response = json!({"modules": ["scanner/smb/smb_version", "scanner/http/title"]});
+        let modules = response.get("modules").and_then(Value::as_array).cloned().unwrap();
+        assert_eq!(modules.len(), 2);
+        assert_eq!(modules[0], "scanner/smb/smb_version");
     }
 
     #[tokio::test]
