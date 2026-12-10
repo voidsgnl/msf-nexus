@@ -36,7 +36,6 @@ export function ScanReconView() {
   const {
     hosts,
     safeMode,
-    taskSettings,
     workspace,
     workspaces,
     refreshFrameworkInventory,
@@ -66,7 +65,6 @@ export function ScanReconView() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
 
-  const preset = SCAN_PRESETS.find((item) => item.id === selectedPreset);
   const scopeBlocks = useMemo(() => scopeInput.split(',').filter((entry) => entry.trim()).length, [scopeInput]);
 
   const csrfToken = async (): Promise<string> => {
@@ -424,6 +422,9 @@ export function ScanReconView() {
                     <div className="min-w-0">
                       <div className="font-mono text-mono-sm text-dark-on-surface truncate">{t.id}</div>
                       <div className="font-label text-label-sm text-dark-on-surface-variant truncate">{t.command}</div>
+                <div className="font-body text-body-xs text-dark-on-surface-variant">
+                  {t.hosts_alive} hosts alive · Packets {t.packets_sent ?? '—'} · {t.packet_rate ?? '—'} pkt/s
+                </div>
                     </div>
                   </div>
                   {t.status === 'COMPLETED' ? (
@@ -542,7 +543,7 @@ export function ScanReconView() {
                     </td>
                     <td className="p-2 text-dark-on-surface tabular-nums">{h.confidence > 0 ? `${h.confidence}%` : '—'}</td>
                     <td className="p-2">
-                      <span className="px-1.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
+                      <span className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm ${h.status === 'Active' ? 'bg-success-container text-on-success-container' : 'bg-dark-surface-container-high text-dark-on-surface-variant'}`}>
                         {h.status}
                       </span>
                     </td>
