@@ -196,11 +196,7 @@ pub async fn list(
             continue;
         };
         if !workspaces.iter().any(|workspace| workspace.slug == slug) {
-            let _ = store.create(
-                &slug,
-                "",
-                "Imported from Metasploit Framework.",
-            );
+            let _ = store.create(&slug, "", "Imported from Metasploit Framework.");
         }
     }
     workspaces = store
