@@ -137,12 +137,8 @@ fn validate_scope(
     let parent = parse_span(&workspace.cidr).map_err(|_| {
         vec!["The active workspace has no valid IPv4 CIDR boundary configured.".to_owned()]
     })?;
-    let entries: Vec<&str> = scope
-        .split(',')
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .collect();
-    if entries.is_empty() {
+    let entries: Vec<&str> = scope.split(',').map(str::trim).collect();
+    if entries.is_empty() || entries.iter().any(|entry| entry.is_empty()) {
         return Err(vec![
             "Enter at least one IP, CIDR subnet or IP range.".to_owned(),
         ]);
@@ -527,7 +523,7 @@ async fn run_queued_task(
                 .map(str::to_owned);
             (active, oldest)
         };
-        if active == 0 && oldest_queued.as_deref() == Some(&task_id) {
+        if active == 0 && oldest_queued.as_deref() == Some(task_id.as_str()) {
             update_task_metrics(&tasks, &task_id, "RUNNING", None, 0, "").await;
             drop(gate);
             let console = match session.execute_recon_in_workspace(&workspace, &command).await {
