@@ -213,30 +213,34 @@ pub struct ScheduleRequest {
 
 fn load_task_rows(workspace_id: &str) -> Result<Vec<Value>, StatusCode> {
     let db = connection()?;
-    let mut statement = db.prepare(
-        "SELECT id, name, task_type, target_scope, command, priority, status, scheduled_at,
+    let mut statement = db
+        .prepare(
+            "SELECT id, name, task_type, target_scope, command, priority, status, scheduled_at,
          created_at, started_at, finished_at, framework_job_id, output, error, progress
          FROM nexus_tasks WHERE workspace_id=?1 ORDER BY created_at DESC LIMIT 250",
-    ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let rows = statement.query_map(params![workspace_id], |r| {
-        Ok(json!({
-            "id": r.get::<_,String>(0)?,
-            "name": r.get::<_,String>(1)?,
-            "task_type": r.get::<_,String>(2)?,
-            "target_scope": r.get::<_,String>(3)?,
-            "command": r.get::<_,String>(4)?,
-            "priority": r.get::<_,String>(5)?,
-            "status": r.get::<_,String>(6)?,
-            "scheduled_at": r.get::<_,Option<i64>>(7)?,
-            "created_at": r.get::<_,i64>(8)?,
-            "started_at": r.get::<_,Option<i64>>(9)?,
-            "finished_at": r.get::<_,Option<i64>>(10)?,
-            "framework_job_id": r.get::<_,Option<String>>(11)?,
-            "output": r.get::<_,String>(12)?,
-            "error": r.get::<_,Option<String>>(13)?,
-            "progress": r.get::<_,f64>(14)?
-        }))
-    }).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        )
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let rows = statement
+        .query_map(params![workspace_id], |r| {
+            Ok(json!({
+                "id": r.get::<_,String>(0)?,
+                "name": r.get::<_,String>(1)?,
+                "task_type": r.get::<_,String>(2)?,
+                "target_scope": r.get::<_,String>(3)?,
+                "command": r.get::<_,String>(4)?,
+                "priority": r.get::<_,String>(5)?,
+                "status": r.get::<_,String>(6)?,
+                "scheduled_at": r.get::<_,Option<i64>>(7)?,
+                "created_at": r.get::<_,i64>(8)?,
+                "started_at": r.get::<_,Option<i64>>(9)?,
+                "finished_at": r.get::<_,Option<i64>>(10)?,
+                "framework_job_id": r.get::<_,Option<String>>(11)?,
+                "output": r.get::<_,String>(12)?,
+                "error": r.get::<_,Option<String>>(13)?,
+                "progress": r.get::<_,f64>(14)?
+            }))
+        })
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
@@ -279,7 +283,8 @@ pub async fn list(
         "workspace_scope": workspace_scope,
         "tasks": rows,
         "framework_jobs": live_jobs
-    })).into_response()
+    }))
+    .into_response()
 }
 
 pub async fn schedule(
@@ -966,19 +971,22 @@ fn apply_queue_control(workspace_id: &str, action: &str) -> Result<(), StatusCod
     db.execute(
         "INSERT OR IGNORE INTO nexus_task_settings(workspace_id,updated_at) VALUES(?1,?2)",
         params![workspace_id, now()],
-    ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    )
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     match action {
         "pause_all" => {
             db.execute(
                 "UPDATE nexus_task_settings SET paused=1,updated_at=?2 WHERE workspace_id=?1",
                 params![workspace_id, now()],
-            ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            )
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         }
         "resume_all" => {
             db.execute(
                 "UPDATE nexus_task_settings SET paused=0,updated_at=?2 WHERE workspace_id=?1",
                 params![workspace_id, now()],
-            ).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            )
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         }
         "clear_completed" => {
             db.execute(
