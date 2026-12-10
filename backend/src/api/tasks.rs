@@ -471,21 +471,29 @@ async fn enqueue_post_scan_followups(
         msf_nexus_rpc::transport::msgpack::MessagePackTransport,
     >,
 ) {
-    let db = match connection() {
-        Ok(db) => db,
-        Err(_) => return,
-    };
-    let enabled = |key: &str| -> bool {
-        db.query_row(
-            "SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2",
-            params![workspace_id, key],
-            |r| r.get::<_, i64>(0),
+    let (smb_enabled, http_enabled, suggester_enabled) = {
+        let db = match connection() {
+            Ok(db) => db,
+            Err(_) => return,
+        };
+        let enabled = |key: &str| -> bool {
+            db.query_row(
+                "SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key=?2",
+                params![workspace_id, key],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+                != 0
+        };
+        (
+            enabled("smb_version_on_445"),
+            enabled("http_version_on_80_443"),
+            !safe && enabled("local_exploit_suggester_on_shell"),
         )
-        .unwrap_or(0)
-            != 0
     };
+
     let mut followups: Vec<(&str, &str, String)> = Vec::new();
-    if enabled("smb_version_on_445")
+    if smb_enabled
         && output
             .lines()
             .any(|line| line.contains("445/tcp") && line.contains("open"))
@@ -493,10 +501,10 @@ async fn enqueue_post_scan_followups(
         followups.push((
             "smb_version",
             "SMB Version Enumeration",
-            format!("use auxiliary/scanner/smb/smb_version\\nset RHOSTS {scope}\\nrun\\nback"),
+            format!("use auxiliary/scanner/smb/smb_version\nset RHOSTS {scope}\nrun\nback"),
         ));
     }
-    if enabled("http_version_on_80_443")
+    if http_enabled
         && output.lines().any(|line| {
             (line.contains("80/tcp") || line.contains("443/tcp")) && line.contains("open")
         })
@@ -504,45 +512,57 @@ async fn enqueue_post_scan_followups(
         followups.push((
             "http_version",
             "HTTP Version Enumeration",
-            format!("use auxiliary/scanner/http/http_version\\nset RHOSTS {scope}\\nrun\\nback"),
+            format!("use auxiliary/scanner/http/http_version\nset RHOSTS {scope}\nrun\nback"),
         ));
     }
+
     for (kind, name, command) in followups {
         let id = format!("task-{}", Uuid::new_v4());
-        let _=db.execute("INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output) VALUES (?1,?2,?3,?4,?5,?6,'Normal','queued',?7,?7,'')",params![id,workspace_id,name,kind,scope,command,now()]);
-        emit(
-            json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":kind}),
-        );
+        if let Ok(db) = connection() {
+            let _ = db.execute(
+                "INSERT INTO nexus_tasks
+                 (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output)
+                 VALUES (?1,?2,?3,?4,?5,?6,'Normal','queued',?7,?7,'')",
+                params![id, workspace_id, name, kind, scope, command, now()],
+            );
+        }
+        emit(json!({
+            "event": "task.triggered",
+            "workspace_id": workspace_id,
+            "task_id": id,
+            "task_type": kind
+        }));
     }
-    drop(db);
 
-    if !safe {
-        let db = match connection() {
-            Ok(db) => db,
-            Err(_) => return,
-        };
-        let suggester_enabled:i64=db.query_row("SELECT enabled FROM nexus_task_triggers WHERE workspace_id=?1 AND trigger_key='local_exploit_suggester_on_shell'",params![workspace_id],|r|r.get(0)).unwrap_or(0);
-        drop(db);
-        if suggester_enabled != 0 {
-            if let Ok(sessions) = session.sessions().await {
-                if let Some(items) = sessions.as_object() {
-                    for (session_id, details) in items {
-                        let session_type =
-                            details.get("type").and_then(Value::as_str).unwrap_or("");
-                        if !session_type.to_ascii_lowercase().contains("meterpreter") {
-                            continue;
-                        }
-                        let id = format!("task-{}", Uuid::new_v4());
-                        let command = format!(
-                            "use post/multi/recon/local_exploit_suggester\\nset SESSION {session_id}\\nrun\\nback"
-                        );
-                        if let Ok(db) = connection() {
-                            let _=db.execute("INSERT INTO nexus_tasks (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output) VALUES (?1,?2,'Local Exploit Suggester','local_exploit_suggester',?3,?4,'Low','queued',?5,?5,'')",params![id,workspace_id,format!("Session #{session_id}"),command,now()]);
-                        }
-                        emit(
-                            json!({"event":"task.triggered","workspace_id":workspace_id,"task_id":id,"task_type":"local_exploit_suggester"}),
+    if suggester_enabled {
+        if let Ok(sessions) = session.sessions().await {
+            if let Some(items) = sessions.as_object() {
+                for (session_id, details) in items {
+                    let session_type = details
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if !session_type.to_ascii_lowercase().contains("meterpreter") {
+                        continue;
+                    }
+                    let id = format!("task-{}", Uuid::new_v4());
+                    let command = format!(
+                        "use post/multi/recon/local_exploit_suggester\nset SESSION {session_id}\nrun\nback"
+                    );
+                    if let Ok(db) = connection() {
+                        let _ = db.execute(
+                            "INSERT INTO nexus_tasks
+                             (id,workspace_id,name,task_type,target_scope,command,priority,status,scheduled_at,created_at,output)
+                             VALUES (?1,?2,'Local Exploit Suggester','local_exploit_suggester',?3,?4,'Low','queued',?5,?5,'')",
+                            params![id, workspace_id, format!("Session #{session_id}"), command, now()],
                         );
                     }
+                    emit(json!({
+                        "event": "task.triggered",
+                        "workspace_id": workspace_id,
+                        "task_id": id,
+                        "task_type": "local_exploit_suggester"
+                    }));
                 }
             }
         }
