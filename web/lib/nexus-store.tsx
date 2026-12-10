@@ -801,7 +801,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
     if (!activeWorkspace && persistedWorkspaces.length === 1) {
       activeWorkspace = persistedWorkspaces[0];
-      setWorkspace(activeWorkspace.id as WorkspaceId);
+      await switchWorkspace(activeWorkspace.id as WorkspaceId);
     }
     if (!activeWorkspace) {
       throw new Error(
