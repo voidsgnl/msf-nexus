@@ -230,6 +230,50 @@ fn valid_run_uuid(value: &str) -> bool {
 }
 
 /// Retrieve the current state or completed output for a Framework module run.
+#[derive(Deserialize)]
+pub struct CompatiblePayloadRequest {
+    name: String,
+    target: Option<i64>,
+}
+
+/// Discover payloads compatible with an exploit, optionally for a specific target.
+pub async fn compatible_payloads(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<CompatiblePayloadRequest>,
+) -> Response {
+    if let Err(status) = operator_session(&state, &headers, true) {
+        return status.into_response();
+    }
+    if !valid_module_path(&body.name) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "A valid Framework module path is required."})),
+        )
+            .into_response();
+    }
+    if body.target.is_some_and(|target| target < 0) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "Target index cannot be negative."})),
+        )
+            .into_response();
+    }
+    let Some(session) = state.engine.session.as_ref() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let result = match body.target {
+        Some(target) => session
+            .module_target_compatible_payloads(&body.name, target)
+            .await,
+        None => session.module_compatible_payloads(&body.name).await,
+    };
+    match result {
+        Ok(payloads) => Json(payloads).into_response(),
+        Err(error) => rpc_error(error),
+    }
+}
+
 pub async fn results(
     State(state): State<AppState>,
     headers: HeaderMap,
