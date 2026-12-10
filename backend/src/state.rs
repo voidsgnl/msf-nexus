@@ -675,11 +675,11 @@ impl SafeModeStore {
         connection.execute_batch(
             "CREATE TABLE IF NOT EXISTS safety_settings (
                 id TEXT PRIMARY KEY CHECK (id = 'global'),
-                safe_mode INTEGER NOT NULL DEFAULT 1,
+                safe_mode INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL
             );
             INSERT OR IGNORE INTO safety_settings (id, safe_mode, updated_at)
-            VALUES ('global', 1, 0);",
+            VALUES ('global', 0, 0);",
         )?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
