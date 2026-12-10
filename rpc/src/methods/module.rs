@@ -69,8 +69,16 @@ async fn module_request<T: RpcTransport>(
             .value
             .get("error_message")
             .and_then(Value::as_str)
-            .unwrap_or("Metasploit Framework rejected the module request.");
-        return Err(RpcError::Framework(message.to_owned()));
+            .unwrap_or("Framework returned an error without an error_message.");
+        let error_class = response
+            .value
+            .get("error_class")
+            .and_then(Value::as_str)
+            .map(|class| format!(" ({class})"))
+            .unwrap_or_default();
+        return Err(RpcError::Framework(format!(
+            "{method}{error_class}: {message}"
+        )));
     }
     Ok(response.value)
 }
