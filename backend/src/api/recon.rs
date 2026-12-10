@@ -1,6 +1,10 @@
 //! Scope-enforced reconnaissance preview, dispatch and inventory routes.
 
-use std::{net::Ipv4Addr, sync::Arc, time::Duration};
+use std::{
+    net::Ipv4Addr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Json,
@@ -261,27 +265,30 @@ fn command_for(
     }
     let timing = requested_timing.min(if safe_mode { 3 } else { 4 });
     let mut warnings = Vec::new();
+    let packet_trace = if safe_mode { "--packet-trace" } else { "" };
     if safe_mode && requested_timing > 3 {
         warnings.push("Safe Mode reduced the requested timing template to T3.".to_owned());
     }
     let command = match request.preset.as_str() {
         "db_nmap" => format!(
-            "db_nmap -sV -O {port_args} -T{timing} --stats-every 1s {} {}",
+            "db_nmap -sV -O {port_args} -T{timing} --stats-every 1s {} {} {}",
             if safe_mode {
                 format!("--max-rate {rate}")
             } else {
                 String::new()
             },
+            packet_trace,
             scope
         )
         .replace("  ", " "),
         "syn" => format!(
-            "db_nmap -sS -Pn {port_args} -T{timing} --stats-every 1s {} {}",
+            "db_nmap -sS -Pn {port_args} -T{timing} --stats-every 1s {} {} {}",
             if safe_mode {
                 format!("--max-rate {rate}")
             } else {
                 String::new()
             },
+            packet_trace,
             scope
         )
         .replace("  ", " "),
