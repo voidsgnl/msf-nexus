@@ -118,7 +118,7 @@ interface NexusContextValue {
   vulnerabilities: VulnerabilityFinding[];
   updateVulnerabilityStatus: (id: string, status: VulnerabilityFinding['status']) => void;
   listeners: ListenerHandler[];
-  addListener: (listener: Omit<ListenerHandler, 'sessionsCount' | 'startedAt'> & { id?: string }) => void;
+  addListener: (listener: Omit<ListenerHandler, 'id' | 'sessionsCount' | 'startedAt'> & { id?: string }) => void;
   toggleListenerStatus: (id: string) => void;
   removeListener: (id: string) => void;
   threatTags: Record<string, string[]>;
