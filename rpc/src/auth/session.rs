@@ -291,6 +291,32 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::module::execute(&self.client, &token, module_type, name, datastore).await
     }
 
+    /// Retrieve the asynchronous result of a Framework module run.
+    pub async fn module_results(&self, uuid: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::module::results(&self.client, &token, uuid).await
+    }
+
+    /// Acknowledge a completed Framework module run and release its result buffer.
+    pub async fn module_ack(&self, uuid: &str) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::module::ack(&self.client, &token, uuid).await
+    }
+
     pub async fn console_create(&self) -> RpcResult<Value> {
         let _operation = self.operation.lock().await;
         let token = self
