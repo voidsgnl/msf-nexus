@@ -11,7 +11,7 @@
 
 The current Next.js application remains the operator interface and the server-side API boundary. Do not replace the Stitch-derived UI or move the product into a different frontend framework.
 
-The browser must never connect directly to Metasploit RPC. All RPC calls, credentials, tokens, authorization checks, validation, audit recording and response normalization belong on the server.
+The browser must never connect directly to Metasploit RPC. All RPC calls, credentials, tokens, authentication checks, protocol validation and response normalization belong on the server.
 
 ### 1.2 Treat Metasploit as an external engine
 
@@ -29,15 +29,15 @@ Create a protocol adapter with an explicit configuration value:
 
 The adapter owns encoding, decoding, endpoint paths, authentication and error normalization. Do not scatter protocol details through route handlers.
 
-### 1.4 Nexus workspaces are application-level scopes
+### 1.4 Metasploit workspaces are the operational source of truth
 
-A Nexus workspace owns its scope definition and the Nexus records associated with that assessment: targets, findings, task records, loot metadata, notes, and audit history.
+Nexus should expose native Metasploit Framework workspaces directly. Existing Framework workspaces are discovered and made available in the dashboard switcher; operators should not have to recreate them in a separate Nexus workspace-selection workflow.
 
-A Metasploit database workspace may be linked to a Nexus workspace, but the two are not interchangeable. Store the optional Framework workspace identifier separately. Every Nexus query and mutation involving assessment data must be scoped by the Nexus workspace ID.
+Nexus may keep lightweight local metadata for UI preferences and workspace-associated artifacts. A CIDR value may be stored as optional descriptive metadata, but it must never act as a mandatory target allowlist or block native Framework operations.
 
 ### 1.5 Separate requested work from engine execution
 
-A UI action creates a validated operation request. A server-side service checks authorization, scope and safety policy before calling the RPC adapter. Long-running operations become tracked jobs and are reconciled against Framework job/session state.
+A UI action should map directly to a real Framework capability. The server handles authentication, RPC communication and input validation; optional Safe Mode settings may shape selected operations, but Nexus must not add mandatory approvals or artificial target restrictions. Long-running operations are tracked and reconciled against Framework job/session state.
 
 Never mark a task as running or completed merely because the browser submitted a request. A successful RPC response, subsequent state observation, and persisted result are separate events.
 
@@ -93,14 +93,13 @@ Use stable IDs and explicit foreign keys. The first persistent schema should cov
 
 | Entity | Purpose | Important relationships |
 |---|---|---|
-| `operators` | Nexus operator identity | owns preferences and audit events |
+| `operators` | Local Nexus login identity | protects the local application session |
 | `operator_sessions` | Nexus login/session lifecycle | belongs to operator |
-| `workspaces` | Assessment scope and metadata | owns targets, tasks, findings, loot metadata |
-| `workspace_scopes` | Allowed CIDRs, hosts and exclusions | belongs to workspace |
+| `workspaces` | Native Framework workspace mirror | stores optional Nexus metadata and local artifact associations |
 | `engine_connections` | RPC endpoint metadata and protocol | credentials remain in server secret storage |
 | `targets` | Discovered/registered hosts and services | belongs to workspace |
 | `modules_cache` | Cached Framework module metadata | keyed by engine and module path |
-| `operations` | Requested action and approval state | belongs to workspace and operator |
+| `operations` | Requested action and execution state | belongs to a Framework workspace |
 | `jobs` | Framework job mapping and observed state | linked to operation and workspace |
 | `sessions` | Framework session metadata | linked to workspace and engine session ID |
 | `listeners` | Listener configuration and observed state | linked to workspace and Framework job |
@@ -109,7 +108,6 @@ Use stable IDs and explicit foreign keys. The first persistent schema should cov
 | `notifications` | Persisted event records | belongs to workspace and/or operator |
 | `operator_preferences` | Theme, console and profile preferences | belongs to operator |
 | `notification_preferences` | Notification rule configuration | belongs to operator |
-| `audit_events` | Append-only record of sensitive actions | records operator, workspace, operation and outcome |
 
 Do not store raw passwords, RPC credentials, or reusable tokens in ordinary workspace tables. Keep secrets in server-side environment/configuration or a dedicated secret store. Loot contents require separate access controls and protected storage; the database should store metadata and a storage reference, not casually expose file contents to the browser.
 
@@ -118,14 +116,14 @@ Do not store raw passwords, RPC credentials, or reusable tokens in ordinary work
 | Existing UI | Backend responsibility |
 |---|---|
 | Dashboard | aggregate workspace-scoped targets, findings, sessions, jobs and engine health |
-| Target Map | targets, services, scope checks, discovery operation requests |
+| Target Map | targets, services and discovery operations |
 | Module Browser | module search/info/options; validated execution requests |
 | Recon | discovery job creation, status, results and evidence |
 | Task Manager | durable operation/job queue, status, cancellation and output |
 | Task Settings | persisted policy/configuration; apply only settings supported by the worker |
 | Session Manager | list, inspect, interact and close authorized Framework sessions |
 | Listeners | create/configure/observe/stop Framework handlers and their jobs |
-| Loot Vault | metadata, protected artifact retrieval and audit trail |
+| Loot Vault | metadata and protected artifact retrieval |
 | Vulnerabilities | findings, evidence, remediation state and source references |
 | Notifications | persisted event feed and operator notification preferences |
 | Operator Profile | persisted operator preferences and identity settings |
@@ -139,10 +137,10 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 2. Treat Framework RPC credentials and tokens as highly privileged secrets. Never return them to the browser or write them to logs.
 3. Use an HTTP-only, Secure-in-production, SameSite cookie for the Nexus session. Add CSRF protection to state-changing routes and rate-limit authentication.
 4. Validate every request on the server. Client-side validation is for usability, not authorization.
-5. Enforce workspace scope on every target operation. Reject targets outside the workspace allowlist and apply exclusions before dispatch.
+5. Let the operator choose targets. Validate target syntax and command parameters, but do not impose a Nexus-specific CIDR allowlist.
 6. Keep safe mode enabled by default. Start with read-only engine capabilities. Require explicit authorization and confirmation for state-changing or intrusive operations.
 7. Use an allowlist of supported Framework RPC methods. Do not expose a generic arbitrary RPC method proxy to the browser.
-8. Record who requested an operation, its workspace, validated scope, policy decision, RPC method, timestamps, result and failure. Never log secrets or sensitive loot contents.
+8. Keep credentials and RPC tokens server-side. Return useful execution status and errors without creating a persistent operator activity audit trail or logging secrets.
 9. Normalize and sanitize command output before rendering it. Treat output from a remote target as untrusted text.
 10. Make cancellation and timeout behavior explicit. A browser disconnect must not be mistaken for a cancelled Framework job.
 
@@ -176,7 +174,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Phase 2 — Workspace and discovery data
 - Add database migrations and repository layer.
-- Persist Nexus workspaces, CIDR allowlists, exclusions, targets, services and findings.
+- Persist only the Nexus metadata needed for workspace associations, targets, services and findings; CIDR remains optional metadata.
 - Implement workspace-scoped list/read APIs.
 - Add module catalogue search and module metadata retrieval.
 - Map Framework database workspace identifiers only when the Framework database integration is enabled.
@@ -184,8 +182,8 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 **Exit condition:** switching workspaces returns isolated, persisted records; read-only data matches the connected engine/database.
 
 ### Phase 3 — Controlled operation lifecycle
-- Define operation request, approval, dispatch, job reconciliation and result models.
-- Implement safe-mode and scope-policy enforcement on the server.
+- Define operation dispatch, job reconciliation and result models without a mandatory approval stage.
+- Keep Safe Mode optional and operator-controlled; do not enforce workspace CIDR boundaries.
 - Start with low-risk, explicitly authorized discovery/check operations.
 - Persist every request before dispatch and every state transition after dispatch.
 - Add worker-based polling/reconciliation for long-running jobs.
@@ -197,7 +195,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Add session interaction and termination behind explicit policy checks.
 - Implement listener lifecycle using supported Framework handler/job methods.
 - Store loot metadata and artifacts in protected storage with per-workspace access checks.
-- Audit every access and state-changing action.
+- Avoid persistent operator action auditing; retain only operational state needed to display current work.
 
 **Exit condition:** the session, listener and loot screens reflect real Framework state and cannot cross workspace authorization boundaries.
 
@@ -205,7 +203,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Persist findings and their evidence/source provenance.
 - Reconcile notifications from actual engine/job/session events.
 - Persist notification and operator preferences.
-- Implement webhook integrations only after secret management, destination validation and delivery auditing exist.
+- Add integrations only when they provide direct operator value and can protect their secrets.
 
 **Exit condition:** alert feeds and preferences survive reload and are driven by persisted events/configuration.
 
@@ -225,9 +223,9 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - The current UI workspace context does not yet isolate operational records by workspace. Do not treat local workspace selection as a security boundary.
 - `web/lib/shared/api-contracts.ts` defines initial UI API envelopes and DTOs. The root `rpc/` Rust crate owns the RPC boundary and now contains a MessagePack transport plus typed authentication and core-version methods. The backend now uses that crate for the read-only engine status check.
 - The Next.js login route proxies credentials to the Rust backend; the backend owns operator password verification and browser session issuance. The backend exposes `GET /healthz` for API-process health and authenticated read-only `GET /api/v1/engine/status`, `GET /api/v1/engine/sessions`, and `GET /api/v1/engine/jobs` routes.
-- Workspace-scoped operations persist in SQLite and are exposed through approval, dispatch, reconciliation, and cancellation routes. Dispatch is restricted to the allowlisted `auxiliary/scanner/portscan/tcp` module and does not expose arbitrary RPC methods.
+- Workspace-associated operations persist in SQLite and support dispatch, reconciliation and cancellation. Continue expanding module and RPC coverage so the GUI exposes Framework capabilities rather than a small, allowlisted subset.
 - Findings and remediation status are persisted per workspace; notification records and read state are persisted per workspace; operator preferences are persisted server-side in SQLite.
-- Framework session termination is available through a CSRF-protected, workspace-scoped API that verifies the live session inventory and target scope before calling `session.stop`.
+- Framework session termination verifies the live session inventory before calling `session.stop`; workspace CIDR metadata does not restrict session management.
 - Workspace loot metadata and listener configurations are persisted in SQLite. Loot items store metadata and protected storage references, not browser-exposed artifact contents. Listener records are configuration records until typed Framework handler/job lifecycle methods are verified.
 - The web GitHub Actions workflow runs ESLint, TypeScript typechecking and the Next.js production build. The separate Rust services workflow now checks both `rpc/` and `backend/`; the Rust jobs passed on commit `5201563`.
 
@@ -254,7 +252,7 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ### Completed in the UI foundation
 - Centralized workspace records in `NexusProvider`; selector cards, operator workspace controls and the workbench dropdown now read the same registry.
-- Workspace creation validates IPv4 CIDR input, rejects duplicate workspace names, selects the new workspace and persists the record in browser local storage.
+- Workspace creation requires a name; CIDR is optional descriptive metadata. Existing Framework workspaces should be discovered automatically and selectable from the dashboard.
 - Selected workspace, registry, operator display preferences, terminal density, notification rule toggles, theme and existing UI preferences are persisted together.
 - Fixed hydration ordering so the initial default state is not written over existing local storage before it is read.
 - Restores a previously selected workspace into the registry if older local state contains its name but no corresponding workspace record.
@@ -269,11 +267,11 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 
 ## 9. Immediate next implementation tasks
 
-1. Finish workspace isolation: associate operational records with a workspace and ensure switching scopes cannot show or mutate another workspace's records. Treat this as UI-state correctness only; server authorization will enforce the real boundary.
-2. Choose the database and migration strategy, then add immutable workspace UUIDs, unique slugs, CIDR allowlists/exclusions and workspace-scoped repositories.
+1. Keep workspace switching accurate: operational data should follow the selected native Framework workspace. Do not treat workspace CIDR as an authorization boundary.
+2. Keep the local workspace registry lightweight and compatible with existing Framework workspaces; CIDR and exclusions are not mandatory security gates.
 3. Confirm the target Framework version and RPC service/endpoint, then run a controlled connection test against that actual instance. The standard `msfrpcd`/`msgrpc` interface uses MessagePack; JSON-RPC is a separate implementation.
 4. Replace in-memory operator sessions with durable, revocable database-backed sessions and add session rotation/revocation controls.
-5. Add role/workspace authorization and audit logging before exposing state-changing API routes. Apply CSRF validation to every cookie-authenticated mutation.
+5. Protect local sessions, credentials and cookie-authenticated mutations with appropriate authentication and CSRF controls. Do not add operator audit logging or approval bureaucracy.
 6. Verify the read-only engine status route against the actual configured Framework instance, then add integration tests for authentication, token expiry, RPC timeout and malformed responses.
 7. Add database migrations, workspace-scoped repositories and integration tests for workspace isolation and session handling.
 
@@ -291,7 +289,7 @@ Restore a verified backup after stopping the backend:
 python3 scripts/backup_nexus_db.py restore .nexus/nexus-backup.db .nexus/nexus.db
 ```
 
-Keep database backups private and encrypted according to operational policy; the database contains session digests, workspace records, findings, loot metadata and audit events.
+Keep database backups private and encrypted according to operational policy; the database contains local session data, workspace metadata, findings and loot metadata.
 
 ## References
 
