@@ -105,7 +105,6 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     }
   }, []);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
 
   useEffect(() => {
@@ -142,7 +141,6 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   useEffect(() => {
     if (!selectedModule) return;
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoadingDetails(true);
     setError('');
     if (selectedModule.type === 'evasion') {
