@@ -993,6 +993,51 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       setSessions(liveSessions);
       setSelectedSessionId(liveSessions[0]?.id ?? '');
 
+      if (hostPayload?.items) {
+        const services = hostPayload.items.services ?? [];
+        const liveHosts: TargetHost[] = (hostPayload.items.hosts ?? [])
+          .map((item, index) => {
+            const ip = typeof item.address === 'string' ? item.address : '';
+            const os = typeof item.os_name === 'string' ? item.os_name : 'Not identified';
+            const osShort: TargetHost['osShort'] = /windows/i.test(os)
+              ? 'Win'
+              : /linux|unix|bsd|mac/i.test(os)
+                ? 'Linux'
+                : /iot|embedded|router/i.test(os)
+                  ? 'IoT'
+                  : 'Unknown';
+            const hostServices = services.filter((service) =>
+              service.host_id !== undefined && String(service.host_id) === String(item.id)
+            );
+            const ports = hostServices
+              .map((service) => service.port)
+              .filter((port): port is number => typeof port === 'number')
+              .map(String);
+            const state = typeof item.state === 'string' ? item.state.toLowerCase() : '';
+            return {
+              ip,
+              subnet: typeof item.network === 'string' ? item.network : 'Not reported',
+              hostname: typeof item.name === 'string' && item.name ? item.name : ip,
+              os,
+              osShort,
+              ports,
+              banners: hostServices.map((service) => typeof service.info === 'string' ? service.info : '').filter(Boolean).join('; ') || 'Not reported',
+              confidence: 0,
+              status: state === 'alive' || state === 'up' ? 'Active' : state === 'dead' || state === 'down' ? 'Offline' : 'Idle',
+              hasSession: liveSessions.some((session) => session.ip === ip),
+              openCount: ports.length,
+              x: 80 + (index % 5) * 150,
+              y: 80 + Math.floor(index / 5) * 110,
+            } satisfies TargetHost;
+          })
+          .filter((host) => host.ip.length > 0);
+        setHosts(liveHosts);
+        setSelectedHostIp(liveHosts[0]?.ip ?? '');
+      } else {
+        setHosts([]);
+        setSelectedHostIp('');
+      }
+
       const liveJobs: TaskJob[] = Object.entries(jobPayload.items ?? {}).map(
         ([id, name], index) => ({
           id: Number.isNaN(Number(id)) ? index + 1 : Number(id),
@@ -1009,7 +1054,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         })
       );
       setTasks(liveJobs);
-      setLastSyncedLabel(`Verified ${liveSessions.length} sessions and ${liveJobs.length} jobs`);
+      setLastSyncedLabel(`Verified ${liveSessions.length} sessions, ${liveJobs.length} jobs and ${hostPayload?.items?.hosts?.length ?? 0} hosts`);
     } catch (error) {
       setLastSyncedLabel(
         error instanceof Error ? error.message : 'Framework inventory refresh failed'
