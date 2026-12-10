@@ -930,12 +930,13 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const refreshFrameworkInventory = async () => {
     setLastSyncedLabel('Refreshing verified engine inventory...');
     try {
-      const [sessionsResponse, jobsResponse] = await Promise.all([
+      const [sessionsResponse, jobsResponse, hostsResponse] = await Promise.all([
         fetch('/api/engine/sessions', { cache: 'no-store' }),
         fetch('/api/engine/jobs', { cache: 'no-store' }),
+        fetch('/api/engine/hosts', { cache: 'no-store' }),
       ]);
       if (!sessionsResponse.ok || !jobsResponse.ok) {
-        throw new Error('The Framework inventory could not be refreshed.');
+        throw new Error('The Framework session and job inventory could not be refreshed.');
       }
 
       const sessionPayload = await sessionsResponse.json() as {
@@ -944,6 +945,14 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       const jobPayload = await jobsResponse.json() as {
         items?: Record<string, unknown>;
       };
+      const hostPayload = hostsResponse.ok
+        ? await hostsResponse.json() as {
+            items?: {
+              hosts?: Array<Record<string, unknown>>;
+              services?: Array<Record<string, unknown>>;
+            };
+          }
+        : null;
       const liveSessions: NexusSession[] = Object.entries(sessionPayload.items ?? {}).map(
         ([id, item]) => {
           const type = typeof item.type === 'string' ? item.type : 'unknown';
