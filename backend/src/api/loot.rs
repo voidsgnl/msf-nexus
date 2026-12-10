@@ -135,16 +135,7 @@ pub async fn create(
                 )
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
         }) {
-        Ok(record) => {
-            if let Some(audit) = state.audit.as_ref() {
-                let _ = audit.record(
-                    Some(&workspace_id),
-                    "loot.metadata.create",
-                    "success",
-                    Some(&record.id),
-                );
-            }
-            (StatusCode::CREATED, Json(record)).into_response()
+        Ok(record) => {            (StatusCode::CREATED, Json(record)).into_response()
         }
         Err(status) => status.into_response(),
     }
