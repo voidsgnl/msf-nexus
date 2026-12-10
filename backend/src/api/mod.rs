@@ -53,9 +53,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/recon/validate-scope", post(recon::validate))
         .route("/api/v1/recon/preview", post(recon::preview))
         .route("/api/v1/recon/execute", post(recon::execute))
-        .route("/api/v1/workspaces/{workspace_id}/recon/tasks", get(recon::tasks))
-        .route("/api/v1/workspaces/{workspace_id}/recon/hosts", get(recon::hosts))
-        .route("/api/v1/workspaces/{workspace_id}/recon/match-modules", get(recon::match_modules))
+        .route(
+            "/api/v1/workspaces/{workspace_id}/recon/tasks",
+            get(recon::tasks),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/recon/hosts",
+            get(recon::hosts),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/recon/match-modules",
+            get(recon::match_modules),
+        )
         .route(
             "/api/v1/safemode",
             get(safe_mode::get).post(safe_mode::update),
