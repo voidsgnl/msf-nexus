@@ -145,16 +145,12 @@ export function LootVaultView() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setConsoleLogs((prev) => [
-                ...prev,
-                `[DEMO] No credentials were verified. The Metasploit engine is not connected.`,
-              ]);
-            }}
-            className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
+            disabled
+            title="Credential verification is not connected to Framework RPC."
+            className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm cursor-not-allowed whitespace-nowrap shrink-0 opacity-60"
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Review All</span>
+            <span>Verification Unavailable</span>
           </button>
         </div>
       </div>
@@ -424,7 +420,7 @@ export function LootVaultView() {
                   onClick={() =>
                     setConsoleLogs((prev) => [
                       ...prev,
-                      `[*] Dry run scope validation for ${selectedCred.account} against ${sprayScope} (${sprayProto})`,
+                      `[*] Local preview only for ${selectedCred.account} against ${sprayScope} (${sprayProto}). No target or credential validation was performed.`,
                     ])
                   }
                   className="py-1.5 px-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap"
@@ -436,13 +432,13 @@ export function LootVaultView() {
                   onClick={() => {
                     setConsoleLogs((prev) => [
                       ...prev,
-                      `[DEMO] Scope preview only for ${selectedCred.account} across ${sprayScope} via ${sprayProto}. No authentication attempts were made.`,
+                      `[*] Local scope preview for ${selectedCred.account}: ${sprayScope} via ${sprayProto}. No credential validation or authentication attempt was performed.`,
                     ]);
                   }}
                   className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Preview Scope</span>
+                  <span>Log Scope Preview</span>
                 </button>
               </div>
             </div>
