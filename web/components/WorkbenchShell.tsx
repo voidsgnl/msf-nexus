@@ -58,6 +58,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     credentials,
     alerts,
     listeners,
+    tasks,
+    refreshFrameworkInventory,
     vulnerabilities,
     setSelectedHostIp,
     setSelectedModuleId,
@@ -113,8 +115,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   );
 
   const activeListenerCount = useMemo(
-    () => listeners.filter((l) => l.status === 'Listening').length,
-    [listeners]
+    () => tasks.filter((job) => /multi\/handler/i.test(job.name)).length,
+    [tasks]
   );
 
   const totalOpenPorts = useMemo(
@@ -178,6 +180,14 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
       window.clearInterval(interval);
     };
   }, []);
+
+  useEffect(() => {
+    void refreshFrameworkInventory();
+    const refreshInterval = window.setInterval(() => {
+      void refreshFrameworkInventory();
+    }, 15000);
+    return () => window.clearInterval(refreshInterval);
+  }, [refreshFrameworkInventory]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
