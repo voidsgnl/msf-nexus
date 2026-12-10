@@ -101,7 +101,7 @@ export function WorkspaceSelectorView() {
       setStatusBanner('Select another workspace before deleting this workspace. The Framework default workspace is protected.');
       return;
     }
-    if (!window.confirm(`Delete workspace "${workspace.name}" from Metasploit Framework and Nexus? Its workspace-scoped Nexus records will also be deleted.`)) {
+    if (!window.confirm(`Delete workspace "${workspace.name}" from Metasploit Framework and the Nexus workspace registry? Framework data associated with it may be removed.`)) {
       return;
     }
     try {
