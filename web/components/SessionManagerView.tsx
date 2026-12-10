@@ -559,7 +559,7 @@ export function SessionManagerView() {
             {!currentSession.sessionType?.toLowerCase().includes('meterpreter') && (
               <p className="mt-2 rounded border border-warning/40 bg-warning-container/30 p-2 font-body text-body-sm text-dark-on-surface-variant">Meterpreter inspection commands are unavailable for this shell session. Use the interactive terminal for commands supported by its shell.</p>
             )}
-            <p className="mt-auto pt-2 border-t border-dark-outline-variant font-body text-body-xs text-dark-on-surface-variant">Commands execute on the selected live session. Output is shown in that session's terminal; no mock results are generated.</p>
+            <p className="mt-auto pt-2 border-t border-dark-outline-variant font-body text-body-xs text-dark-on-surface-variant">Commands execute on the selected live session. Output is shown in that session&apos;s terminal; no mock results are generated.</p>
           </div>       </aside>
       </div>
 
