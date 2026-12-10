@@ -208,7 +208,7 @@ export function TaskSettingsView() {
                 >
                   <option value="priority">Priority-Weighted (High → Low)</option>
                   <option value="fifo">Strict FIFO (First In, First Out)</option>
-                  <option value="fair">Fair-Share Per Scope Subnet</option>
+                  <option value="fair">Fair Share Across Jobs</option>
                 </select>
               </label>
 
@@ -274,46 +274,7 @@ export function TaskSettingsView() {
               </div>
 
               <label className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-label text-label-md text-dark-on-surface">
-                    Packet Rate Ceiling (
-                    <span className="font-mono text-dark-primary tabular-nums">
-                      {draft.packetRateLimit} pkt/s
-                    </span>
-                    )
-                  </span>
-                  <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">
-                    25 — 500 pkt/s
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={25}
-                  max={500}
-                  step={25}
-                  value={draft.packetRateLimit}
-                  onChange={(e) =>
-                    setDraft({ ...draft, packetRateLimit: Number(e.target.value) })
-                  }
-                  className="w-full accent-dark-primary-container bg-dark-surface-container rounded outline-none"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-md text-dark-on-surface">
-                  Excluded Target CIDRs (Never Scan)
-                </span>
-                <textarea
-                  rows={2}
-                  value={draft.excludedCidrs}
-                  onChange={(e) => setDraft({ ...draft, excludedCidrs: e.target.value })}
-                  className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface focus:border-dark-primary outline-none"
-                />
-                <span className="font-body text-body-sm text-dark-on-surface-variant">
-                  Comma-separated gateways, domain controllers, or out-of-scope ranges.
-                </span>
-              </label>
-            </div>
+                
           </section>
         </div>
 
