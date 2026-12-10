@@ -572,13 +572,13 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           >
             <Radio className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Listener records: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
+              Active handlers: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
             </span>
           </Link>
           <div className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant">
             <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Session records: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
+              Live sessions: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
             </span>
           </div>
           <div className="flex items-center gap-gutter-sm">
