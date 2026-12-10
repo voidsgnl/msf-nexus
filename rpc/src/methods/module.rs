@@ -20,9 +20,8 @@ pub async fn list<T: RpcTransport>(
     token: &SecretString,
     module_type: &str,
 ) -> RpcResult<Value> {
-    let method = catalog_method(module_type).ok_or_else(|| {
-        RpcError::Framework("Unsupported module catalog type.".to_owned())
-    })?;
+    let method = catalog_method(module_type)
+        .ok_or_else(|| RpcError::Framework("Unsupported module catalog type.".to_owned()))?;
     let request = RpcRequest::new(method, Vec::new()).with_token(token.expose_secret().to_owned());
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
@@ -57,11 +56,12 @@ async fn module_request<T: RpcTransport>(
     method: &str,
     params: Vec<RpcParam>,
 ) -> RpcResult<Value> {
-    let request = RpcRequest::new(method, params)
-        .with_token(token.expose_secret().to_owned());
+    let request = RpcRequest::new(method, params).with_token(token.expose_secret().to_owned());
     let response = client.call(request).await?;
     if response.value.get("error").and_then(Value::as_bool) == Some(true) {
-        let message = response.value.get("error_message")
+        let message = response
+            .value
+            .get("error_message")
             .and_then(Value::as_str)
             .unwrap_or("Metasploit Framework rejected the module request.");
         return Err(RpcError::Framework(message.to_owned()));
@@ -70,41 +70,79 @@ async fn module_request<T: RpcTransport>(
 }
 
 pub async fn info<T: RpcTransport>(
-    client: &RpcClient<T>, token: &SecretString, module_type: &str, name: &str,
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_type: &str,
+    name: &str,
 ) -> RpcResult<Value> {
-    module_request(client, token, "module.info", vec![
-        RpcParam::from(Value::String(module_type.to_owned())),
-        RpcParam::from(Value::String(name.to_owned())),
-    ]).await
+    module_request(
+        client,
+        token,
+        "module.info",
+        vec![
+            RpcParam::from(Value::String(module_type.to_owned())),
+            RpcParam::from(Value::String(name.to_owned())),
+        ],
+    )
+    .await
 }
 
 pub async fn options<T: RpcTransport>(
-    client: &RpcClient<T>, token: &SecretString, module_type: &str, name: &str,
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_type: &str,
+    name: &str,
 ) -> RpcResult<Value> {
-    module_request(client, token, "module.options", vec![
-        RpcParam::from(Value::String(module_type.to_owned())),
-        RpcParam::from(Value::String(name.to_owned())),
-    ]).await
+    module_request(
+        client,
+        token,
+        "module.options",
+        vec![
+            RpcParam::from(Value::String(module_type.to_owned())),
+            RpcParam::from(Value::String(name.to_owned())),
+        ],
+    )
+    .await
 }
 
 pub async fn check<T: RpcTransport>(
-    client: &RpcClient<T>, token: &SecretString, module_type: &str, name: &str, datastore: Map<String, Value>,
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_type: &str,
+    name: &str,
+    datastore: Map<String, Value>,
 ) -> RpcResult<Value> {
-    module_request(client, token, "module.check", vec![
-        RpcParam::from(Value::String(module_type.to_owned())),
-        RpcParam::from(Value::String(name.to_owned())),
-        RpcParam::from(Value::Object(datastore)),
-    ]).await
+    module_request(
+        client,
+        token,
+        "module.check",
+        vec![
+            RpcParam::from(Value::String(module_type.to_owned())),
+            RpcParam::from(Value::String(name.to_owned())),
+            RpcParam::from(Value::Object(datastore)),
+        ],
+    )
+    .await
 }
 
 pub async fn execute<T: RpcTransport>(
-    client: &RpcClient<T>, token: &SecretString, module_type: &str, name: &str, datastore: Map<String, Value>,
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_type: &str,
+    name: &str,
+    datastore: Map<String, Value>,
 ) -> RpcResult<Value> {
-    module_request(client, token, "module.execute", vec![
-        RpcParam::from(Value::String(module_type.to_owned())),
-        RpcParam::from(Value::String(name.to_owned())),
-        RpcParam::from(Value::Object(datastore)),
-    ]).await
+    module_request(
+        client,
+        token,
+        "module.execute",
+        vec![
+            RpcParam::from(Value::String(module_type.to_owned())),
+            RpcParam::from(Value::String(name.to_owned())),
+            RpcParam::from(Value::Object(datastore)),
+        ],
+    )
+    .await
 }
 
 pub async fn execute_allowlisted<T: RpcTransport>(
