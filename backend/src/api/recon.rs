@@ -258,7 +258,11 @@ fn command_for(
     let command = match request.preset.as_str() {
         "ping" => format!(
             "db_nmap -sn -PE -T{timing} --stats-every 1s {} {} {}",
-            if safe_mode { format!("--max-rate {rate}") } else { String::new() },
+            if safe_mode {
+                format!("--max-rate {rate}")
+            } else {
+                String::new()
+            },
             packet_trace,
             scope
         )
