@@ -43,7 +43,6 @@ export function WorkspaceSelectorView() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [newSlug, setNewSlug] = useState('');
-  const [newCidr, setNewCidr] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<'checking' | 'connected' | 'not_configured' | 'unauthenticated' | 'unsupported_protocol' | 'unavailable'>('checking');
 
@@ -78,7 +77,7 @@ export function WorkspaceSelectorView() {
     const q = searchQuery.trim().toLowerCase();
     return workspaces.filter((ws) => {
       const matchesQuery =
-        !q || ws.name.toLowerCase().includes(q) || ws.cidr.toLowerCase().includes(q);
+        !q || ws.name.toLowerCase().includes(q);
       const matchesStatus = statusFilter === 'all' || ws.status === statusFilter;
       return matchesQuery && matchesStatus;
     });
@@ -164,7 +163,6 @@ export function WorkspaceSelectorView() {
         cache: 'no-store',
         body: JSON.stringify({
           slug,
-          cidr,
           description: `Metasploit Framework workspace: ${slug}.`,
         }),
       });
@@ -172,7 +170,6 @@ export function WorkspaceSelectorView() {
         id?: string;
         slug?: string;
         display_name?: string;
-        cidr?: string;
         status?: WorkspaceRecord['status'];
         description?: string;
         error?: string;
@@ -185,7 +182,6 @@ export function WorkspaceSelectorView() {
         id: payload.id as `ws-${string}`,
         slug: payload.slug ?? slug,
         name: payload.display_name ?? payload.slug ?? slug,
-        cidr: payload.cidr ?? cidr,
         status: payload.status ?? 'active',
         description: payload.description ?? '',
         hosts: 0,
@@ -197,7 +193,6 @@ export function WorkspaceSelectorView() {
       addWorkspace(created);
       await setWorkspace(created.id);
       setNewSlug('');
-      setNewCidr('');
       setCreateOpen(false);
       setStatusBanner(`Workspace ${slug} created in Metasploit Framework and synchronized with Nexus.`);
     } catch (error) {
@@ -282,7 +277,7 @@ export function WorkspaceSelectorView() {
               Select Active Workspace
             </h1>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
-              Create a workspace for an assessment. Nexus stores its scope and synchronizes its name with Metasploit Framework.
+              Create a workspace and synchronize its name with Metasploit Framework.
             </p>
           </div>
           <button
@@ -303,111 +298,7 @@ export function WorkspaceSelectorView() {
             transition={{ duration: 0.15, ease: 'easeOut' }}
             className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Create New Workspace
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                aria-label="Close new workspace form"
-                className="text-dark-on-surface-variant hover:text-dark-on-surface cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <form
-              onSubmit={handleCreateWorkspace}
-              className="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm items-end"
-            >
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-dark-on-surface">
-                  Workspace Slug
-                </span>
-                <input
-                  type="text"
-                  value={newSlug}
-                  onChange={(e) => setNewSlug(e.target.value)}
-                  placeholder="e.g. corp_edge_audit"
-                  className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-dark-on-surface">
-                  Optional Workspace CIDR
-                </span>
-                <input
-                  type="text"
-                  value={newCidr}
-                  onChange={(e) => setNewCidr(e.target.value)}
-                  placeholder="Optional — e.g. 10.20.0.0/24"
-                  className="rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
-                />
-              </label>
-              <button
-                type="submit"
-                className="px-gutter-md py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer"
-              >
-                Initialize Workspace
-              </button>
-            </form>
-          </motion.section>
-        )}
-
-        <p className="font-body text-body-sm text-dark-on-surface-variant">
-          Each workspace starts empty. Hosts, sessions, findings and other operational records appear only after they are added or retrieved from a connected Framework instance.
-        </p>
-
-        {/* Filter & Search Bar */}
-        <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm">
-          <label className="relative flex items-center w-full sm:w-80">
-            <span className="sr-only font-label text-label-md">
-              Filter workspaces by name or CIDR
-            </span>
-            <Search
-              className="w-4 h-4 text-dark-on-surface-variant absolute left-2.5 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by workspace name or CIDR..."
-              className="w-full rounded bg-dark-surface-container border border-dark-outline-variant pl-8 pr-gutter-sm py-1.5 font-body text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
-            />
-          </label>
-
-          <div
-            className="flex flex-wrap items-center gap-gutter-xs"
-            role="group"
-            aria-label="Filter workspaces by status"
-          >
-            {(
-              [
-                { id: 'all', label: `All (${workspaces.length})` },
-                { id: 'active', label: 'Active' },
-                { id: 'standby', label: 'Standby' },
-                { id: 'archived', label: 'Archived' },
-              ] as const
-            ).map((btn) => {
-              const selected = statusFilter === btn.id;
-              return (
-                <button
-                  key={btn.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setStatusFilter(btn.id)}
-                  className={`px-gutter-sm py-1 rounded font-label text-label-sm cursor-pointer transition-colors tabular-nums ${
-                    selected
-                      ? 'bg-dark-secondary-container text-dark-on-secondary-container'
-                      : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
-                  }`}
-                >
-                  {btn.label}
-                </button>
-              );
-            })}
-          </div>
+            
         </div>
 
         {/* Status Banner */}
@@ -448,7 +339,6 @@ export function WorkspaceSelectorView() {
                   </span>
                 </div>
                 <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-                  Workspace CIDR: {ws.cidr || 'Not configured'}
                 </div>
                 <p className="font-body text-body-sm text-dark-on-surface-variant">
                   {ws.description}
