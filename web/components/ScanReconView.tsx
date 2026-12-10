@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Play, Radar, Terminal } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 
@@ -19,12 +19,23 @@ export function ScanReconView() {
     safeMode,
     taskSettings,
     workspace,
+    workspaces,
     createOperation,
     approveOperation,
     dispatchOperation,
   } = useNexus();
 
   const [scopeInput, setScopeInput] = useState('');
+  const activeWorkspace = workspaces.find((item) => item.id === workspace);
+
+  useEffect(() => {
+    const configuredScope = activeWorkspace?.cidr?.trim();
+    setScopeInput(
+      configuredScope && configuredScope !== 'Scope not configured'
+        ? configuredScope
+        : ''
+    );
+  }, [workspace, activeWorkspace?.cidr]);
   const [selectedPreset, setSelectedPreset] = useState('');
   const [portProfile, setPortProfile] = useState<'Top 1000 + Custom' | 'All 65535 TCP' | 'Service Ports Only'>(
     'Top 1000 + Custom'
