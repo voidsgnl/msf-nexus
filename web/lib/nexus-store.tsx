@@ -400,6 +400,29 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   }, [isHydrated]);
 
   useEffect(() => {
+    if (!isHydrated) return;
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/safemode', { cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = await response.json() as { safe_mode?: boolean };
+        if (active && typeof payload.safe_mode === 'boolean') {
+          setSafeMode(payload.safe_mode);
+          setTaskSettings((current) => ({ ...current, enforceSafeMode: payload.safe_mode! }));
+        }
+      } catch {
+        // Keep Safe Mode enabled locally if the server cannot be reached.
+        if (active) {
+          setSafeMode(true);
+          setTaskSettings((current) => ({ ...current, enforceSafeMode: true }));
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [isHydrated]);
+
+  useEffect(() => {
     if (!isHydrated || !workspace) return;
     let active = true;
     void (async () => {
@@ -719,6 +742,28 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     return token;
   };
 
+  const persistSafeMode = async (enabled: boolean) => {
+    const previous = safeMode;
+    setSafeMode(enabled);
+    setTaskSettings((current) => ({ ...current, enforceSafeMode: enabled }));
+    try {
+      const response = await fetch('/api/safemode', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': await csrfToken(),
+        },
+        body: JSON.stringify({ safe_mode: enabled }),
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Safe Mode update rejected by the backend.');
+    } catch {
+      setSafeMode(previous);
+      setTaskSettings((current) => ({ ...current, enforceSafeMode: previous }));
+      throw new Error('Could not update server-enforced Safe Mode. The previous setting remains active.');
+    }
+  };
+
   const operationRequest = async (
     suffix: string,
     method: 'GET' | 'POST',
@@ -1000,10 +1045,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         notificationPreferences,
         updateNotificationPreferences,
         safeMode,
-        setSafeMode: (v) => {
-          setSafeMode(v);
-          setTaskSettings((prev) => ({ ...prev, enforceSafeMode: v }));
-        },
+        setSafeMode: (v) => { void persistSafeMode(v); },
         hosts,
         addHost,
         selectedHostIp,
