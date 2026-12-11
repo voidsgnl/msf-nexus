@@ -7,6 +7,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod domain;
+pub mod framework_service;
 pub mod migrations;
 pub mod state;
 
