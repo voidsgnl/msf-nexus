@@ -18,7 +18,6 @@ const ENGINE_NAME: &str = "Nexus-Rules v1 (Local / Offline)";
 const MAX_MESSAGE_LEN: usize = 4_000;
 
 #[allow(dead_code)]
-#[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotHostContext {
@@ -31,6 +30,7 @@ pub struct CopilotHostContext {
     pub services: Vec<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotSessionContext {
