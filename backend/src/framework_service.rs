@@ -20,7 +20,12 @@ use tokio::{
 
 #[derive(Clone)]
 pub struct FrameworkServiceManager {
-    child: Arc<Mutex<Option<Child>>>,
+    child: Arc<Mutex<Option<ManagedChild>>>,
+}
+
+struct ManagedChild {
+    process: Child,
+    port: u16,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -38,6 +43,7 @@ pub struct FrameworkServiceStatus {
 pub enum FrameworkServiceError {
     InvalidCredentials,
     InvalidPort,
+    AlreadyManaged,
     NotInstalled,
     Spawn(std::io::Error),
     Exited,
@@ -52,6 +58,7 @@ impl std::fmt::Display for FrameworkServiceError {
                 write!(f, "A non-empty RPC username and password are required.")
             }
             Self::InvalidPort => write!(f, "The RPC port must be between 1 and 65535."),
+            Self::AlreadyManaged => write!(f, "Nexus already manages a Framework service on a different port. Stop it before changing ports."),
             Self::NotInstalled => {
                 write!(f, "Metasploit's msfrpcd executable was not found in PATH.")
             }
@@ -88,13 +95,14 @@ impl FrameworkServiceManager {
         let executable = Self::find_executable();
         let mut child_guard = self.child.lock().await;
         let child_running = match child_guard.as_mut() {
-            Some(child) => matches!(child.try_wait(), Ok(None)),
+            Some(managed) => matches!(managed.process.try_wait(), Ok(None)),
             None => false,
         };
         if child_guard.is_some() && !child_running {
             child_guard.take();
         }
-        let owned_running = child_running;
+        let owned_running = child_running
+            && child_guard.as_ref().is_some_and(|managed| managed.port == port);
         drop(child_guard);
 
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
@@ -131,11 +139,15 @@ impl FrameworkServiceManager {
         }
 
         let mut guard = self.child.lock().await;
+        let managed_port = guard.as_ref().map(|managed| managed.port);
         let child_running = match guard.as_mut() {
-            Some(child) => matches!(child.try_wait(), Ok(None)),
+            Some(managed) => matches!(managed.process.try_wait(), Ok(None)),
             None => false,
         };
         if child_running {
+            if managed_port != Some(port) {
+                return Err(FrameworkServiceError::AlreadyManaged);
+            }
             drop(guard);
             return Ok(self.status(port).await);
         }
@@ -178,7 +190,7 @@ impl FrameworkServiceManager {
                 return Err(FrameworkServiceError::Exited);
             }
             if TcpStream::connect(address).await.is_ok() {
-                *guard = Some(child);
+                *guard = Some(ManagedChild { process: child, port });
                 drop(guard);
                 return Ok(self.status(port).await);
             }
@@ -194,9 +206,11 @@ impl FrameworkServiceManager {
     /// discovered from the port or process table.
     pub async fn stop(&self, port: u16) -> Result<FrameworkServiceStatus, FrameworkServiceError> {
         let mut guard = self.child.lock().await;
-        if let Some(mut child) = guard.take() {
-            child.kill().await.map_err(FrameworkServiceError::Stop)?;
-            let _ = child.wait().await;
+        if guard.as_ref().is_some_and(|managed| managed.port == port) {
+            if let Some(mut managed) = guard.take() {
+                managed.process.kill().await.map_err(FrameworkServiceError::Stop)?;
+                let _ = managed.process.wait().await;
+            }
         }
         drop(guard);
         Ok(self.status(port).await)
