@@ -988,7 +988,7 @@ pub async fn service_stop(
     headers: HeaderMap,
     Json(body): Json<FrameworkServiceStopRequest>,
 ) -> Response {
-    let role = match service_operator_session(&state, &headers, true) {
+    let role = match operator_session(&state, &headers, true) {
         Ok(role) => role,
         Err(status) => return status.into_response(),
     };
