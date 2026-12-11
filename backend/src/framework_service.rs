@@ -58,7 +58,10 @@ impl std::fmt::Display for FrameworkServiceError {
                 write!(f, "A non-empty RPC username and password are required.")
             }
             Self::InvalidPort => write!(f, "The RPC port must be between 1 and 65535."),
-            Self::AlreadyManaged => write!(f, "Nexus already manages a Framework service on a different port. Stop it before changing ports."),
+            Self::AlreadyManaged => write!(
+                f,
+                "Nexus already manages a Framework service on a different port. Stop it before changing ports."
+            ),
             Self::NotInstalled => {
                 write!(f, "Metasploit's msfrpcd executable was not found in PATH.")
             }
@@ -102,7 +105,9 @@ impl FrameworkServiceManager {
             child_guard.take();
         }
         let owned_running = child_running
-            && child_guard.as_ref().is_some_and(|managed| managed.port == port);
+            && child_guard
+                .as_ref()
+                .is_some_and(|managed| managed.port == port);
         drop(child_guard);
 
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
@@ -190,7 +195,10 @@ impl FrameworkServiceManager {
                 return Err(FrameworkServiceError::Exited);
             }
             if TcpStream::connect(address).await.is_ok() {
-                *guard = Some(ManagedChild { process: child, port });
+                *guard = Some(ManagedChild {
+                    process: child,
+                    port,
+                });
                 drop(guard);
                 return Ok(self.status(port).await);
             }
@@ -208,7 +216,11 @@ impl FrameworkServiceManager {
         let mut guard = self.child.lock().await;
         if guard.as_ref().is_some_and(|managed| managed.port == port) {
             if let Some(mut managed) = guard.take() {
-                managed.process.kill().await.map_err(FrameworkServiceError::Stop)?;
+                managed
+                    .process
+                    .kill()
+                    .await
+                    .map_err(FrameworkServiceError::Stop)?;
                 let _ = managed.process.wait().await;
             }
         }
