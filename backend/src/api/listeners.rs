@@ -4,6 +4,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -20,7 +21,6 @@ pub struct CreateListenerRequest {
     protocol: String,
 }
 
-#[allow(dead_code)]
 #[derive(Deserialize)]
 pub struct GeneratePayloadRequest {
     payload: String,
@@ -35,7 +35,6 @@ pub struct ListenerListResponse {
     listeners: Vec<ListenerRecord>,
 }
 
-#[allow(dead_code)]
 fn valid_payload_name(payload: &str) -> bool {
     !payload.is_empty()
         && payload.len() <= 512
@@ -245,7 +244,6 @@ pub async fn stop(
 /// Generate a payload artifact through the Framework's native
 /// `module.generate_payload` RPC call. The response carries the base64-encoded
 /// artifact plus metadata; no bytes are synthesized locally.
-#[allow(dead_code)]
 pub async fn generate(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
@@ -318,13 +316,13 @@ pub async fn generate(
                 .cloned()
                 .unwrap_or(serde_json::Value::Null);
             let encoded = match &artifact {
-                serde_json::Value::String(text) => base64_encode(text.as_bytes()),
+                serde_json::Value::String(text) => STANDARD.encode(text.as_bytes()),
                 serde_json::Value::Array(bytes) => {
                     let packed: Vec<u8> = bytes
                         .iter()
                         .filter_map(|value| value.as_u64().and_then(|num| u8::try_from(num).ok()))
                         .collect();
-                    base64_encode(&packed)
+                    STANDARD.encode(&packed)
                 }
                 _ => String::new(),
             };
@@ -364,35 +362,4 @@ pub async fn generate(
                 .into_response()
         }
     }
-}
-
-#[allow(dead_code)]
-fn base64_encode(input: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
-        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
-        let triplet = (b0 << 16) | (b1 << 8) | b2;
-        let indices = [
-            (triplet >> 18) & 0x3F,
-            (triplet >> 12) & 0x3F,
-            (triplet >> 6) & 0x3F,
-            triplet & 0x3F,
-        ];
-        for (position, index) in indices.iter().enumerate() {
-            let padding = match chunk.len() {
-                1 => position >= 2,
-                2 => position == 3,
-                _ => false,
-            };
-            if padding {
-                output.push('=');
-            } else {
-                output.push(ALPHABET[*index as usize] as char);
-            }
-        }
-    }
-    output
 }

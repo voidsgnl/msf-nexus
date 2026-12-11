@@ -17,7 +17,6 @@ use crate::{auth::session_cookie, state::AppState};
 const ENGINE_NAME: &str = "Nexus-Rules v1 (Local / Offline)";
 const MAX_MESSAGE_LEN: usize = 4_000;
 
-#[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotHostContext {
@@ -30,7 +29,6 @@ pub struct CopilotHostContext {
     pub services: Vec<String>,
 }
 
-#[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotSessionContext {
@@ -41,7 +39,20 @@ pub struct CopilotSessionContext {
     pub user: Option<String>,
 }
 
-#[allow(dead_code)]
+impl CopilotSessionContext {
+    /// Human-readable label used when a pivot playbook references a session.
+    fn display_label(&self) -> String {
+        let kind = self.session_type.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        let user = self.user.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        match (kind, user) {
+            (Some(kind), Some(user)) => format!("{} [{}] as {}", self.ip, kind, user),
+            (Some(kind), None) => format!("{} ({})", self.ip, kind),
+            (None, Some(user)) => format!("{} as {}", self.ip, user),
+            (None, None) => self.ip.clone(),
+        }
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotInventorySummary {
@@ -99,6 +110,15 @@ pub struct CopilotStatusResponse {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CopilotContextCoverage {
+    pub has_active_host: bool,
+    pub open_port_count: usize,
+    pub session_count: usize,
+    pub vulnerability_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CopilotAnalyzeResponse {
     pub model: &'static str,
     pub engine_mode: &'static str,
@@ -109,6 +129,7 @@ pub struct CopilotAnalyzeResponse {
     pub suggested_modules: Vec<SuggestedModule>,
     pub quick_follow_ups: Vec<QuickFollowUp>,
     pub matched_rules: Vec<String>,
+    pub context_coverage: CopilotContextCoverage,
 }
 
 fn validate_session_if_enabled(state: &AppState, headers: &HeaderMap) -> Result<(), StatusCode> {
@@ -229,7 +250,7 @@ pub async fn analyze(
         .filter(|s| !s.is_empty())
         .unwrap_or("No active workspace");
     let target = sanitize_target(body.active_host.as_ref().map(|h| h.ip.as_str()));
-    let has_host = body.active_host.is_some();
+    let has_active_host = body.active_host.is_some();
 
     let mut corpus = lower.clone();
     if let Some(host) = body.active_host.as_ref() {
@@ -282,8 +303,11 @@ pub async fn analyze(
             command_draft: "use auxiliary/server/socks_proxy\nset SRVHOST 127.0.0.1\nset SRVPORT 1080\nset VERSION 5\nrun -j".to_owned(),
         });
         if first_session.is_some() {
+            let session_label = first_session
+                .map(CopilotSessionContext::display_label)
+                .unwrap_or_default();
             sections.push(format!(
-                "Pivot playbook grounded in active Session #{sid} ({workspace}):\n\
+                "Pivot playbook grounded in active Session #{sid} [{session_label}] ({workspace}):\n\
                  1. Register internal subnet routes with `post/multi/manage/autoroute` on Session #{sid}.\n\
                  2. Start a loopback-only SOCKS5 proxy via `auxiliary/server/socks_proxy` (127.0.0.1:1080).\n\
                  3. Verify with `route print` before scanning pivoted subnets."
@@ -396,7 +420,6 @@ pub async fn analyze(
             sections.push(format!(
                 "{step}. RDP Verification:\n   - Verify NLA requirement and encryption posture using `auxiliary/scanner/rdp/rdp_scanner`."
             ));
-            step += 1;
             suggested.push(SuggestedModule {
                 module_path: "auxiliary/scanner/rdp/rdp_scanner".to_owned(),
                 rank: "Normal".to_owned(),
@@ -408,13 +431,13 @@ pub async fn analyze(
                     safe_mode,
                 ),
             });
+            step += 1;
         }
         if has_http {
             matched_rules.push("service:http".to_owned());
             sections.push(format!(
                 "{step}. HTTP / Web Surface Fingerprinting:\n   - Identify server banners and headers with `auxiliary/scanner/http/http_version`."
             ));
-            step += 1;
             suggested.push(SuggestedModule {
                 module_path: "auxiliary/scanner/http/http_version".to_owned(),
                 rank: "Normal".to_owned(),
@@ -426,6 +449,7 @@ pub async fn analyze(
                     safe_mode,
                 ),
             });
+            step += 1;
         }
         if has_ssh {
             matched_rules.push("service:ssh".to_owned());
@@ -443,6 +467,7 @@ pub async fn analyze(
                     safe_mode,
                 ),
             });
+            step += 1;
         }
         if has_ftp {
             matched_rules.push("service:ftp".to_owned());
@@ -500,7 +525,7 @@ pub async fn analyze(
                     safe_mode,
                 ),
             });
-            if !has_host && body.inventory_summary.host_count == 0 {
+            if !has_active_host && body.inventory_summary.host_count == 0 {
                 sections.push(format!(
                     "No live hosts are recorded in `{workspace}` yet (0 hosts, 0 sessions).\n\
                      1. Run safe discovery via Scan & Recon or stage the parameterized TCP port scanner below (replace `<TARGET_IP>`).\n\
@@ -518,9 +543,17 @@ pub async fn analyze(
 
     suggested.truncate(max_modules);
 
-    let header = if has_host {
+    let header = if has_active_host {
+        let hostname_suffix = body
+            .active_host
+            .as_ref()
+            .and_then(|host| host.hostname.as_deref())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| format!(" ({value})"))
+            .unwrap_or_default();
         format!(
-            "Rule-based analysis for target `{target}` in `{workspace}` (Safe Mode: {}):",
+            "Rule-based analysis for target `{target}`{hostname_suffix} in `{workspace}` (Safe Mode: {}):",
             if safe_mode { "ENFORCED" } else { "STANDARD" }
         )
     } else {
@@ -535,6 +568,17 @@ pub async fn analyze(
         .first()
         .map(|m| m.command_draft.clone())
         .unwrap_or_else(|| format!("db_nmap -sV -T3 {target}"));
+
+    let open_port_count = body.inventory_summary.open_port_count.max(
+        body.active_host
+            .as_ref()
+            .map(|host| host.ports.len())
+            .unwrap_or(0),
+    );
+    let session_count = body
+        .inventory_summary
+        .session_count
+        .max(body.inventory_summary.sessions.len());
 
     let quick_follow_ups = vec![
         QuickFollowUp {
@@ -561,5 +605,11 @@ pub async fn analyze(
         suggested_modules: suggested,
         quick_follow_ups,
         matched_rules,
+        context_coverage: CopilotContextCoverage {
+            has_active_host,
+            open_port_count,
+            session_count,
+            vulnerability_count: body.inventory_summary.vulnerability_count,
+        },
     }))
 }
