@@ -1043,7 +1043,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
@@ -1075,7 +1075,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(connect_res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(connect_res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
         let disconnect_res = router(AppState::new(EngineRuntime::not_configured()))
             .oneshot(
@@ -1087,6 +1087,6 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(disconnect_res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(disconnect_res.status(), StatusCode::FORBIDDEN);
     }
 }
