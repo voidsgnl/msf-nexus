@@ -475,16 +475,17 @@ export function SettingsRpcView() {
       setFeedback({ tone: 'success', message });
       emitSettingsConsole(`[+] ${message}`);
 
+      const localTransport = payload.ownership === 'nexus' ? 'http' : rpcForm.transport;
       const connectionBody = buildRpcRequestBody();
       const connectResponse = await fetch('/api/engine/connect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...csrfHeaders },
-        body: JSON.stringify({ ...connectionBody, host: '127.0.0.1', transport: 'https', username: rpcForm.rpcUser.trim(), password: rpcForm.rpcSecret, token: '' }),
+        body: JSON.stringify({ ...connectionBody, host: '127.0.0.1', transport: localTransport, username: rpcForm.rpcUser.trim(), password: rpcForm.rpcSecret, token: '' }),
       });
       const connectionPayload = await connectResponse.json();
       if (!connectResponse.ok) throw new Error(connectionPayload.error ?? 'Service started, but the RPC handshake failed.');
       applyConnectionPayload(connectionPayload, true);
-      setRpcForm((prev) => ({ ...prev, host: '127.0.0.1', transport: 'https', rpcSecret: '' }));
+      setRpcForm((prev) => ({ ...prev, host: '127.0.0.1', transport: localTransport, rpcSecret: '' }));
       notifyRpcConnectionChanged();
       setFeedback({ tone: 'success', message: 'Local Framework service started and the shared Nexus RPC runtime is connected.' });
       emitSettingsConsole('[+] Local Framework service started; shared RPC runtime connected.');
