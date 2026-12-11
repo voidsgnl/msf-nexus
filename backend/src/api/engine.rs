@@ -945,7 +945,9 @@ pub async fn service_status(
     Query(query): Query<FrameworkServicePortQuery>,
 ) -> Result<Json<crate::framework_service::FrameworkServiceStatus>, StatusCode> {
     service_operator_session(&state, &headers, false)?;
-    if query.port == 0 { return Err(StatusCode::BAD_REQUEST); }
+    if query.port == 0 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok(Json(state.framework_service.status(query.port).await))
 }
 
