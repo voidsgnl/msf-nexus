@@ -4,19 +4,19 @@
 
 :root,
 html.dark {
-  --nexus-success: #10B981;
+  --nexus-success: #2EB66E;
   --nexus-on-success: #002114;
   --nexus-success-container: #0B3B2B;
   --nexus-on-success-container: #6EE7B7;
 
-  --nexus-warning: #F59E0B;
+  --nexus-warning: #EF8426;
   --nexus-on-warning: #2A1700;
   --nexus-warning-container: #3B2606;
   --nexus-on-warning-container: #FCD34D;
 
   --nexus-primary: #7DD3FC;
   --nexus-on-primary: #00354A;
-  --nexus-primary-container: #38BDF8;
+  --nexus-primary-container: #43B6ED;
   --nexus-on-primary-container: #002B3D;
   --nexus-secondary: #A4CCE6;
   --nexus-on-secondary: #023449;
@@ -26,27 +26,28 @@ html.dark {
   --nexus-on-tertiary: #472A00;
   --nexus-tertiary-container: #F1A02B;
   --nexus-on-tertiary-container: #2A1700;
-  --nexus-error: #FFB4AB;
+  --nexus-error: #D64645;
   --nexus-on-error: #690005;
   --nexus-error-container: #93000A;
   --nexus-on-error-container: #FFDAD6;
 
-  --nexus-background: #0B111A;
+  --nexus-background: #0D141E;
   --nexus-on-background: #DDE2F0;
-  --nexus-surface: #0E1520;
-  --nexus-surface-dim: #0B111A;
+  --nexus-surface: #1A2430;
+  --nexus-surface-dim: #0D141E;
   --nexus-surface-bright: #2A384B;
-  --nexus-surface-container-lowest: #080E17;
-  --nexus-surface-container-low: #111A27;
-  --nexus-surface-container: #162232;
-  --nexus-surface-container-high: #1C2B3E;
-  --nexus-surface-container-highest: #25364B;
+  --nexus-surface-container-lowest: #111923;
+  --nexus-surface-container-low: #1A2430;
+  --nexus-surface-container: #1F2B39;
+  --nexus-surface-container-high: #263344;
+  --nexus-surface-container-highest: #2F3D50;
   --nexus-on-surface: #E2E8F0;
   --nexus-surface-variant: #1D2D40;
   --nexus-on-surface-variant: #B8C7D9;
   --nexus-outline: #64748B;
-  --nexus-outline-variant: #2A3D54;
+  --nexus-outline-variant: #2B3743;
   --nexus-accent-rail: #38BDF8;
+  --nexus-critical: #D64645;
   --nexus-scroll-thumb: #243448;
   --nexus-scroll-thumb-hover: #3E484F;
 }
@@ -142,10 +143,10 @@ html.light {
   --color-dark-outline: var(--nexus-outline);
   --color-dark-outline-variant: var(--nexus-outline-variant);
 
-  --font-headline: 'Arial', 'Helvetica Neue', sans-serif;
-  --font-title: 'Arial', 'Helvetica Neue', sans-serif;
-  --font-body: 'Arial', 'Helvetica Neue', sans-serif;
-  --font-label: 'Arial', 'Helvetica Neue', sans-serif;
+  --font-headline: var(--font-inter), 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-title: var(--font-inter), 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-body: var(--font-inter), 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-label: var(--font-inter), 'Inter', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
   --spacing-gutter-xs: 4px;
@@ -159,7 +160,7 @@ html.light {
   body {
     background-color: var(--nexus-background);
     color: var(--nexus-on-surface);
-    font-family: 'Arial', 'Helvetica Neue', sans-serif;
+    font-family: var(--font-inter), 'Inter', 'Helvetica Neue', Arial, sans-serif;
     transition: background-color 150ms ease, color 150ms ease;
   }
 
