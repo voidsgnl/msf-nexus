@@ -938,7 +938,8 @@ pub async fn service_start(
         Err(error) => {
             let status = match &error {
                 crate::framework_service::FrameworkServiceError::InvalidCredentials
-                | crate::framework_service::FrameworkServiceError::InvalidPort => {
+                | crate::framework_service::FrameworkServiceError::InvalidPort
+                | crate::framework_service::FrameworkServiceError::AlreadyManaged => {
                     StatusCode::BAD_REQUEST
                 }
                 crate::framework_service::FrameworkServiceError::NotInstalled => {
