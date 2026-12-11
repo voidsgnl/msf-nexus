@@ -970,6 +970,12 @@ pub async fn service_stop(
         return StatusCode::FORBIDDEN.into_response();
     }
 
+    let current = state.framework_service.status(body.port).await;
+    if current.ownership == "nexus" {
+        if let Some(previous) = state.engine.disconnect() {
+            let _ = previous.logout().await;
+        }
+    }
     match state.framework_service.stop(body.port).await {
         Ok(status) => Json(status).into_response(),
         Err(error) => (
