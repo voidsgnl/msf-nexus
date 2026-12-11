@@ -10,6 +10,7 @@ mod listeners;
 mod loot;
 mod modules;
 mod operations;
+mod pivots;
 mod recon;
 mod safe_mode;
 pub mod tasks;
@@ -190,6 +191,26 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/listeners/{listener_id}/stop",
             post(listeners::stop),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/pivots",
+            get(pivots::list).post(pivots::create),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/pivots/flush",
+            post(pivots::flush),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/pivots/{pivot_id}",
+            delete(pivots::remove),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/pivots/{pivot_id}/activate",
+            post(pivots::activate),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/pivots/{pivot_id}/test",
+            post(pivots::test_route),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/findings",

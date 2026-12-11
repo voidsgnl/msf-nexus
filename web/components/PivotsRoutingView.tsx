@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
@@ -30,16 +30,51 @@ type BuilderMode = 'autoroute' | 'socks' | 'portfwd';
 
 interface PivotRouteRule {
   id: string;
+  workspaceId: string;
+  kind: RouteRuleKind;
   destination: string;
-  netmask?: string;
+  netmask: string | null;
   gatewaySessionId: string;
   gatewayLabel: string;
-  gatewayIp?: string;
-  kind: RouteRuleKind;
+  gatewayIp: string | null;
   localBind: string;
-  trafficLabel: string;
+  localPort: number | null;
+  remoteHost: string | null;
+  remotePort: number | null;
   status: 'STAGED' | 'ACTIVE' | 'PAUSED';
   layer: number;
+  autoRegister: boolean;
+  enforceHopLimit: boolean;
+  frameworkJobId: string | null;
+  lastVerifiedAt: number | null;
+  lastLatencyMs: number | null;
+  lastError: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface PivotListResponse {
+  engineConnected?: boolean;
+  pivots?: PivotRouteRule[];
+  error?: string;
+}
+
+interface PivotMutationResponse {
+  engineConnected?: boolean;
+  dispatched?: boolean;
+  commandPreview?: string;
+  message?: string;
+  pivot?: PivotRouteRule;
+  error?: string;
+}
+
+interface PivotTestResponse {
+  ok?: boolean;
+  engineConnected?: boolean;
+  latencyMs?: number | null;
+  message?: string;
+  pivot?: PivotRouteRule;
+  error?: string;
 }
 
 const NETMASK_OPTIONS = [
@@ -49,16 +84,31 @@ const NETMASK_OPTIONS = [
   '255.255.255.255 (/32)',
 ];
 
-const PIVOT_STORAGE_PREFIX = 'metasploit_nexus_pivots_v1_';
-
 function emitPivotConsole(line: string) {
   window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { line } }));
 }
 
-export function PivotsRoutingView() {
-  const { workspace, sessions, safeMode, pushActivity } = useNexus();
+function shortRuleId(id: string, index: number): string {
+  if (id.startsWith('piv-') && id.length >= 10) {
+    return `#${index + 1} (${id.slice(4, 8)})`;
+  }
+  return `#${index + 1}`;
+}
 
-  const [routesByWorkspace, setRoutesByWorkspace] = useState<Record<string, PivotRouteRule[]>>({});
+export function PivotsRoutingView() {
+  const { workspace, workspaces, sessions, safeMode, pushActivity } = useNexus();
+
+  const activeWorkspaceId = useMemo(() => {
+    const matched = workspaces.find((w) => w.name === workspace || w.id === workspace);
+    return matched?.id || workspace || 'default';
+  }, [workspace, workspaces]);
+
+  const [routes, setRoutes] = useState<PivotRouteRule[]>([]);
+  const [engineConnected, setEngineConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [csrfToken, setCsrfToken] = useState<string | null>(null);
+
   const [builderMode, setBuilderMode] = useState<BuilderMode>('autoroute');
   const [gatewaySessionId, setGatewaySessionId] = useState<string>(sessions[0]?.id ?? '');
   const [subnetCidr, setSubnetCidr] = useState('');
@@ -74,41 +124,85 @@ export function PivotsRoutingView() {
 
   const subnetInputRef = useRef<HTMLInputElement>(null);
 
-  const workspaceKey = workspace || 'default';
-  const routes = useMemo(
-    () => routesByWorkspace[workspaceKey] ?? [],
-    [routesByWorkspace, workspaceKey],
+  const authHeaders = useCallback(
+    (includeJson = false): Record<string, string> => {
+      const headers: Record<string, string> = {};
+      if (includeJson) headers['Content-Type'] = 'application/json';
+      if (csrfToken) headers['x-csrf-token'] = csrfToken;
+      return headers;
+    },
+    [csrfToken],
+  );
+
+  const loadPivots = useCallback(
+    async (withSpinner = true) => {
+      if (withSpinner) setLoading(true);
+      try {
+        const res = await fetch(`/api/pivots/${encodeURIComponent(activeWorkspaceId)}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as PivotListResponse;
+          setFeedback(err.error ?? 'Could not load persisted pivot routes from backend.');
+          return;
+        }
+        const data = (await res.json()) as PivotListResponse;
+        setRoutes(Array.isArray(data.pivots) ? data.pivots : []);
+        setEngineConnected(Boolean(data.engineConnected));
+      } catch {
+        setFeedback('Could not reach the pivots and routing backend service.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeWorkspaceId],
   );
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(`${PIVOT_STORAGE_PREFIX}${workspaceKey}`);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        // Restore workspace-local staged routes after hydration.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setRoutesByWorkspace((prev) => ({
-          ...prev,
-          [workspaceKey]: parsed as PivotRouteRule[],
-        }));
-      }
-    } catch {
-      // Ignore malformed stored routes.
-    }
-  }, [workspaceKey]);
+    let active = true;
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { authenticated?: boolean; csrf_token?: string } | null) => {
+        if (active && data?.authenticated && data.csrf_token) {
+          setCsrfToken(data.csrf_token);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const persistRoutes = (nextRoutes: PivotRouteRule[]) => {
-    setRoutesByWorkspace((prev) => ({ ...prev, [workspaceKey]: nextRoutes }));
-    try {
-      window.localStorage.setItem(
-        `${PIVOT_STORAGE_PREFIX}${workspaceKey}`,
-        JSON.stringify(nextRoutes),
-      );
-    } catch {
-      // Ignore storage quota errors.
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/pivots/${encodeURIComponent(activeWorkspaceId)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        if (!active) return;
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as PivotListResponse;
+          setFeedback(err.error ?? 'Could not load persisted pivot routes from backend.');
+          return;
+        }
+        const data = (await res.json()) as PivotListResponse;
+        setRoutes(Array.isArray(data.pivots) ? data.pivots : []);
+        setEngineConnected(Boolean(data.engineConnected));
+      })
+      .catch(() => {
+        if (active) setFeedback('Could not reach the pivots and routing backend service.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    const onRpcChanged = () => {
+      void loadPivots(true);
+    };
+    window.addEventListener('nexus-rpc-connection-changed', onRpcChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('nexus-rpc-connection-changed', onRpcChanged);
+    };
+  }, [activeWorkspaceId, loadPivots]);
 
   const activeSessions = useMemo(
     () => sessions.filter((s) => s.status !== 'Closed'),
@@ -126,6 +220,22 @@ export function PivotsRoutingView() {
     () => routes.filter((r) => r.kind === 'SOCKS5' || r.kind === 'SOCKS4a' || r.kind === 'PortForward'),
     [routes],
   );
+  const activeCount = useMemo(
+    () => routes.filter((r) => r.status === 'ACTIVE').length,
+    [routes],
+  );
+  const verifiedLatencies = useMemo(
+    () =>
+      routes
+        .map((r) => r.lastLatencyMs)
+        .filter((ms): ms is number => typeof ms === 'number' && Number.isFinite(ms)),
+    [routes],
+  );
+  const avgLatencyMs = useMemo(() => {
+    if (verifiedLatencies.length === 0) return null;
+    const sum = verifiedLatencies.reduce((acc, v) => acc + v, 0);
+    return Math.round(sum / verifiedLatencies.length);
+  }, [verifiedLatencies]);
 
   const maxHopLayers = useMemo(() => {
     if (routes.length === 0) return 0;
@@ -134,11 +244,17 @@ export function PivotsRoutingView() {
 
   const hopChainLabel = useMemo(() => {
     if (routes.length === 0) return 'No active lateral pivot chains';
-    const gateways = Array.from(new Set(routes.map((r) => `Session #${r.gatewaySessionId}`)));
+    const gateways = Array.from(
+      new Set(
+        routes.map((r) =>
+          r.gatewaySessionId === 'unassigned'
+            ? 'Unassigned'
+            : `Session #${r.gatewaySessionId}`,
+        ),
+      ),
+    );
     return ['Operator', ...gateways.slice(0, 3)].join(' → ');
   }, [routes]);
-
-  const nextRouteId = () => `#${routes.length + 1}`;
 
   const resolveGatewayMeta = () => {
     if (selectedSession) {
@@ -156,7 +272,43 @@ export function PivotsRoutingView() {
     };
   };
 
-  const handleAddAutoroute = () => {
+  const createPivotRule = async (payload: Record<string, unknown>, activityLabel: string) => {
+    setBusyAction('create');
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/pivots/${encodeURIComponent(activeWorkspaceId)}`, {
+        method: 'POST',
+        headers: authHeaders(true),
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+      });
+      const data = (await res.json().catch(() => ({}))) as PivotMutationResponse;
+      if (!res.ok || !data.pivot) {
+        const msg = data.error ?? 'Failed to save pivot rule.';
+        setFeedback(msg);
+        emitPivotConsole(`[!] ${msg}`);
+        return;
+      }
+      setRoutes((prev) => [...prev, data.pivot!]);
+      setEngineConnected(Boolean(data.engineConnected));
+      setFeedback(data.message ?? `Saved ${activityLabel}.`);
+      if (data.commandPreview) emitPivotConsole(data.commandPreview);
+      if (data.dispatched) {
+        emitPivotConsole(`[+] ${data.message}`);
+      }
+      pushActivity({
+        tag: data.dispatched ? '[+]' : '[*]',
+        tone: data.dispatched ? 'success' : 'primary',
+        text: `${data.dispatched ? 'Activated' : 'Staged'} ${activityLabel}`,
+      });
+    } catch {
+      setFeedback('Could not reach the pivots backend service.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleAddAutoroute = async () => {
     const cidr = subnetCidr.trim();
     if (!cidr) {
       setFeedback('Enter a target subnet CIDR (for example 192.168.50.0/24) before adding a route.');
@@ -164,113 +316,204 @@ export function PivotsRoutingView() {
       return;
     }
     const gw = resolveGatewayMeta();
-    const rule: PivotRouteRule = {
-      id: nextRouteId(),
-      destination: cidr,
-      netmask,
-      gatewaySessionId: gw.id,
-      gatewayLabel: gw.label,
-      gatewayIp: gw.ip,
-      kind: 'Autoroute',
-      localBind: '—',
-      trafficLabel: 'Not measured',
-      status: 'STAGED',
-      layer: Math.min(3, new Set(routes.map((r) => r.gatewaySessionId)).size + 1),
-    };
-    persistRoutes([...routes, rule]);
-    setFeedback(
-      `Staged autoroute for ${cidr} via ${gw.label}. Run route add inside a connected Framework session to activate.`,
+    await createPivotRule(
+      {
+        kind: 'Autoroute',
+        subnet: cidr,
+        netmask,
+        gatewaySessionId: gw.id,
+        gatewayLabel: gw.label,
+        gatewayIp: gw.ip,
+        autoRegister,
+        enforceHopLimit: safeMode || enforceHopLimit,
+      },
+      `autoroute ${cidr} via ${gw.label}`,
     );
-    emitPivotConsole(`msf6 > route add ${cidr.split('/')[0]} ${netmask.split(' ')[0]} ${gw.id}`);
-    pushActivity({
-      tag: '[*]',
-      tone: 'primary',
-      text: `Staged autoroute ${cidr} via ${gw.label}`,
-    });
   };
 
-  const handleStartSocks = () => {
+  const handleStartSocks = async () => {
     const port = Math.max(1, Math.min(65535, Number(socksPort) || 1080));
     const gw = resolveGatewayMeta();
-    const rule: PivotRouteRule = {
-      id: nextRouteId(),
-      destination: `${socksVersion} Proxy`,
-      gatewaySessionId: gw.id,
-      gatewayLabel: gw.label,
-      gatewayIp: gw.ip,
-      kind: socksVersion,
-      localBind: `127.0.0.1:${port}`,
-      trafficLabel: 'Not measured',
-      status: 'STAGED',
-      layer: Math.max(1, maxHopLayers),
-    };
-    persistRoutes([...routes, rule]);
-    setFeedback(
-      `Staged ${socksVersion} proxy on 127.0.0.1:${port}. Start auxiliary/server/socks_proxy on a connected Framework RPC instance to bind.`,
+    await createPivotRule(
+      {
+        kind: socksVersion,
+        localBindHost: '127.0.0.1',
+        localPort: port,
+        gatewaySessionId: gw.id,
+        gatewayLabel: gw.label,
+        gatewayIp: gw.ip,
+        autoRegister,
+        enforceHopLimit: safeMode || enforceHopLimit,
+      },
+      `${socksVersion} proxy on 127.0.0.1:${port}`,
     );
-    emitPivotConsole('msf6 > use auxiliary/server/socks_proxy');
-    emitPivotConsole(`msf6 auxiliary(server/socks_proxy) > set SRVPORT ${port}`);
-    emitPivotConsole(
-      `msf6 auxiliary(server/socks_proxy) > set VERSION ${socksVersion === 'SOCKS5' ? '5' : '4a'}`,
-    );
-    pushActivity({
-      tag: '[*]',
-      tone: 'primary',
-      text: `Staged ${socksVersion} proxy on 127.0.0.1:${port}`,
-    });
   };
 
-  const handleForwardPort = () => {
+  const handleForwardPort = async () => {
     const lport = Math.max(1, Math.min(65535, Number(localPort) || 8443));
     const rport = Math.max(1, Math.min(65535, Number(remotePort) || 443));
     const rhost = remoteHost.trim();
     if (!rhost) {
-      setFeedback('Enter a remote target host IP before staging a port forward.');
+      setFeedback('Enter a remote target host IP before adding a port forward.');
       emitPivotConsole('[!] Missing remote host for portfwd rule.');
       return;
     }
     const gw = resolveGatewayMeta();
-    const rule: PivotRouteRule = {
-      id: nextRouteId(),
-      destination: `${rhost}:${rport} (PortFwd)`,
-      gatewaySessionId: gw.id,
-      gatewayLabel: gw.label,
-      gatewayIp: gw.ip,
-      kind: 'PortForward',
-      localBind: `127.0.0.1:${lport}`,
-      trafficLabel: 'Not measured',
-      status: 'STAGED',
-      layer: Math.max(1, maxHopLayers),
-    };
-    persistRoutes([...routes, rule]);
-    setFeedback(
-      `Staged port forward 127.0.0.1:${lport} → ${rhost}:${rport} via ${gw.label}.`,
-    );
-    emitPivotConsole(`meterpreter > portfwd add -l ${lport} -p ${rport} -r ${rhost}`);
-    pushActivity({
-      tag: '[*]',
-      tone: 'primary',
-      text: `Staged portfwd 127.0.0.1:${lport} → ${rhost}:${rport}`,
-    });
-  };
-
-  const handleTestRoute = (rule: PivotRouteRule) => {
-    emitPivotConsole(`msf6 > route print # verify ${rule.destination} via ${rule.gatewayLabel}`);
-    setFeedback(
-      `Queued verification command for ${rule.destination}. Live hop latency requires an active Framework RPC session.`,
+    await createPivotRule(
+      {
+        kind: 'PortForward',
+        localBindHost: '127.0.0.1',
+        localPort: lport,
+        remoteHost: rhost,
+        remotePort: rport,
+        gatewaySessionId: gw.id,
+        gatewayLabel: gw.label,
+        gatewayIp: gw.ip,
+        autoRegister,
+        enforceHopLimit: safeMode || enforceHopLimit,
+      },
+      `portfwd 127.0.0.1:${lport} → ${rhost}:${rport}`,
     );
   };
 
-  const handleRemoveRoute = (id: string) => {
-    const next = routes.filter((r) => r.id !== id);
-    persistRoutes(next);
-    emitPivotConsole(`[!] Removed staged route ${id}.`);
+  const handleActivateRoute = async (rule: PivotRouteRule) => {
+    setBusyAction(`activate:${rule.id}`);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/pivots/${encodeURIComponent(activeWorkspaceId)}/${encodeURIComponent(rule.id)}/activate`,
+        {
+          method: 'POST',
+          headers: authHeaders(),
+          cache: 'no-store',
+        },
+      );
+      const data = (await res.json().catch(() => ({}))) as PivotMutationResponse;
+      if (!res.ok || !data.pivot) {
+        const msg = data.error ?? `Could not activate ${rule.destination} on Framework RPC.`;
+        setFeedback(msg);
+        emitPivotConsole(`[!] ${msg}`);
+        void loadPivots();
+        return;
+      }
+      setRoutes((prev) => prev.map((r) => (r.id === rule.id ? data.pivot! : r)));
+      setEngineConnected(true);
+      setFeedback(data.message ?? `Activated ${rule.destination}.`);
+      if (data.commandPreview) emitPivotConsole(data.commandPreview);
+      emitPivotConsole(`[+] ${data.message}`);
+      pushActivity({
+        tag: '[+]',
+        tone: 'success',
+        text: `Activated ${rule.kind} (${rule.destination})`,
+      });
+    } catch {
+      setFeedback('Activation request failed.');
+    } finally {
+      setBusyAction(null);
+    }
   };
 
-  const handleFlushRoutes = () => {
-    persistRoutes([]);
-    setFeedback('Cleared all locally staged pivot routes and proxy rules.');
-    emitPivotConsole('msf6 > route flush');
+  const handleTestRoute = async (rule: PivotRouteRule) => {
+    setBusyAction(`test:${rule.id}`);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/pivots/${encodeURIComponent(activeWorkspaceId)}/${encodeURIComponent(rule.id)}/test`,
+        {
+          method: 'POST',
+          headers: authHeaders(),
+          cache: 'no-store',
+        },
+      );
+      const data = (await res.json().catch(() => ({}))) as PivotTestResponse;
+      if (!res.ok) {
+        setFeedback(data.error ?? 'Route verification request failed.');
+        return;
+      }
+      if (data.pivot) {
+        setRoutes((prev) => prev.map((r) => (r.id === rule.id ? data.pivot! : r)));
+      }
+      setEngineConnected(Boolean(data.engineConnected));
+      const latencySuffix =
+        typeof data.latencyMs === 'number' ? ` (${data.latencyMs} ms RPC RTT)` : '';
+      const msg = `${data.message ?? 'Verification completed.'}${latencySuffix}`;
+      setFeedback(msg);
+      emitPivotConsole(`${data.ok ? '[+]' : '[*]'} ${msg}`);
+    } catch {
+      setFeedback('Could not reach the pivots verification endpoint.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRemoveRoute = async (rule: PivotRouteRule) => {
+    setBusyAction(`remove:${rule.id}`);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/pivots/${encodeURIComponent(activeWorkspaceId)}/${encodeURIComponent(rule.id)}`,
+        {
+          method: 'DELETE',
+          headers: authHeaders(),
+          cache: 'no-store',
+        },
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setFeedback(err.error ?? 'Failed to remove pivot rule.');
+        return;
+      }
+      setRoutes((prev) => prev.filter((r) => r.id !== rule.id));
+      const msg = `Removed ${rule.kind} rule (${rule.destination}).`;
+      setFeedback(msg);
+      emitPivotConsole(`[!] ${msg}`);
+      pushActivity({
+        tag: '[!]',
+        tone: 'warning',
+        text: msg,
+      });
+    } catch {
+      setFeedback('Could not reach the pivots backend service.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleFlushRoutes = async () => {
+    setBusyAction('flush');
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/pivots/${encodeURIComponent(activeWorkspaceId)}/flush`,
+        {
+          method: 'POST',
+          headers: authHeaders(),
+          cache: 'no-store',
+        },
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        engineConnected?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        setFeedback(data.error ?? 'Failed to flush workspace pivot rules.');
+        return;
+      }
+      setRoutes([]);
+      setEngineConnected(Boolean(data.engineConnected));
+      setFeedback(data.message ?? 'Cleared all workspace pivot routes and proxy rules.');
+      emitPivotConsole('msf6 > route flush');
+      pushActivity({
+        tag: '[!]',
+        tone: 'warning',
+        text: 'Flushed workspace pivot routes and proxy rules',
+      });
+    } catch {
+      setFeedback('Could not reach the pivots backend service.');
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   const uniqueHopNodes = useMemo(() => {
@@ -278,7 +521,7 @@ export function PivotsRoutingView() {
     for (const r of routes) {
       const existing = seen.get(r.gatewaySessionId) ?? {
         sessionId: r.gatewaySessionId,
-        ip: r.gatewayIp,
+        ip: r.gatewayIp ?? undefined,
         subnets: [],
       };
       if (r.kind === 'Autoroute' && !existing.subnets.includes(r.destination)) {
@@ -288,6 +531,28 @@ export function PivotsRoutingView() {
     }
     return Array.from(seen.values());
   }, [routes]);
+
+  const tunnelHealthValue = useMemo(() => {
+    if (engineConnected && activeCount > 0) {
+      return avgLatencyMs !== null ? `Online · ${avgLatencyMs} ms` : `${activeCount} Active`;
+    }
+    if (engineConnected) return 'RPC Connected';
+    if (routes.length > 0) return 'Staged Local';
+    return 'Not Connected';
+  }, [engineConnected, activeCount, avgLatencyMs, routes.length]);
+
+  const tunnelHealthCaption = useMemo(() => {
+    if (engineConnected && activeCount > 0) {
+      return `${activeCount} of ${routes.length} rule(s) active on Metasploit Framework`;
+    }
+    if (engineConnected) {
+      return 'Framework RPC ready — click Activate on staged rules';
+    }
+    if (routes.length > 0) {
+      return 'Persisted on server — connect Framework RPC to activate';
+    }
+    return 'No active tunnel telemetry';
+  }, [engineConnected, activeCount, routes.length]);
 
   return (
     <main className="flex-1 px-gutter-lg pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md bg-dark-background min-w-0">
@@ -313,9 +578,16 @@ export function PivotsRoutingView() {
               Start SOCKS Proxy
             </ToolButton>
             <ToolButton
+              icon={<RefreshCw className={cx('w-3.5 h-3.5', loading && 'animate-spin')} aria-hidden="true" />}
+              onClick={() => void loadPivots()}
+              disabled={loading || busyAction !== null}
+            >
+              Sync
+            </ToolButton>
+            <ToolButton
               icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={handleFlushRoutes}
-              disabled={routes.length === 0}
+              onClick={() => void handleFlushRoutes()}
+              disabled={routes.length === 0 || busyAction !== null}
             >
               Flush Routes
             </ToolButton>
@@ -354,7 +626,7 @@ export function PivotsRoutingView() {
         <StatCard
           title="SOCKS & Port Forwards"
           icon={<ArrowLeftRight className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />}
-          value={`${proxyEntries.length} Proxies Active`}
+          value={`${proxyEntries.length} Proxies Configured`}
           caption={
             proxyEntries.length > 0
               ? proxyEntries.map((r) => `${r.kind} (${r.localBind})`).join(', ')
@@ -370,12 +642,8 @@ export function PivotsRoutingView() {
         <StatCard
           title="Tunnel Health & Latency"
           icon={<Activity className="w-4 h-4 text-success shrink-0" aria-hidden="true" />}
-          value={routes.length > 0 ? 'Staged Local' : 'Not Connected'}
-          caption={
-            routes.length > 0
-              ? 'Framework RPC tunnel verification pending'
-              : 'No active tunnel telemetry'
-          }
+          value={tunnelHealthValue}
+          caption={tunnelHealthCaption}
         />
       </section>
 
@@ -401,7 +669,7 @@ export function PivotsRoutingView() {
                       Operator / Local
                     </div>
                     <div className="font-mono text-[11px] text-dark-on-surface-variant">
-                      {workspace || 'Local workbench'}
+                      {workspace || 'default'}
                     </div>
                   </div>
                 </div>
@@ -423,7 +691,9 @@ export function PivotsRoutingView() {
                         <Server className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />
                         <div>
                           <div className="font-label text-label-sm text-dark-on-surface">
-                            Session #{hop.sessionId}
+                            {hop.sessionId === 'unassigned'
+                              ? 'Unassigned'
+                              : `Session #${hop.sessionId}`}
                           </div>
                           <div className="font-mono text-[11px] text-dark-on-surface-variant tabular-nums">
                             {hop.ip ?? 'Gateway session'}
@@ -455,7 +725,7 @@ export function PivotsRoutingView() {
                       aria-hidden="true"
                     />
                     <div className="rounded-md border border-dashed border-dark-outline-variant px-4 py-2 font-body text-body-sm text-dark-on-surface-variant">
-                      No active pivot hops — stage an Autoroute, SOCKS Proxy, or Port Forward rule to map lateral paths.
+                      No active pivot hops — create an Autoroute, SOCKS Proxy, or Port Forward rule to map lateral paths.
                     </div>
                   </>
                 )}
@@ -468,7 +738,7 @@ export function PivotsRoutingView() {
             title="Active Routing & Port Forwarding Table"
             headerRight={
               <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">
-                {routes.length} configured
+                {loading ? 'Loading…' : `${routes.length} configured`}
               </span>
             }
             className="flex-1"
@@ -483,60 +753,90 @@ export function PivotsRoutingView() {
                     <th className="py-2.5 px-3">Gateway Session</th>
                     <th className="py-2.5 px-3">Type</th>
                     <th className="py-2.5 px-3">Local Bind</th>
-                    <th className="py-2.5 px-3">Bytes Tx/Rx</th>
+                    <th className="py-2.5 px-3">RPC Telemetry</th>
                     <th className="py-2.5 px-3">Status</th>
                     <th className="py-2.5 px-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-dark-outline-variant/60 font-mono text-mono-sm">
-                  {routes.map((rule) => (
-                    <tr key={rule.id} className="hover:bg-dark-surface-container transition-colors">
-                      <td className="py-2 px-3 text-dark-on-surface tabular-nums">{rule.id}</td>
-                      <td className="py-2 px-3 text-dark-on-surface">{rule.destination}</td>
-                      <td className="py-2 px-3 font-body text-body-sm text-dark-on-surface">
-                        {rule.gatewayLabel}
-                      </td>
-                      <td className="py-2 px-3 text-dark-primary">{rule.kind}</td>
-                      <td className="py-2 px-3 text-dark-on-surface tabular-nums">
-                        {rule.localBind}
-                      </td>
-                      <td className="py-2 px-3 text-dark-on-surface-variant tabular-nums">
-                        {rule.trafficLabel}
-                      </td>
-                      <td className="py-2 px-3">
-                        <StatusPill
-                          tone={
-                            rule.status === 'ACTIVE'
-                              ? 'success'
-                              : rule.status === 'STAGED'
-                                ? 'info'
-                                : 'warning'
-                          }
-                        >
-                          {rule.status}
-                        </StatusPill>
-                      </td>
-                      <td className="py-2 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleTestRoute(rule)}
-                            className="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-[11px] text-dark-on-surface hover:border-dark-primary cursor-pointer"
+                  {routes.map((rule, index) => {
+                    const telemetryParts: string[] = [];
+                    if (rule.frameworkJobId) telemetryParts.push(`Job #${rule.frameworkJobId}`);
+                    if (typeof rule.lastLatencyMs === 'number') {
+                      telemetryParts.push(`${rule.lastLatencyMs} ms`);
+                    }
+                    const telemetryLabel =
+                      telemetryParts.length > 0 ? telemetryParts.join(' · ') : 'Not verified';
+                    return (
+                      <tr key={rule.id} className="hover:bg-dark-surface-container transition-colors">
+                        <td className="py-2 px-3 text-dark-on-surface tabular-nums whitespace-nowrap">
+                          {shortRuleId(rule.id, index)}
+                        </td>
+                        <td className="py-2 px-3 text-dark-on-surface">
+                          <div>{rule.destination}</div>
+                          {rule.lastError && (
+                            <div className="font-body text-[11px] text-warning mt-0.5">
+                              {rule.lastError}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 font-body text-body-sm text-dark-on-surface">
+                          {rule.gatewayLabel}
+                        </td>
+                        <td className="py-2 px-3 text-dark-primary whitespace-nowrap">{rule.kind}</td>
+                        <td className="py-2 px-3 text-dark-on-surface tabular-nums whitespace-nowrap">
+                          {rule.localBind}
+                        </td>
+                        <td className="py-2 px-3 text-dark-on-surface-variant tabular-nums whitespace-nowrap">
+                          {telemetryLabel}
+                        </td>
+                        <td className="py-2 px-3">
+                          <StatusPill
+                            tone={
+                              rule.status === 'ACTIVE'
+                                ? 'success'
+                                : rule.status === 'STAGED'
+                                  ? 'info'
+                                  : 'warning'
+                            }
                           >
-                            Test
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveRoute(rule.id)}
-                            className="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-[11px] text-dark-on-surface hover:border-dark-error cursor-pointer"
-                          >
-                            {rule.kind === 'Autoroute' ? 'Remove' : 'Stop'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {routes.length === 0 && (
+                            {rule.status}
+                          </StatusPill>
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            {rule.status !== 'ACTIVE' && (
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() => void handleActivateRoute(rule)}
+                                className="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-primary/60 font-label text-[11px] text-dark-primary hover:bg-dark-primary/15 cursor-pointer disabled:opacity-50"
+                              >
+                                {busyAction === `activate:${rule.id}` ? 'Starting…' : 'Activate'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => void handleTestRoute(rule)}
+                              className="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-[11px] text-dark-on-surface hover:border-dark-primary cursor-pointer disabled:opacity-50"
+                            >
+                              {busyAction === `test:${rule.id}` ? 'Testing…' : 'Test'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => void handleRemoveRoute(rule)}
+                              className="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-[11px] text-dark-on-surface hover:border-dark-error cursor-pointer disabled:opacity-50"
+                            >
+                              {rule.kind === 'Autoroute' ? 'Remove' : 'Stop'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!loading && routes.length === 0 && (
                     <tr>
                       <td
                         colSpan={8}
@@ -741,21 +1041,24 @@ export function PivotsRoutingView() {
               <ToolButton
                 variant="primary"
                 icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
-                onClick={handleAddAutoroute}
+                onClick={() => void handleAddAutoroute()}
+                disabled={busyAction !== null}
                 className="flex-1 justify-center px-2.5 text-label-sm"
               >
                 Add Route
               </ToolButton>
               <ToolButton
                 icon={<Play className="w-3 h-3" aria-hidden="true" />}
-                onClick={handleStartSocks}
+                onClick={() => void handleStartSocks()}
+                disabled={busyAction !== null}
                 className="flex-1 justify-center px-2.5 text-label-sm"
               >
                 Start SOCKS Proxy
               </ToolButton>
               <ToolButton
                 icon={<ArrowLeftRight className="w-3 h-3" aria-hidden="true" />}
-                onClick={handleForwardPort}
+                onClick={() => void handleForwardPort()}
+                disabled={busyAction !== null}
                 className="flex-1 justify-center px-2.5 text-label-sm"
               >
                 Forward Port
@@ -793,7 +1096,7 @@ export function PivotsRoutingView() {
                 setSocksPort('1080');
                 setSocksVersion('SOCKS5');
                 setFeedback(
-                  'Configured global SOCKS5 preset on port 1080. Click Start SOCKS to stage.',
+                  'Configured global SOCKS5 preset on port 1080. Click Start SOCKS Proxy to register.',
                 );
               }}
               className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-2 text-left font-label text-label-md text-dark-on-surface hover:border-dark-primary transition-colors flex items-center gap-2 cursor-pointer"

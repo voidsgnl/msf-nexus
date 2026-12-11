@@ -298,7 +298,57 @@ function encodeMsgpackString(value: string, out: number[]): void {
   for (let i = 0; i < len; i++) out.push(bytes[i]);
 }
 
-function encodeMsgpackStringArray(items: string[]): Uint8Array {
+function encodeMsgpackInt(value: number, out: number[]): void {
+  const n = Math.trunc(value);
+  if (n >= 0 && n <= 0x7f) {
+    out.push(n);
+  } else if (n < 0 && n >= -32) {
+    out.push(n & 0xff);
+  } else if (n >= 0 && n <= 0xff) {
+    out.push(0xcc, n);
+  } else if (n >= 0 && n <= 0xffff) {
+    out.push(0xcd, (n >> 8) & 0xff, n & 0xff);
+  } else if (n >= 0 && n <= 0xffffffff) {
+    out.push(0xce, (n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
+  } else {
+    out.push(0xd2, (n >> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
+  }
+}
+
+export type MsgpackRpcArg =
+  | string
+  | number
+  | boolean
+  | null
+  | Record<string, string | number | boolean>;
+
+function encodeMsgpackValue(value: MsgpackRpcArg, out: number[]): void {
+  if (value === null) {
+    out.push(0xc0);
+  } else if (typeof value === 'boolean') {
+    out.push(value ? 0xc3 : 0xc2);
+  } else if (typeof value === 'number') {
+    encodeMsgpackInt(value, out);
+  } else if (typeof value === 'string') {
+    encodeMsgpackString(value, out);
+  } else if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    const len = entries.length;
+    if (len <= 15) {
+      out.push(0x80 | len);
+    } else if (len <= 0xffff) {
+      out.push(0xde, (len >> 8) & 0xff, len & 0xff);
+    } else {
+      throw new Error('Too many RPC map entries.');
+    }
+    for (const [k, v] of entries) {
+      encodeMsgpackString(k, out);
+      encodeMsgpackValue(v, out);
+    }
+  }
+}
+
+function encodeMsgpackArray(items: MsgpackRpcArg[]): Uint8Array {
   const out: number[] = [];
   const len = items.length;
   if (len <= 15) {
@@ -309,7 +359,7 @@ function encodeMsgpackStringArray(items: string[]): Uint8Array {
     throw new Error('Too many RPC arguments.');
   }
   for (const item of items) {
-    encodeMsgpackString(item, out);
+    encodeMsgpackValue(item, out);
   }
   return new Uint8Array(out);
 }
@@ -493,13 +543,13 @@ class MsgpackReader {
 
 async function callMsgpackRpc(
   endpointUrl: string,
-  args: string[],
+  args: MsgpackRpcArg[],
   timeoutMs: number,
 ): Promise<
   | { ok: true; value: Record<string, unknown> }
   | { ok: false; status: EngineStatusKind; message: string }
 > {
-  const payload = encodeMsgpackStringArray(args);
+  const payload = encodeMsgpackArray(args);
   let response: Response;
   try {
     response = await fetch(endpointUrl, {
@@ -834,4 +884,39 @@ export async function reconnectStandalone(): Promise<{
     status: 'connected',
     version: versionRes.value,
   };
+}
+
+/**
+ * Return whether an authenticated standalone runtime RPC session is currently active.
+ */
+export function isStandaloneRpcConfigured(): boolean {
+  const state = getRuntimeState();
+  return Boolean(state.endpointUrl && state.token);
+}
+
+/**
+ * Dispatch an authenticated MessagePack RPC call against the active runtime
+ * Metasploit endpoint (if connected). Token stays strictly server-side.
+ */
+export async function callActiveStandaloneRpc(
+  method: string,
+  params: MsgpackRpcArg[] = [],
+  timeoutOverrideMs?: number,
+): Promise<
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; status: EngineStatusKind; message: string }
+> {
+  const state = getRuntimeState();
+  if (!state.endpointUrl || !state.token) {
+    return {
+      ok: false,
+      status: 'not_configured',
+      message: 'Framework RPC is not connected.',
+    };
+  }
+  return callMsgpackRpc(
+    state.endpointUrl,
+    [method, state.token, ...params],
+    timeoutOverrideMs ?? state.timeoutMs,
+  );
 }

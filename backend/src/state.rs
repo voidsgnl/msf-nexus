@@ -24,6 +24,7 @@ pub struct AppState {
     pub operations: Option<OperationStore>,
     pub loot: Option<LootStore>,
     pub listeners: Option<ListenerStore>,
+    pub pivots: Option<PivotStore>,
     pub findings: Option<FindingStore>,
     pub notifications: Option<NotificationStore>,
     pub preferences: Option<PreferenceStore>,
@@ -49,6 +50,7 @@ impl AppState {
             operations: None,
             loot: None,
             listeners: None,
+            pivots: None,
             findings: None,
             notifications: None,
             preferences: None,
@@ -96,6 +98,11 @@ impl AppState {
 
     pub fn with_listeners(mut self, listeners: Option<ListenerStore>) -> Self {
         self.listeners = listeners;
+        self
+    }
+
+    pub fn with_pivots(mut self, pivots: Option<PivotStore>) -> Self {
+        self.pivots = pivots;
         self
     }
 
@@ -276,6 +283,7 @@ impl WorkspaceStore {
             "loot_items",
             "audit_events",
             "listeners",
+            "pivot_routes",
             "findings",
             "notifications",
         ] {
@@ -1124,6 +1132,265 @@ impl EngineConnectionStore {
             ],
         )?;
         Ok(())
+    }
+}
+
+/// Workspace-scoped pivot route, SOCKS proxy, or port forwarding rule persisted in SQLite.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PivotRecord {
+    pub id: String,
+    pub workspace_id: String,
+    pub kind: String,
+    pub destination: String,
+    pub netmask: Option<String>,
+    pub gateway_session_id: String,
+    pub gateway_label: String,
+    pub gateway_ip: Option<String>,
+    pub local_bind: String,
+    pub local_port: Option<u16>,
+    pub remote_host: Option<String>,
+    pub remote_port: Option<u16>,
+    pub status: String,
+    pub layer: u32,
+    pub auto_register: bool,
+    pub enforce_hop_limit: bool,
+    pub framework_job_id: Option<String>,
+    pub last_verified_at: Option<u64>,
+    pub last_latency_ms: Option<u64>,
+    pub last_error: Option<String>,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+#[derive(Clone)]
+pub struct PivotStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl PivotStore {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS pivot_routes (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                destination TEXT NOT NULL,
+                netmask TEXT,
+                gateway_session_id TEXT NOT NULL,
+                gateway_label TEXT NOT NULL,
+                gateway_ip TEXT,
+                local_bind TEXT NOT NULL,
+                local_port INTEGER,
+                remote_host TEXT,
+                remote_port INTEGER,
+                status TEXT NOT NULL,
+                layer INTEGER NOT NULL,
+                auto_register INTEGER NOT NULL,
+                enforce_hop_limit INTEGER NOT NULL,
+                framework_job_id TEXT,
+                last_verified_at INTEGER,
+                last_latency_ms INTEGER,
+                last_error TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_pivot_routes_workspace
+                ON pivot_routes (workspace_id, created_at ASC);",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    fn lock(&self) -> rusqlite::Result<std::sync::MutexGuard<'_, Connection>> {
+        self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "pivot routes database lock poisoned",
+            )))
+        })
+    }
+
+    fn now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    }
+
+    fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<PivotRecord> {
+        Ok(PivotRecord {
+            id: row.get(0)?,
+            workspace_id: row.get(1)?,
+            kind: row.get(2)?,
+            destination: row.get(3)?,
+            netmask: row.get(4)?,
+            gateway_session_id: row.get(5)?,
+            gateway_label: row.get(6)?,
+            gateway_ip: row.get(7)?,
+            local_bind: row.get(8)?,
+            local_port: row.get::<_, Option<i64>>(9)?.map(|v| v as u16),
+            remote_host: row.get(10)?,
+            remote_port: row.get::<_, Option<i64>>(11)?.map(|v| v as u16),
+            status: row.get(12)?,
+            layer: row.get::<_, i64>(13)? as u32,
+            auto_register: row.get::<_, i64>(14)? != 0,
+            enforce_hop_limit: row.get::<_, i64>(15)? != 0,
+            framework_job_id: row.get(16)?,
+            last_verified_at: row.get::<_, Option<i64>>(17)?.map(|v| v as u64),
+            last_latency_ms: row.get::<_, Option<i64>>(18)?.map(|v| v as u64),
+            last_error: row.get(19)?,
+            created_at: row.get::<_, i64>(20)? as u64,
+            updated_at: row.get::<_, i64>(21)? as u64,
+        })
+    }
+
+    pub fn list(&self, workspace_id: &str) -> rusqlite::Result<Vec<PivotRecord>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, workspace_id, kind, destination, netmask, gateway_session_id,
+                    gateway_label, gateway_ip, local_bind, local_port, remote_host,
+                    remote_port, status, layer, auto_register, enforce_hop_limit,
+                    framework_job_id, last_verified_at, last_latency_ms, last_error,
+                    created_at, updated_at
+             FROM pivot_routes
+             WHERE workspace_id = ?1
+             ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map(params![workspace_id], Self::row_to_record)?;
+        rows.collect()
+    }
+
+    pub fn get(&self, workspace_id: &str, pivot_id: &str) -> rusqlite::Result<Option<PivotRecord>> {
+        let connection = self.lock()?;
+        connection
+            .query_row(
+                "SELECT id, workspace_id, kind, destination, netmask, gateway_session_id,
+                        gateway_label, gateway_ip, local_bind, local_port, remote_host,
+                        remote_port, status, layer, auto_register, enforce_hop_limit,
+                        framework_job_id, last_verified_at, last_latency_ms, last_error,
+                        created_at, updated_at
+                 FROM pivot_routes
+                 WHERE workspace_id = ?1 AND id = ?2",
+                params![workspace_id, pivot_id],
+                Self::row_to_record,
+            )
+            .optional()
+    }
+
+    pub fn create(&self, mut record: PivotRecord) -> rusqlite::Result<PivotRecord> {
+        let now = Self::now();
+        if record.id.is_empty() {
+            record.id = format!("piv-{}", uuid::Uuid::new_v4());
+        }
+        record.created_at = now;
+        record.updated_at = now;
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO pivot_routes
+                (id, workspace_id, kind, destination, netmask, gateway_session_id,
+                 gateway_label, gateway_ip, local_bind, local_port, remote_host,
+                 remote_port, status, layer, auto_register, enforce_hop_limit,
+                 framework_job_id, last_verified_at, last_latency_ms, last_error,
+                 created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
+            params![
+                record.id,
+                record.workspace_id,
+                record.kind,
+                record.destination,
+                record.netmask,
+                record.gateway_session_id,
+                record.gateway_label,
+                record.gateway_ip,
+                record.local_bind,
+                record.local_port.map(i64::from),
+                record.remote_host,
+                record.remote_port.map(i64::from),
+                record.status,
+                i64::from(record.layer),
+                record.auto_register as i64,
+                record.enforce_hop_limit as i64,
+                record.framework_job_id,
+                record.last_verified_at.map(|v| v as i64),
+                record.last_latency_ms.map(|v| v as i64),
+                record.last_error,
+                record.created_at as i64,
+                record.updated_at as i64,
+            ],
+        )?;
+        Ok(record)
+    }
+
+    pub fn update_runtime(
+        &self,
+        workspace_id: &str,
+        pivot_id: &str,
+        status: &str,
+        framework_job_id: Option<&str>,
+        last_verified_at: Option<u64>,
+        last_latency_ms: Option<u64>,
+        last_error: Option<&str>,
+    ) -> rusqlite::Result<Option<PivotRecord>> {
+        let now = Self::now();
+        {
+            let connection = self.lock()?;
+            let changed = connection.execute(
+                "UPDATE pivot_routes
+                 SET status = ?1,
+                     framework_job_id = ?2,
+                     last_verified_at = ?3,
+                     last_latency_ms = ?4,
+                     last_error = ?5,
+                     updated_at = ?6
+                 WHERE workspace_id = ?7 AND id = ?8",
+                params![
+                    status,
+                    framework_job_id,
+                    last_verified_at.map(|v| v as i64),
+                    last_latency_ms.map(|v| v as i64),
+                    last_error,
+                    now as i64,
+                    workspace_id,
+                    pivot_id,
+                ],
+            )?;
+            if changed == 0 {
+                return Ok(None);
+            }
+        }
+        self.get(workspace_id, pivot_id)
+    }
+
+    pub fn delete(&self, workspace_id: &str, pivot_id: &str) -> rusqlite::Result<Option<PivotRecord>> {
+        let existing = self.get(workspace_id, pivot_id)?;
+        let Some(record) = existing else {
+            return Ok(None);
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM pivot_routes WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace_id, pivot_id],
+        )?;
+        Ok(Some(record))
+    }
+
+    pub fn flush(&self, workspace_id: &str) -> rusqlite::Result<Vec<PivotRecord>> {
+        let existing = self.list(workspace_id)?;
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM pivot_routes WHERE workspace_id = ?1",
+            params![workspace_id],
+        )?;
+        Ok(existing)
     }
 }
 

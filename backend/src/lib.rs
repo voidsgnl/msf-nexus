@@ -20,7 +20,7 @@ use secrecy::SecretString;
 use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 use crate::state::{
     AppState, EngineConnectionStore, EngineRuntime, ListenerStore, LootStore, OperationStore,
-    RpcConnectionProfile, SafeModeStore, WorkspaceStore,
+    PivotStore, RpcConnectionProfile, SafeModeStore, WorkspaceStore,
 };
 
 /// Build the application state from server-side environment configuration.
@@ -38,6 +38,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let loot = LootStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let listeners = ListenerStore::open(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let pivots = PivotStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let findings = FindingStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -59,6 +61,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_operations(Some(operations))
             .with_loot(Some(loot))
             .with_listeners(Some(listeners))
+            .with_pivots(Some(pivots))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
             .with_preferences(Some(preferences))
@@ -75,6 +78,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_operations(Some(operations))
             .with_loot(Some(loot))
             .with_listeners(Some(listeners))
+            .with_pivots(Some(pivots))
             .with_findings(Some(findings))
             .with_notifications(Some(notifications))
             .with_preferences(Some(preferences))
@@ -178,6 +182,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .with_operations(Some(operations))
         .with_loot(Some(loot))
         .with_listeners(Some(listeners))
+        .with_pivots(Some(pivots))
         .with_findings(Some(findings))
         .with_notifications(Some(notifications))
         .with_preferences(Some(preferences))
