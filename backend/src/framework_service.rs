@@ -21,6 +21,15 @@ use tokio::{
 #[derive(Clone)]
 pub struct FrameworkServiceManager {
     child: Arc<Mutex<Option<ManagedChild>>>,
+    restart: Arc<Mutex<Option<RestartConfig>>>,
+}
+
+#[derive(Clone)]
+struct RestartConfig {
+    port: u16,
+    username: String,
+    password: SecretString,
+    retry_after: tokio::time::Instant,
 }
 
 struct ManagedChild {
@@ -83,6 +92,7 @@ impl FrameworkServiceManager {
     pub fn new() -> Self {
         Self {
             child: Arc::new(Mutex::new(None)),
+            restart: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -161,6 +171,7 @@ impl FrameworkServiceManager {
 
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
         if TcpStream::connect(address).await.is_ok() {
+            *self.restart.lock().await = None;
             return Ok(FrameworkServiceStatus {
                 executable: Self::find_executable().map(|path| path.display().to_string()),
                 installed: Self::find_executable().is_some(),
@@ -200,6 +211,12 @@ impl FrameworkServiceManager {
                     port,
                 });
                 drop(guard);
+                *self.restart.lock().await = Some(RestartConfig {
+                    port,
+                    username: username.trim().to_owned(),
+                    password: SecretString::new(password.expose_secret().to_owned().into()),
+                    retry_after: tokio::time::Instant::now() + Duration::from_secs(5),
+                });
                 return Ok(self.status(port).await);
             }
             if tokio::time::Instant::now() >= deadline {
@@ -210,11 +227,52 @@ impl FrameworkServiceManager {
         }
     }
 
+    /// Reconcile the managed daemon after an unexpected exit. Restart is
+    /// attempted only for a child Nexus originally launched; external services
+    /// are never adopted or restarted.
+    pub async fn supervise(&self) {
+        {
+            let mut guard = self.child.lock().await;
+            let exited = match guard.as_mut() {
+                Some(managed) => !matches!(managed.process.try_wait(), Ok(None)),
+                None => false,
+            };
+            if exited {
+                guard.take();
+            } else if guard.is_some() {
+                return;
+            }
+        }
+
+        let restart = {
+            let mut config = self.restart.lock().await;
+            match config.as_mut() {
+                Some(config) if config.retry_after <= tokio::time::Instant::now() => {
+                    config.retry_after = tokio::time::Instant::now() + Duration::from_secs(15);
+                    Some((
+                        config.port,
+                        config.username.clone(),
+                        SecretString::new(config.password.expose_secret().to_owned().into()),
+                    ))
+                }
+                _ => None,
+            }
+        };
+
+        if let Some((port, username, password)) = restart {
+            if let Err(error) = self.start(port, &username, &password).await {
+                tracing::warn!(error = %error, port, "Automatic Framework RPC service recovery failed");
+            }
+        }
+    }
+
     /// Stop only the child process owned by this manager. Never signal a PID
     /// discovered from the port or process table.
     pub async fn stop(&self, port: u16) -> Result<FrameworkServiceStatus, FrameworkServiceError> {
         let mut guard = self.child.lock().await;
-        if guard.as_ref().is_some_and(|managed| managed.port == port) {
+        let owns_requested_port = guard.as_ref().is_some_and(|managed| managed.port == port);
+        if owns_requested_port {
+            *self.restart.lock().await = None;
             if let Some(mut managed) = guard.take() {
                 managed
                     .process
@@ -262,6 +320,7 @@ mod tests {
                 process: child,
                 port: 55_554,
             }))),
+            restart: Arc::new(Mutex::new(None)),
         };
 
         let status = manager
