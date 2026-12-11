@@ -1,6 +1,9 @@
 //! Framework engine status and explicit RPC session recovery endpoints.
 
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Json,
@@ -9,9 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use msf_nexus_rpc::{
-    RpcConfig, RpcError, RpcProtocol,
-    auth::session::FrameworkSession,
-    client::RpcClient,
+    RpcConfig, RpcError, RpcProtocol, auth::session::FrameworkSession, client::RpcClient,
     transport::msgpack::MessagePackTransport,
 };
 use secrecy::SecretString;
@@ -192,10 +193,7 @@ fn classify_rpc_error(error: &RpcError) -> (&'static str, &'static str) {
             "unavailable",
             "Framework RPC endpoint timed out. Verify host, port, and firewall reachability.",
         ),
-        RpcError::Configuration(_) => (
-            "invalid_config",
-            "Invalid RPC endpoint configuration.",
-        ),
+        RpcError::Configuration(_) => ("invalid_config", "Invalid RPC endpoint configuration."),
         RpcError::Protocol(_) | RpcError::Decode(_) => (
             "unavailable",
             "Endpoint responded but did not speak Metasploit MessagePack RPC.",
@@ -342,7 +340,10 @@ pub async fn test_connection(
         FrameworkSession::with_existing_token(client, SecretString::new(token.to_owned().into()))
     } else {
         let candidate = FrameworkSession::new(client);
-        if let Err(error) = candidate.login(username.to_owned(), password.to_owned()).await {
+        if let Err(error) = candidate
+            .login(username.to_owned(), password.to_owned())
+            .await
+        {
             let (status, message) = classify_rpc_error(&error);
             return (
                 StatusCode::OK,
@@ -423,7 +424,11 @@ pub async fn connect(
             .into_response();
     }
 
-    let endpoint_host = config.endpoint.host_str().unwrap_or(body.host.trim()).to_owned();
+    let endpoint_host = config
+        .endpoint
+        .host_str()
+        .unwrap_or(body.host.trim())
+        .to_owned();
     let endpoint_port = config.endpoint.port_or_known_default().unwrap_or(body.port);
     let endpoint_transport = config.endpoint.scheme().to_owned();
     let timeout_ms = config.timeout.as_millis() as u64;
@@ -697,10 +702,7 @@ pub async fn credentials(
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     if !session.is_authenticated().await {
         return Err(StatusCode::UNAUTHORIZED);
     }
@@ -720,10 +722,7 @@ pub async fn loot(
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     if !session.is_authenticated().await {
         return Err(StatusCode::UNAUTHORIZED);
     }
@@ -744,10 +743,7 @@ pub async fn stop_session(
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, true)?;
 
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     let inventory = session
         .sessions()
         .await
@@ -779,10 +775,7 @@ pub async fn session_read(
     headers: HeaderMap,
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     let result = session
         .session_interactive_read(session_id)
         .await
@@ -804,10 +797,7 @@ pub async fn session_write(
     if input.data.is_empty() || input.data.chars().count() > 10_000 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     let inventory = session
         .sessions()
         .await
@@ -835,10 +825,7 @@ pub async fn job_info(
     if job_id.is_empty() || !job_id.chars().all(|c| c.is_ascii_digit()) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     let result = session
         .job_info(&job_id)
         .await
@@ -875,10 +862,7 @@ pub async fn stop_job(
     {
         return Err(StatusCode::CONFLICT);
     }
-    let session = state
-        .engine
-        .session()
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = state.engine.session().ok_or(StatusCode::UNAUTHORIZED)?;
     let jobs = session.jobs().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
     if jobs.get(job_id.as_str()).is_none() && jobs.get(format!("job_{job_id}").as_str()).is_none() {
         return Err(StatusCode::NOT_FOUND);

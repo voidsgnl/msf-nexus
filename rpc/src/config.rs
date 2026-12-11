@@ -116,12 +116,11 @@ impl RpcConfig {
             ));
         }
 
-        let formatted_host =
-            if host_trimmed.contains(':') && !host_trimmed.starts_with('[') {
-                format!("[{host_trimmed}]")
-            } else {
-                host_trimmed.to_owned()
-            };
+        let formatted_host = if host_trimmed.contains(':') && !host_trimmed.starts_with('[') {
+            format!("[{host_trimmed}]")
+        } else {
+            host_trimmed.to_owned()
+        };
 
         let raw_url = format!("{scheme}://{formatted_host}:{port}{normalized_path}");
         let endpoint = Url::parse(&raw_url)

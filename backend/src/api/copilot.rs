@@ -355,14 +355,22 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Read-only banner probe".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/smb/smb_version", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/smb/smb_version",
+                    &target,
+                    safe_mode,
+                ),
             });
             suggested.push(SuggestedModule {
                 module_path: "auxiliary/scanner/smb/smb_enumshares".to_owned(),
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Safe enumeration".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/smb/smb_enumshares", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/smb/smb_enumshares",
+                    &target,
+                    safe_mode,
+                ),
             });
             suggested.push(SuggestedModule {
                 module_path: "exploit/windows/smb/ms17_010_eternalblue".to_owned(),
@@ -373,7 +381,11 @@ pub async fn analyze(
                     "Confirm patch state via check first".to_owned()
                 }),
                 action_label: "Run Check".to_owned(),
-                command_draft: build_exploit_draft("exploit/windows/smb/ms17_010_eternalblue", &target, safe_mode),
+                command_draft: build_exploit_draft(
+                    "exploit/windows/smb/ms17_010_eternalblue",
+                    &target,
+                    safe_mode,
+                ),
             });
         }
         if has_rdp {
@@ -387,7 +399,11 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Read-only NLA check".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/rdp/rdp_scanner", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/rdp/rdp_scanner",
+                    &target,
+                    safe_mode,
+                ),
             });
         }
         if has_http {
@@ -401,7 +417,11 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Low-impact HTTP probe".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/http/http_version", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/http/http_version",
+                    &target,
+                    safe_mode,
+                ),
             });
         }
         if has_ssh {
@@ -415,7 +435,11 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Read-only banner probe".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/ssh/ssh_version", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/ssh/ssh_version",
+                    &target,
+                    safe_mode,
+                ),
             });
         }
         if has_ftp {
@@ -425,7 +449,11 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Anonymous login check".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/ftp/anonymous", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/ftp/anonymous",
+                    &target,
+                    safe_mode,
+                ),
             });
         }
         if has_sql {
@@ -435,7 +463,11 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Read-only version probe".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/postgres/postgres_version", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/postgres/postgres_version",
+                    &target,
+                    safe_mode,
+                ),
             });
         }
 
@@ -460,7 +492,11 @@ pub async fn analyze(
                 rank: "Normal".to_owned(),
                 guardrail_note: Some("Local segment discovery".to_owned()),
                 action_label: "Stage Module".to_owned(),
-                command_draft: build_scanner_draft("auxiliary/scanner/discovery/arp_sweep", &target, safe_mode),
+                command_draft: build_scanner_draft(
+                    "auxiliary/scanner/discovery/arp_sweep",
+                    &target,
+                    safe_mode,
+                ),
             });
             if !has_host && body.inventory_summary.host_count == 0 {
                 sections.push(format!(

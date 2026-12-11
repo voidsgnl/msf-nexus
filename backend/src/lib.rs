@@ -101,11 +101,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         .ok()
         .filter(|value| !value.is_empty());
 
-    let profile_username = username
-        .as_deref()
-        .map(str::trim)
-        .unwrap_or("")
-        .to_owned();
+    let profile_username = username.as_deref().map(str::trim).unwrap_or("").to_owned();
     let auth_mode = if username.is_some() && password.is_some() {
         "credentials"
     } else if token.is_some() {
@@ -157,12 +153,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
 
     let operator_auth = auth::OperatorAuth::from_env()?;
 
-    let engine = EngineRuntime::configured_with_profile(
-        client,
-        token,
-        credentials,
-        Some(env_profile),
-    );
+    let engine =
+        EngineRuntime::configured_with_profile(client, token, credentials, Some(env_profile));
     if let Err(error) = engine.initialize().await {
         let message = match error {
             RpcError::Authentication => {
