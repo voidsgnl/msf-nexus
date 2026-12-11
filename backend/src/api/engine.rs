@@ -878,7 +878,6 @@ pub async fn stop_job(
     }))
 }
 
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameworkServiceStartRequest {
@@ -901,7 +900,9 @@ pub struct FrameworkServiceStopRequest {
     pub port: u16,
 }
 
-fn default_rpc_port() -> u16 { 55_553 }
+fn default_rpc_port() -> u16 {
+    55_553
+}
 
 /// Inspect local msfrpcd availability, listener state, and Nexus process ownership.
 pub async fn service_status(
@@ -923,20 +924,32 @@ pub async fn service_start(
         Ok(role) => role,
         Err(status) => return status.into_response(),
     };
-    if role != "operator" { return StatusCode::FORBIDDEN.into_response(); }
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
+    }
 
     let password = SecretString::new(body.password.into());
-    match state.framework_service.start(body.port, &body.username, &password).await {
+    match state
+        .framework_service
+        .start(body.port, &body.username, &password)
+        .await
+    {
         Ok(status) => Json(status).into_response(),
         Err(error) => {
             let status = match &error {
                 crate::framework_service::FrameworkServiceError::InvalidCredentials
-                | crate::framework_service::FrameworkServiceError::InvalidPort => StatusCode::BAD_REQUEST,
-                crate::framework_service::FrameworkServiceError::NotInstalled => StatusCode::NOT_FOUND,
+                | crate::framework_service::FrameworkServiceError::InvalidPort => {
+                    StatusCode::BAD_REQUEST
+                }
+                crate::framework_service::FrameworkServiceError::NotInstalled => {
+                    StatusCode::NOT_FOUND
+                }
                 crate::framework_service::FrameworkServiceError::Spawn(_)
                 | crate::framework_service::FrameworkServiceError::Exited
                 | crate::framework_service::FrameworkServiceError::ReadinessTimeout
-                | crate::framework_service::FrameworkServiceError::Stop(_) => StatusCode::BAD_GATEWAY,
+                | crate::framework_service::FrameworkServiceError::Stop(_) => {
+                    StatusCode::BAD_GATEWAY
+                }
             };
             (status, Json(json!({ "error": error.to_string() }))).into_response()
         }
@@ -953,11 +966,17 @@ pub async fn service_stop(
         Ok(role) => role,
         Err(status) => return status.into_response(),
     };
-    if role != "operator" { return StatusCode::FORBIDDEN.into_response(); }
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
+    }
 
     match state.framework_service.stop(body.port).await {
         Ok(status) => Json(status).into_response(),
-        Err(error) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": error.to_string() }))).into_response(),
+        Err(error) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": error.to_string() })),
+        )
+            .into_response(),
     }
 }
 
