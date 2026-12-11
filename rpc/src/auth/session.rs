@@ -785,6 +785,24 @@ impl<T: RpcTransport> FrameworkSession<T> {
             .ok_or(RpcError::Authentication)?;
         methods::module::execute_handler(&self.client, &token, payload, lhost, lport).await
     }
+
+    /// Generate a payload artifact with the Framework's native
+    /// `module.generate_payload` RPC call using the supplied datastore.
+    pub async fn generate_payload(
+        &self,
+        payload_name: &str,
+        datastore: Map<String, Value>,
+    ) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::module::generate_payload(&self.client, &token, payload_name, datastore).await
+    }
 }
 
 #[cfg(test)]

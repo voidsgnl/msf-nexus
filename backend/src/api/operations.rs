@@ -27,13 +27,9 @@ fn default_operation_action() -> String {
 }
 
 fn allowed_discovery_action(action: &str) -> bool {
-    matches!(
-        action,
-        "auxiliary/scanner/portscan/tcp"
-            | "auxiliary/scanner/http/title"
-            | "auxiliary/scanner/ssh/ssh_version"
-            | "auxiliary/scanner/ftp/ftp_version"
-    )
+    action
+        .strip_prefix("auxiliary/")
+        .is_some_and(msf_nexus_rpc::methods::module::is_discovery_module)
 }
 
 #[derive(Serialize)]
