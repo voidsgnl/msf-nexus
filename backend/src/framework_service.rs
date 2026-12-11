@@ -87,15 +87,14 @@ impl FrameworkServiceManager {
     pub async fn status(&self, port: u16) -> FrameworkServiceStatus {
         let executable = Self::find_executable();
         let mut child_guard = self.child.lock().await;
-        let mut owned_running = false;
-        if let Some(child) = child_guard.as_mut() {
-            match child.try_wait() {
-                Ok(Some(_)) | Err(_) => {
-                    child_guard.take();
-                }
-                Ok(None) => owned_running = true,
-            }
+        let child_running = match child_guard.as_mut() {
+            Some(child) => matches!(child.try_wait(), Ok(None)),
+            None => false,
+        };
+        if child_guard.is_some() && !child_running {
+            child_guard.take();
         }
+        let owned_running = child_running;
         drop(child_guard);
 
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
@@ -132,16 +131,16 @@ impl FrameworkServiceManager {
         }
 
         let mut guard = self.child.lock().await;
-        if let Some(child) = guard.as_mut() {
-            match child.try_wait() {
-                Ok(None) => {
-                    drop(guard);
-                    return Ok(self.status(port).await);
-                }
-                Ok(Some(_)) | Err(_) => {
-                    guard.take();
-                }
-            }
+        let child_running = match guard.as_mut() {
+            Some(child) => matches!(child.try_wait(), Ok(None)),
+            None => false,
+        };
+        if child_running {
+            drop(guard);
+            return Ok(self.status(port).await);
+        }
+        if guard.is_some() {
+            guard.take();
         }
 
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
@@ -216,19 +215,23 @@ mod tests {
 
     #[tokio::test]
     async fn status_reports_missing_listener_without_claiming_ownership() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
         let manager = FrameworkServiceManager::new();
-        let status = manager.status(55_553).await;
+        let status = manager.status(port).await;
         assert_eq!(status.ownership, "none");
         assert!(!status.listening);
     }
 
     #[tokio::test]
-    async fn stop_without_owned_child_does_not_claim_or_kill_external_service() {
+    async fn stop_without_owned_child_does_not_kill_external_service() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
         let manager = FrameworkServiceManager::new();
-        let status = manager
-            .stop(55_553)
-            .await
-            .expect("stop should be idempotent");
-        assert_eq!(status.ownership, "none");
+        let status = manager.stop(port).await.expect("stop should be idempotent");
+        assert_eq!(status.ownership, "external");
+        assert!(status.listening);
+        assert!(listener.local_addr().is_ok());
     }
 }
