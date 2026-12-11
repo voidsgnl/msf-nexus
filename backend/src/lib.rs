@@ -11,7 +11,7 @@ pub mod framework_service;
 pub mod migrations;
 pub mod state;
 
-use std::{env, sync::Arc};
+use std::{env, sync::Arc, time::Duration};
 
 use msf_nexus_rpc::{
     RpcConfig, RpcError, RpcProtocol, client::RpcClient, transport::msgpack::MessagePackTransport,
@@ -54,9 +54,10 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     // Settings are the default source of truth for interactive Nexus installs.
     // Environment-driven startup remains available for explicit headless deployments.
     let rpc_startup_mode = env::var("NEXUS_RPC_STARTUP_MODE").unwrap_or_default();
+    let managed_startup = rpc_startup_mode == "managed";
     let rpc_url_is_set = rpc_startup_mode == "environment" && env::var_os("MSF_RPC_URL").is_some();
 
-    if !rpc_url_is_set {
+    if !rpc_url_is_set && !managed_startup {
         let operator_auth = auth::OperatorAuth::from_env()?;
         return Ok(AppState::new(EngineRuntime::not_configured())
             .with_engine_connections(Some(engine_connections))
@@ -72,7 +73,35 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_safe_mode(Some(safe_mode.clone())));
     }
 
-    let config = RpcConfig::from_env()?;
+    let (managed_service, config) = if managed_startup {
+        let port = env::var("MSF_RPC_PORT")
+            .ok()
+            .and_then(|value| value.parse::<u16>().ok())
+            .unwrap_or(55_553);
+        let username = env::var("MSF_RPC_USERNAME")?;
+        let password = env::var("MSF_RPC_PASSWORD")?;
+        let manager = crate::framework_service::FrameworkServiceManager::new();
+        manager
+            .start(
+                port,
+                &username,
+                &SecretString::new(password.clone().into()),
+            )
+            .await
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        let config = RpcConfig::from_parts(
+            "http",
+            "127.0.0.1",
+            port,
+            "/api/",
+            RpcProtocol::MessagePack,
+            Duration::from_millis(15_000),
+        )?;
+        (Some(manager), config)
+    } else {
+        (None, RpcConfig::from_env()?)
+    };
+
     if config.protocol != RpcProtocol::MessagePack {
         let operator_auth = auth::OperatorAuth::from_env()?;
         return Ok(AppState::new(EngineRuntime::unsupported_protocol())
@@ -177,6 +206,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     }
 
     Ok(AppState::new(engine)
+        .with_framework_service(managed_service.unwrap_or_default())
         .with_engine_connections(Some(engine_connections))
         .with_operator_auth(operator_auth)
         .with_workspaces(Some(workspaces))
