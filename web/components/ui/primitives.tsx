@@ -74,7 +74,7 @@ export function Panel({
   );
 }
 
-/** KPI card: icon + title, big value, optional sub-line and visual (sparkline / bar). */
+/** KPI card: icon + title, big value, optional sub-line, visual (sparkline), and segmented bar. */
 export function StatCard({
   title,
   icon,
@@ -82,6 +82,7 @@ export function StatCard({
   caption,
   badge,
   visual,
+  bar,
   href,
 }: {
   title: string;
@@ -90,10 +91,11 @@ export function StatCard({
   caption?: React.ReactNode;
   badge?: React.ReactNode;
   visual?: React.ReactNode;
+  bar?: React.ReactNode;
   href?: string;
 }) {
   const body = (
-    <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md h-full flex flex-col gap-1.5 min-w-0 transition-colors hover:border-dark-primary/50">
+    <div className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md h-full flex flex-col justify-between gap-2 min-w-0 transition-colors hover:border-dark-primary/50">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 text-dark-on-surface-variant">
           {icon}
@@ -107,6 +109,7 @@ export function StatCard({
         </div>
         {visual}
       </div>
+      {bar}
       {caption && <div className="font-body text-body-sm text-dark-on-surface-variant">{caption}</div>}
     </div>
   );
@@ -116,6 +119,34 @@ export function StatCard({
     </a>
   ) : (
     body
+  );
+}
+
+export interface BarSegment {
+  label: string;
+  value: number;
+  colorClass: string;
+}
+
+/** Thin horizontal segmented bar; renders a subtle empty track when all segments are 0. */
+export function SegmentedBar({ segments }: { segments: BarSegment[] }) {
+  const total = segments.reduce((sum, seg) => sum + Math.max(0, seg.value), 0);
+  return (
+    <div
+      className="h-1.5 w-full rounded-full bg-dark-surface-container-highest overflow-hidden flex gap-0.5"
+      aria-hidden="true"
+    >
+      {total > 0 &&
+        segments.map((seg) =>
+          seg.value > 0 ? (
+            <div
+              key={seg.label}
+              className={cx('h-full rounded-full transition-all', seg.colorClass)}
+              style={{ width: `${(seg.value / total) * 100}%` }}
+            />
+          ) : null,
+        )}
+    </div>
   );
 }
 
