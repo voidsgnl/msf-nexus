@@ -150,10 +150,7 @@ pub async fn create(
     }
     let target = body.target.trim();
     if !allowed_discovery_action(&body.action) {
-        return body_error(
-            StatusCode::BAD_REQUEST,
-            "Unsupported discovery operation.",
-        );
+        return body_error(StatusCode::BAD_REQUEST, "Unsupported discovery operation.");
     }
     if let Err((status, message)) = validate_target(target) {
         return body_error(status, message);
@@ -312,7 +309,10 @@ pub async fn dispatch(
         Ok(_) => {}
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
-    let module_name = operation.action.strip_prefix("auxiliary/").unwrap_or_default();
+    let module_name = operation
+        .action
+        .strip_prefix("auxiliary/")
+        .unwrap_or_default();
     match session
         .execute_discovery_in_workspace(
             &workspace.slug,
