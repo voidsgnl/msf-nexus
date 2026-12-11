@@ -21,9 +21,12 @@ import {
   Network,
   Radar,
   Radio,
+  Route,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Sun,
   Terminal,
   User,
@@ -41,8 +44,11 @@ const NAV_ITEMS = [
   { href: '/recon', label: 'Scan & Recon', icon: Radar, match: (p: string) => p.startsWith('/recon') },
   { href: '/vulnerabilities', label: 'Findings', icon: Bug, match: (p: string) => p.startsWith('/vulnerabilities') },
   { href: '/listeners', label: 'Listeners', icon: Radio, match: (p: string) => p.startsWith('/listeners') },
+  { href: '/pivots', label: 'Pivots', icon: Route, match: (p: string) => p.startsWith('/pivots') },
   { href: '/tasks', label: 'Tasks', icon: ListChecks, match: (p: string) => p.startsWith('/tasks') },
   { href: '/notifications', label: 'Alerts', icon: Bell, match: (p: string) => p.startsWith('/notifications') },
+  { href: '/copilot', label: 'AI Copilot', icon: Sparkles, match: (p: string) => p.startsWith('/copilot') },
+  { href: '/settings', label: 'Settings & RPC', icon: SlidersHorizontal, match: (p: string) => p === '/settings' },
 ];
 
 export function WorkbenchShell({ children }: { children: React.ReactNode }) {
@@ -529,15 +535,17 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
             >
               OP
             </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Sign out"
-              title="Sign out"
-              className="w-7 h-7 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-error hover:bg-dark-surface-container-high transition-colors"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-            </button>
+            {process.env.NEXT_PUBLIC_NEXUS_REQUIRE_AUTH === 'true' && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Sign out"
+                title="Sign out"
+                className="w-7 h-7 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-error hover:bg-dark-surface-container-high transition-colors"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </header>

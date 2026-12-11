@@ -4,6 +4,13 @@ import { backendEndpoint, noStoreHeaders } from '@/lib/server-backend';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  if (process.env.NEXUS_REQUIRE_AUTH !== 'true') {
+    return NextResponse.json(
+      { authenticated: false, auth_disabled: true },
+      { status: 200, headers: noStoreHeaders() }
+    );
+  }
+
   const cookie = request.headers.get('cookie');
   if (!cookie) {
     return NextResponse.json({ authenticated: false }, { status: 401, headers: noStoreHeaders() });

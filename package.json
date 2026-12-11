@@ -1,0 +1,13 @@
+{
+  "name": "metasploit-nexus",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "bun run --cwd web dev",
+    "build": "bun run --cwd web build",
+    "start": "bun run --cwd web start",
+    "lint": "bun run --cwd web lint",
+    "typecheck": "bun run --cwd web typecheck",
+    "postinstall": "bun install --cwd web"
+  }
+}

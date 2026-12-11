@@ -2,5 +2,5 @@
   "name": "Metasploit Nexus",
   "description": "Unified security operations and penetration testing workbench for target topology mapping, module configuration, interactive sessions, credentials vault, recon scanning, and task orchestration.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -253,13 +253,15 @@ export function WorkspaceSelectorView() {
             )}
           </button>
 
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Sign Out</span>
-          </Link>
+          {process.env.NEXT_PUBLIC_NEXUS_REQUIRE_AUTH === 'true' && (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sign Out</span>
+            </Link>
+          )}
         </div>
       </header>
 

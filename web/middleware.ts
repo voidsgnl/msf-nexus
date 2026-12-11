@@ -3,6 +3,14 @@ import { backendEndpoint } from '@/lib/server-backend';
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const requireAuth = process.env.NEXUS_REQUIRE_AUTH === 'true';
+
+  if (!requireAuth) {
+    if (path === '/login') {
+      return NextResponse.redirect(new URL('/', request.url));
+    }
+    return NextResponse.next();
+  }
 
   if (
     path === '/login' ||
