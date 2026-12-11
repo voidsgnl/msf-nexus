@@ -110,7 +110,10 @@ impl FrameworkServiceManager {
         let mut guard = self.child.lock().await;
         if let Some(child) = guard.as_mut() {
             match child.try_wait() {
-                Ok(None) => return Ok(self.status(port).await),
+                Ok(None) => {
+                    drop(guard);
+                    return Ok(self.status(port).await);
+                }
                 Ok(Some(_)) | Err(_) => { guard.take(); }
             }
         }
