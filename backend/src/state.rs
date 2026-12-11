@@ -18,6 +18,7 @@ use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 #[derive(Clone)]
 pub struct AppState {
     pub engine: EngineRuntime,
+    pub framework_service: crate::framework_service::FrameworkServiceManager,
     pub engine_connections: Option<EngineConnectionStore>,
     pub operator_auth: Option<OperatorAuth>,
     pub workspaces: Option<WorkspaceStore>,
@@ -44,6 +45,7 @@ impl AppState {
         let (recon_events, _) = tokio::sync::broadcast::channel(256);
         Self {
             engine,
+            framework_service: crate::framework_service::FrameworkServiceManager::new(),
             engine_connections: None,
             operator_auth: None,
             workspaces: None,
