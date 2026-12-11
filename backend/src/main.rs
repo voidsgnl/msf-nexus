@@ -22,6 +22,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let config = ServerConfig::from_env()?;
     let state = state_from_env().await?;
+    let shutdown_state = state.clone();
     let worker_state = state.clone();
     let worker_handle = tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
@@ -90,7 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .await;
 
     worker_handle.abort();
-    worker_state.framework_service.shutdown().await;
+    shutdown_state.framework_service.shutdown().await;
     server_result?;
 
     Ok(())
