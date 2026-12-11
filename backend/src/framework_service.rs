@@ -251,6 +251,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stop_on_a_different_port_preserves_the_owned_process() {
+        let child = Command::new("sleep")
+            .arg("30")
+            .kill_on_drop(true)
+            .spawn()
+            .expect("sleep test process should start");
+        let manager = FrameworkServiceManager {
+            child: Arc::new(Mutex::new(Some(ManagedChild {
+                process: child,
+                port: 55_554,
+            }))),
+        };
+
+        let status = manager
+            .stop(55_555)
+            .await
+            .expect("stopping a different port should be harmless");
+        assert_eq!(status.ownership, "none");
+
+        let owned_status = manager.status(55_554).await;
+        assert_eq!(owned_status.ownership, "nexus");
+
+        manager
+            .stop(55_554)
+            .await
+            .expect("owned process should stop");
+    }
+
+    #[tokio::test]
     async fn stop_without_owned_child_does_not_kill_external_service() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
