@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const upstream = await fetch(backendEndpoint(`/api/v1/engine/service?port=${port}`), {
-      headers: { Cookie: cookie },
+      headers: { Cookie: cookie, Origin: request.nextUrl.origin },
       cache: 'no-store',
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
