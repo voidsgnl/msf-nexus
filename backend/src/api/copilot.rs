@@ -42,8 +42,16 @@ pub struct CopilotSessionContext {
 impl CopilotSessionContext {
     /// Human-readable label used when a pivot playbook references a session.
     fn display_label(&self) -> String {
-        let kind = self.session_type.as_deref().map(str::trim).filter(|v| !v.is_empty());
-        let user = self.user.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        let kind = self
+            .session_type
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty());
+        let user = self
+            .user
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty());
         match (kind, user) {
             (Some(kind), Some(user)) => format!("{} [{}] as {}", self.ip, kind, user),
             (Some(kind), None) => format!("{} ({})", self.ip, kind),
