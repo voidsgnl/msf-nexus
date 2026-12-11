@@ -65,6 +65,14 @@ impl AppState {
         }
     }
 
+    pub fn with_framework_service(
+        mut self,
+        framework_service: crate::framework_service::FrameworkServiceManager,
+    ) -> Self {
+        self.framework_service = framework_service;
+        self
+    }
+
     pub fn with_engine_connections(
         mut self,
         engine_connections: Option<EngineConnectionStore>,
