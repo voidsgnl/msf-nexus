@@ -1070,12 +1070,12 @@ mod tests {
                     .method("POST")
                     .uri("/api/v1/engine/connect")
                     .header("content-type", "application/json")
-                    .body(Body::from("{}"))
+                    .body(Body::from(r#"{"host":"127.0.0.1","port":55553,"username":"test","password":"test"}"#))
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(connect_res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(connect_res.status(), StatusCode::FORBIDDEN);
 
         let disconnect_res = router(AppState::new(EngineRuntime::not_configured()))
             .oneshot(
