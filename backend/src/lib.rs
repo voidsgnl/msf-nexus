@@ -82,11 +82,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         let password = env::var("MSF_RPC_PASSWORD")?;
         let manager = crate::framework_service::FrameworkServiceManager::new();
         manager
-            .start(
-                port,
-                &username,
-                &SecretString::new(password.clone().into()),
-            )
+            .start(port, &username, &SecretString::new(password.clone().into()))
             .await
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         let config = RpcConfig::from_parts(
