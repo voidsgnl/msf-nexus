@@ -429,7 +429,6 @@ pub async fn analyze(
             sections.push(format!(
                 "{step}. SSH Fingerprinting:\n   - Capture OpenSSH banner and supported algorithms with `auxiliary/scanner/ssh/ssh_version`."
             ));
-            step += 1;
             suggested.push(SuggestedModule {
                 module_path: "auxiliary/scanner/ssh/ssh_version".to_owned(),
                 rank: "Normal".to_owned(),
