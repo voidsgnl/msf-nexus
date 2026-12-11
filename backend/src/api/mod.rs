@@ -68,6 +68,9 @@ pub fn router(state: AppState) -> Router {
             post(modules::compatible_payloads),
         )
         .route("/api/v1/engine/status", get(engine::status))
+        .route("/api/v1/engine/service", get(engine::service_status))
+        .route("/api/v1/engine/service/start", post(engine::service_start))
+        .route("/api/v1/engine/service/stop", post(engine::service_stop))
         .route("/api/v1/engine/connection", get(engine::connection_info))
         .route("/api/v1/engine/test", post(engine::test_connection))
         .route("/api/v1/engine/connect", post(engine::connect))
