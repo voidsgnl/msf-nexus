@@ -13,7 +13,8 @@ export async function POST(request: NextRequest) {
   }
   const cookie = request.headers.get('cookie');
   const csrfToken = request.headers.get('x-csrf-token');
-  if (!cookie || !csrfToken) {
+  const requireAuth = process.env.NEXUS_REQUIRE_AUTH === 'true';
+  if (requireAuth && (!cookie || !csrfToken)) {
     return NextResponse.json({ error: 'An authenticated operator session and CSRF token are required.' }, {
       status: 401,
       headers: noStoreHeaders(),
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
   try {
     const upstream = await fetch(backendEndpoint('/api/v1/engine/service/start'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken, Origin: request.nextUrl.origin },
+      headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(csrfToken ? { 'x-csrf-token': csrfToken } : {}), Origin: request.nextUrl.origin },
       body: JSON.stringify(body),
       cache: 'no-store',
       redirect: 'manual',
