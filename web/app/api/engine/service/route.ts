@@ -5,7 +5,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const cookie = request.headers.get('cookie');
-  if (!cookie) {
+  const requireAuth = process.env.NEXUS_REQUIRE_AUTH === 'true';
+  if (requireAuth && !cookie) {
     return NextResponse.json({ error: 'An authenticated operator session is required.' }, {
       status: 401,
       headers: noStoreHeaders(),
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const upstream = await fetch(backendEndpoint(`/api/v1/engine/service?port=${port}`), {
-      headers: { Cookie: cookie, Origin: request.nextUrl.origin },
+      headers: { ...(cookie ? { Cookie: cookie } : {}), Origin: request.nextUrl.origin },
       cache: 'no-store',
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
