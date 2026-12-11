@@ -149,6 +149,40 @@ fn operator_session(
     }
 }
 
+/// Service-manager access is operator-authenticated when Nexus auth is configured.
+/// For a default single-user local install without operator credentials, allow only
+/// requests proxied from a loopback-origin web UI. The Next.js proxy validates the
+/// browser Origin before forwarding this header.
+fn service_operator_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    require_csrf: bool,
+) -> Result<String, StatusCode> {
+    if state.operator_auth.is_some() {
+        return operator_session(state, headers, require_csrf);
+    }
+    if std::env::var("NEXUS_REQUIRE_AUTH").is_ok_and(|value| value.eq_ignore_ascii_case("true")) {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let origin = headers
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let configured_origin = std::env::var("NEXUS_WEB_ORIGIN").ok();
+    let allowed = if let Some(configured) = configured_origin {
+        origin == configured
+    } else {
+        origin.starts_with("http://localhost:")
+            || origin.starts_with("https://localhost:")
+            || origin.starts_with("http://127.0.0.1:")
+            || origin.starts_with("https://127.0.0.1:")
+    };
+    if !allowed {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok("operator".to_owned())
+}
+
 fn build_candidate_config(
     request: &RpcConnectRequest,
     max_timeout_ms: u64,
@@ -272,7 +306,7 @@ pub async fn test_connection(
     headers: HeaderMap,
     Json(body): Json<RpcConnectRequest>,
 ) -> Response {
-    let role = match operator_session(&state, &headers, true) {
+    let role = match service_operator_session(&state, &headers, true) {
         Ok(role) => role,
         Err(status) => return status.into_response(),
     };
@@ -910,7 +944,8 @@ pub async fn service_status(
     headers: HeaderMap,
     Query(query): Query<FrameworkServicePortQuery>,
 ) -> Result<Json<crate::framework_service::FrameworkServiceStatus>, StatusCode> {
-    operator_session(&state, &headers, false)?;
+    service_operator_session(&state, &headers, false)?;
+    if query.port == 0 { return Err(StatusCode::BAD_REQUEST); }
     Ok(Json(state.framework_service.status(query.port).await))
 }
 
