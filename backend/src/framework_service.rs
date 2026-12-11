@@ -87,9 +87,8 @@ impl FrameworkServiceManager {
     }
 
     fn find_executable() -> Option<PathBuf> {
-        std::env::var_os("PATH")
-            .into_iter()
-            .flat_map(|paths| std::env::split_paths(&paths))
+        let paths = std::env::var_os("PATH")?;
+        std::env::split_paths(&paths)
             .map(|dir| dir.join("msfrpcd"))
             .find(|path| path.is_file())
     }
