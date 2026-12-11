@@ -236,16 +236,46 @@ pub async fn execute_allowlisted<T: RpcTransport>(
     rport: u16,
     threads: u32,
 ) -> RpcResult<Value> {
+    execute_discovery_module(
+        client,
+        token,
+        ALLOWED_EXECUTE_NAME,
+        rhosts,
+        rport,
+        threads,
+    )
+    .await
+}
+
+/// Execute a named discovery module from the backend's explicit allowlist.
+pub async fn execute_discovery_module<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    module_name: &str,
+    rhosts: &str,
+    rport: u16,
+    threads: u32,
+) -> RpcResult<Value> {
+    if !matches!(
+        module_name,
+        "scanner/portscan/tcp"
+            | "scanner/http/title"
+            | "scanner/ssh/ssh_version"
+            | "scanner/ftp/ftp_version"
+    ) {
+        return Err(RpcError::Framework("Unsupported discovery module.".to_owned()));
+    }
     let mut datastore = Map::new();
     datastore.insert("RHOSTS".to_owned(), Value::String(rhosts.to_owned()));
     datastore.insert("PORTS".to_owned(), Value::String(rport.to_string()));
+    datastore.insert("RPORT".to_owned(), Value::String(rport.to_string()));
     datastore.insert("THREADS".to_owned(), Value::String(threads.to_string()));
 
     let request = RpcRequest::new(
         "module.execute",
         vec![
             RpcParam::from(Value::String(ALLOWED_EXECUTE_TYPE.to_owned())),
-            RpcParam::from(Value::String(ALLOWED_EXECUTE_NAME.to_owned())),
+            RpcParam::from(Value::String(module_name.to_owned())),
             RpcParam::from(Value::Object(datastore)),
         ],
     )

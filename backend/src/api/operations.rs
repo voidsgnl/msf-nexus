@@ -15,9 +15,25 @@ use crate::{
 
 #[derive(Deserialize)]
 pub struct CreateOperationRequest {
+    #[serde(default = "default_operation_action")]
+    action: String,
     target: String,
     port: u16,
     threads: u32,
+}
+
+fn default_operation_action() -> String {
+    "auxiliary/scanner/portscan/tcp".to_owned()
+}
+
+fn allowed_discovery_action(action: &str) -> bool {
+    matches!(
+        action,
+        "auxiliary/scanner/portscan/tcp"
+            | "auxiliary/scanner/http/title"
+            | "auxiliary/scanner/ssh/ssh_version"
+            | "auxiliary/scanner/ftp/ftp_version"
+    )
 }
 
 #[derive(Serialize)]
@@ -133,6 +149,12 @@ pub async fn create(
         return body_error(status, message);
     }
     let target = body.target.trim();
+    if !allowed_discovery_action(&body.action) {
+        return body_error(
+            StatusCode::BAD_REQUEST,
+            "Unsupported discovery operation.",
+        );
+    }
     if let Err((status, message)) = validate_target(target) {
         return body_error(status, message);
     }
@@ -177,7 +199,7 @@ pub async fn create(
     };
     match store.create(
         &workspace_id,
-        "auxiliary/scanner/portscan/tcp",
+        &body.action,
         target,
         body.port,
         body.threads,
@@ -225,7 +247,7 @@ pub async fn dispatch(
         Ok(_) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if operation.action != "auxiliary/scanner/portscan/tcp" {
+    if !allowed_discovery_action(&operation.action) {
         return body_error(
             StatusCode::FORBIDDEN,
             "This operation type is not enabled for dispatch.",
@@ -290,9 +312,11 @@ pub async fn dispatch(
         Ok(_) => {}
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+    let module_name = operation.action.strip_prefix("auxiliary/").unwrap_or_default();
     match session
-        .execute_portscan_in_workspace(
+        .execute_discovery_in_workspace(
             &workspace.slug,
+            module_name,
             &operation.target,
             operation.port,
             operation.threads,

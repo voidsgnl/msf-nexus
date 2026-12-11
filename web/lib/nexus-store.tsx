@@ -111,7 +111,7 @@ interface NexusContextValue {
   refreshFrameworkInventory: () => Promise<void>;
   operations: NexusOperation[];
   refreshOperations: () => Promise<void>;
-  createOperation: (target: string, port: number, threads: number) => Promise<NexusOperation>;
+  createOperation: (target: string, port: number, threads: number, action?: string) => Promise<NexusOperation>;
   dispatchOperation: (operationId: string) => Promise<NexusOperation>;
   cancelOperation: (operationId: string) => Promise<NexusOperation>;
   vulnerabilities: VulnerabilityFinding[];
@@ -893,9 +893,10 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const createOperation = async (
     target: string,
     port: number,
-    threads: number
+    threads: number,
+    action = 'auxiliary/scanner/portscan/tcp'
   ): Promise<NexusOperation> => {
-    const response = await operationRequest('/operations', 'POST', { target, port, threads });
+    const response = await operationRequest('/operations', 'POST', { action, target, port, threads });
     const payload = await response.json() as NexusOperation & { error?: string };
     if (!response.ok) throw new Error(payload.error ?? 'Could not create the operation.');
     setOperations((current) => [payload, ...current.filter((item) => item.id !== payload.id)]);

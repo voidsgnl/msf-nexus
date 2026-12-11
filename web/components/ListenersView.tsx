@@ -1,13 +1,10 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Check,
-  Copy,
-  Download,
   Hammer,
   Layers,
   Monitor,
@@ -51,17 +48,6 @@ interface PayloadTemplate {
   protocol: ListenerHandler['protocol'];
   defaultPort: number;
   defaultFormat: PayloadFormat;
-}
-
-interface GeneratedArtifact {
-  id: string;
-  filename: string;
-  format: PayloadFormat;
-  sizeBytes: number;
-  sha256: string;
-  payload: string;
-  content: string;
-  createdAt: string;
 }
 
 const PAYLOAD_TEMPLATES: PayloadTemplate[] = [
@@ -202,14 +188,6 @@ function formatMiddleSlug(type: PayloadType): string {
   return 'rev';
 }
 
-async function computeSha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const digest = await window.crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
 export function ListenersView() {
   const {
     workspace,
@@ -251,10 +229,28 @@ export function ListenersView() {
   const [encoder, setEncoder] = useState('x64/xor_dynamic');
   const [iterations, setIterations] = useState('3');
   const [format, setFormat] = useState<PayloadFormat>('exe');
-  const [generatedArtifacts, setGeneratedArtifacts] = useState<GeneratedArtifact[]>([]);
-  const [activeArtifact, setActiveArtifact] = useState<GeneratedArtifact | null>(null);
-  const [copiedHash, setCopiedHash] = useState(false);
   const [builderMessage, setBuilderMessage] = useState<string | null>(null);
+  const [frameworkPayloads, setFrameworkPayloads] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/modules/payload', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Framework payload catalog unavailable.');
+        const data = (await response.json()) as { modules?: unknown };
+        const modules = Array.isArray(data.modules)
+          ? data.modules.filter((item): item is string => typeof item === 'string')
+          : [];
+        if (!cancelled && modules.length > 0) {
+          setFrameworkPayloads(modules);
+          setSelectedPayload((current) => modules.includes(current) ? current : modules[0]);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFrameworkPayloads([]);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const selectedListener =
     listeners.find((l) => l.id === selectedId) ?? listeners[0] ?? null;
@@ -285,31 +281,15 @@ export function ListenersView() {
       .join(', ');
   }, [listeners]);
 
-  const artifactBreakdown = useMemo(() => {
-    if (generatedArtifacts.length === 0) return 'No deployment artifacts staged';
-    const counts = new Map<string, number>();
-    for (const art of generatedArtifacts) {
-      const label = FORMAT_META[art.format].short;
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    return Array.from(counts.entries())
-      .map(([label, count]) => `${count} ${label}`)
-      .join(', ');
-  }, [generatedArtifacts]);
-
   const matchingPayloads = useMemo(() => {
+    if (frameworkPayloads.length > 0) return frameworkPayloads;
     const exact = PAYLOAD_TEMPLATES.filter(
       (tpl) => tpl.platform === platform && tpl.arch === arch && tpl.type === payloadType,
     );
     if (exact.length > 0) return exact;
     const byPlatform = PAYLOAD_TEMPLATES.filter((tpl) => tpl.platform === platform);
     return byPlatform.length > 0 ? byPlatform : PAYLOAD_TEMPLATES;
-  }, [platform, arch, payloadType]);
-
-  const previewFilename = useMemo(() => {
-    const portNum = Math.max(1, Math.min(65535, Number(builderLport) || 4444));
-    return `payload_${arch}_${formatMiddleSlug(payloadType)}_${portNum}.${FORMAT_META[format].ext}`;
-  }, [arch, payloadType, builderLport, format]);
+  }, [platform, arch, payloadType, frameworkPayloads]);
 
   const activeSessionCount = useMemo(
     () => sessions.filter((s) => s.status !== 'Closed').length,
@@ -577,74 +557,29 @@ export function ListenersView() {
   };
 
   const handleGenerateArtifact = async () => {
-    const parsedPort = Math.max(1, Math.min(65535, Number(builderLport) || 4444));
-    const hostVal = builderLhost.trim();
-    if (!hostVal) {
-      const msg = 'Enter an LHOST address in the Payload Builder before generating an artifact.';
-      setBuilderMessage(msg);
-      emitListenerConsole('[!] ' + msg);
-      return;
-    }
-
-    setBuilderMessage(null);
-    const parsedIterations = encoder === 'none' ? 0 : Math.max(1, Math.min(20, Number(iterations) || 1));
-    const encoderFlags = encoder !== 'none' ? ` -e ${encoder} -i ${parsedIterations}` : '';
-    const resourceLines = [
-      `# Metasploit Nexus Handler & Payload Specification`,
-      `# Generated: ${new Date().toISOString()}`,
-      `# Safe Mode: ${safeMode ? 'enforced' : 'standard'}`,
-      `use exploit/multi/handler`,
-      `set PAYLOAD ${selectedPayload}`,
-      `set LHOST ${hostVal}`,
-      `set LPORT ${parsedPort}`,
-      `set EXITFUNC ${exitFunc}`,
-      `run -j`,
-      ``,
-      `# Equivalent msfvenom build command:`,
-      `# msfvenom -p ${selectedPayload} LHOST=${hostVal} LPORT=${parsedPort} EXITFUNC=${exitFunc}${encoderFlags} -f ${format} -o ${previewFilename}`,
-      ``,
-    ];
-    const content = resourceLines.join('\n');
-    const sha256 = await computeSha256Hex(content);
-    const sizeBytes = new TextEncoder().encode(content).length;
-    const rcFilename = `${previewFilename}.rc`;
-
-    const artifact: GeneratedArtifact = {
-      id: `art-${Date.now()}`,
-      filename: rcFilename,
-      format,
-      sizeBytes,
-      sha256,
-      payload: selectedPayload,
-      content,
-      createdAt: new Date().toTimeString().slice(0, 8),
-    };
-
-    setGeneratedArtifacts((prev) => [artifact, ...prev]);
-    setActiveArtifact(artifact);
-    emitListenerConsole(
-      `[+] Staged handler specification ${rcFilename} (${sizeBytes} B, SHA-256 ${sha256.slice(0, 12)}…). Binary compilation requires msfvenom on the Framework host.`,
-    );
-  };
-
-  const handleDownloadArtifact = (artifact: GeneratedArtifact) => {
-    const blob = new Blob([artifact.content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = artifact.filename;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleCopySha256 = async () => {
-    if (!activeArtifact) return;
     try {
-      await navigator.clipboard.writeText(activeArtifact.sha256);
-      setCopiedHash(true);
-      window.setTimeout(() => setCopiedHash(false), 1500);
-    } catch {
-      emitListenerConsole('[!] Clipboard access was denied by the browser.');
+      const response = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not validate the operator session.');
+      const session = (await response.json()) as { csrf_token?: string };
+      if (!session.csrf_token) throw new Error('The session CSRF token is unavailable.');
+      const optionsResponse = await fetch('/api/modules/options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+        body: JSON.stringify({ module_type: 'payload', name: selectedPayload }),
+        cache: 'no-store',
+      });
+      const options = (await optionsResponse.json()) as { error?: string; options?: unknown };
+      if (!optionsResponse.ok) throw new Error(options.error ?? 'Framework payload inspection failed.');
+      const names = options.options && typeof options.options === 'object'
+        ? Object.keys(options.options).join(', ')
+        : 'No option names were returned.';
+      const message = `Framework verified ${selectedPayload}. Options: ${names}`;
+      setBuilderMessage(message);
+      emitListenerConsole(`[+] ${message}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Framework payload inspection failed.';
+      setBuilderMessage(message);
+      emitListenerConsole(`[!] ${message}`);
     }
   };
 
@@ -652,7 +587,7 @@ export function ListenersView() {
     <main className="flex-1 px-gutter-lg pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md bg-dark-background min-w-0">
       <PageHeader
         title="Listeners & Payloads"
-        subtitle="Manage multi/handler background listeners, stage payloads, and build deployment artifacts"
+        subtitle="Manage Framework handlers and inspect live payload options"
         actions={
           <>
             <ToolButton
@@ -872,10 +807,10 @@ export function ListenersView() {
           }
         />
         <StatCard
-          title="Staged Artifacts"
+          title="Live Payload Modules"
           icon={<Hammer className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />}
-          value={`${generatedArtifacts.length} Generated`}
-          caption={artifactBreakdown}
+          value={`${frameworkPayloads.length} Framework`}
+          caption={frameworkPayloads.length > 0 ? 'Live payload catalog' : 'Framework catalog unavailable'}
         />
         <StatCard
           title={safeMode ? 'Safe Mode Active' : 'Safe Mode Inactive'}
@@ -1429,64 +1364,18 @@ export function ListenersView() {
                 </div>
               )}
 
-              {/* Artifact Preview & SHA-256 Hash */}
+              {/* Framework payload catalog status */}
               <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-gutter-sm flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-headline text-title-sm text-dark-on-surface">
-                    Artifact Preview &amp; SHA-256 Hash
+                    Framework Payload Catalog
                   </span>
-                  {activeArtifact && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadArtifact(activeArtifact)}
-                      className="inline-flex items-center gap-1 font-label text-label-sm text-dark-primary hover:underline cursor-pointer"
-                    >
-                      <Download className="w-3 h-3" aria-hidden="true" />
-                      <span>Download .rc</span>
-                    </button>
-                  )}
                 </div>
-
-                <div className="flex flex-col gap-1">
-                  <span className="font-label text-[11px] text-dark-on-surface-variant">
-                    Filename
-                  </span>
-                  <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 flex items-center justify-between gap-2 font-mono text-mono-sm">
-                    <span className="text-dark-on-surface truncate">
-                      {activeArtifact ? activeArtifact.filename : previewFilename}
-                    </span>
-                    <span className="text-dark-on-surface-variant tabular-nums shrink-0">
-                      {activeArtifact ? `${activeArtifact.sizeBytes} B` : 'Not staged'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <span className="font-label text-[11px] text-dark-on-surface-variant">
-                    SHA-256
-                  </span>
-                  <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 flex items-center justify-between gap-2 font-mono text-mono-sm">
-                    <span className="text-dark-on-surface truncate tabular-nums">
-                      {activeArtifact
-                        ? activeArtifact.sha256
-                        : 'Generate artifact to compute SHA-256'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopySha256()}
-                      disabled={!activeArtifact}
-                      aria-label="Copy SHA-256 digest"
-                      title="Copy SHA-256 digest"
-                      className="text-dark-on-surface-variant hover:text-dark-primary disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed shrink-0"
-                    >
-                      {copiedHash ? (
-                        <Check className="w-3.5 h-3.5 text-success" aria-hidden="true" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                </div>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">
+                  {frameworkPayloads.length > 0
+                    ? `${frameworkPayloads.length} payload modules loaded from the connected Framework. Use Inspect Framework Options to query the selected module.`
+                    : 'Connect to Framework RPC to load live payload modules.'}
+                </p>
               </div>
             </div>
 
@@ -1506,7 +1395,7 @@ export function ListenersView() {
                 onClick={() => void handleGenerateArtifact()}
                 className="justify-center"
               >
-                Generate Artifact
+                Inspect Framework Options
               </ToolButton>
             </div>
           </Panel>

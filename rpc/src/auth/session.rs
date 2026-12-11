@@ -689,6 +689,35 @@ impl<T: RpcTransport> FrameworkSession<T> {
         methods::module::execute_allowlisted(&self.client, &token, rhosts, rport, threads).await
     }
 
+    /// Select a Framework workspace and execute one backend-allowlisted discovery module.
+    pub async fn execute_discovery_in_workspace(
+        &self,
+        workspace: &str,
+        module_name: &str,
+        rhosts: &str,
+        rport: u16,
+        threads: u32,
+    ) -> RpcResult<Value> {
+        let _operation = self.operation.lock().await;
+        let token = self
+            .token
+            .read()
+            .await
+            .as_ref()
+            .cloned()
+            .ok_or(RpcError::Authentication)?;
+        methods::db::set_workspace(&self.client, &token, workspace).await?;
+        methods::module::execute_discovery_module(
+            &self.client,
+            &token,
+            module_name,
+            rhosts,
+            rport,
+            threads,
+        )
+        .await
+    }
+
     /// Execute one allowlisted low-risk module operation.
     pub async fn execute_portscan(
         &self,
