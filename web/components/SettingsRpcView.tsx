@@ -339,6 +339,8 @@ export function SettingsRpcView() {
 
   useEffect(() => {
     void refreshFrameworkService();
+    const timer = window.setInterval(() => void refreshFrameworkService(), 5_000);
+    return () => window.clearInterval(timer);
   }, [refreshFrameworkService]);
 
   useEffect(() => {
