@@ -239,6 +239,26 @@ pub async fn execute_allowlisted<T: RpcTransport>(
     execute_discovery_module(client, token, ALLOWED_EXECUTE_NAME, rhosts, rport, threads).await
 }
 
+/// Low-risk, read-only auxiliary scanner modules that may back workspace
+/// operations. The set is intentionally limited to discovery/check modules so
+/// dispatch stays aligned with the documented Safe Mode posture while still
+/// covering more than TCP port scanning.
+pub const DISCOVERY_MODULES: &[&str] = &[
+    "scanner/portscan/tcp",
+    "scanner/http/title",
+    "scanner/http/http_options",
+    "scanner/ssh/ssh_version",
+    "scanner/ftp/ftp_version",
+    "scanner/smb/smb_version",
+    "scanner/misc/echov1_arg",
+    "scanner/snmp/snmp_scanner",
+];
+
+/// Whether a module name belongs to the discovery operation allowlist.
+pub fn is_discovery_module(module_name: &str) -> bool {
+    DISCOVERY_MODULES.contains(&module_name)
+}
+
 /// Execute a named discovery module from the backend's explicit allowlist.
 pub async fn execute_discovery_module<T: RpcTransport>(
     client: &RpcClient<T>,
@@ -248,13 +268,7 @@ pub async fn execute_discovery_module<T: RpcTransport>(
     rport: u16,
     threads: u32,
 ) -> RpcResult<Value> {
-    if !matches!(
-        module_name,
-        "scanner/portscan/tcp"
-            | "scanner/http/title"
-            | "scanner/ssh/ssh_version"
-            | "scanner/ftp/ftp_version"
-    ) {
+    if !is_discovery_module(module_name) {
         return Err(RpcError::Framework(
             "Unsupported discovery module.".to_owned(),
         ));
@@ -290,6 +304,33 @@ pub async fn execute_discovery_module<T: RpcTransport>(
         ));
     }
     Ok(response.value)
+}
+
+/// Generate a Framework payload artifact through the native
+/// `module.generate_payload` RPC call. The payload name must be a Framework
+/// payload module path (for example `windows/x64/meterpreter/reverse_tcp`) and
+/// the datastore carries the required handler options such as LHOST/LPORT.
+pub async fn generate_payload<T: RpcTransport>(
+    client: &RpcClient<T>,
+    token: &SecretString,
+    payload_name: &str,
+    datastore: Map<String, Value>,
+) -> RpcResult<Value> {
+    if payload_name.is_empty() || payload_name.len() > 512 {
+        return Err(RpcError::Framework(
+            "Payload name must be a non-empty Framework payload module path.".to_owned(),
+        ));
+    }
+    module_request(
+        client,
+        token,
+        "module.generate_payload",
+        vec![
+            RpcParam::from(Value::String(payload_name.to_owned())),
+            RpcParam::from(Value::Object(datastore)),
+        ],
+    )
+    .await
 }
 
 pub async fn execute_handler<T: RpcTransport>(

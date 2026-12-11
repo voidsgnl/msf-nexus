@@ -4,6 +4,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -20,9 +21,26 @@ pub struct CreateListenerRequest {
     protocol: String,
 }
 
+#[derive(Deserialize)]
+pub struct GeneratePayloadRequest {
+    payload: String,
+    lhost: String,
+    lport: u16,
+    #[serde(default)]
+    format: Option<String>,
+}
+
 #[derive(Serialize)]
 pub struct ListenerListResponse {
     listeners: Vec<ListenerRecord>,
+}
+
+fn valid_payload_name(payload: &str) -> bool {
+    !payload.is_empty()
+        && payload.len() <= 512
+        && payload
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '_' | '-' | '.'))
 }
 
 fn authenticated(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<(), StatusCode> {
@@ -221,4 +239,157 @@ pub async fn stop(
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// Generate a payload artifact through the Framework's native
+/// `module.generate_payload` RPC call. The response carries the base64-encoded
+/// artifact plus metadata; no bytes are synthesized locally.
+pub async fn generate(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<GeneratePayloadRequest>,
+) -> Response {
+    if let Err(status) = authenticated(&state, &headers, true) {
+        return status.into_response();
+    }
+    if let Err(status) = validate_workspace(&state, &workspace_id) {
+        return status.into_response();
+    }
+    let payload = body.payload.trim();
+    let lhost = body.lhost.trim();
+    if !valid_payload_name(payload) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "Invalid payload module name."})),
+        )
+            .into_response();
+    }
+    if lhost.parse::<std::net::IpAddr>().is_err() || body.lport == 0 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "A valid LHOST and LPORT are required."})),
+        )
+            .into_response();
+    }
+    let format = match body
+        .format
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(value) if value.len() <= 32 && value.chars().all(|ch| ch.is_ascii_alphanumeric()) => {
+            value.to_owned()
+        }
+        Some(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "Unsupported payload format."})),
+            )
+                .into_response();
+        }
+        None => "elf".to_owned(),
+    };
+    let session = match state.engine.session() {
+        Some(session) => session,
+        None => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "Framework session unavailable."})),
+            )
+                .into_response();
+        }
+    };
+    let mut datastore = serde_json::Map::new();
+    datastore.insert("LHOST".to_owned(), serde_json::json!(lhost));
+    datastore.insert("LPORT".to_owned(), serde_json::json!(body.lport.to_string()));
+    match session.generate_payload(payload, datastore).await {
+        Ok(result) => {
+            // The Framework returns the raw artifact under different keys
+            // depending on version (`payload`, `raw` or an encoded string).
+            let artifact = result
+                .get("payload")
+                .or_else(|| result.get("raw"))
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
+            let encoded = match &artifact {
+                serde_json::Value::String(text) => {
+                    base64_encode(text.as_bytes())
+                }
+                serde_json::Value::Array(bytes) => {
+                    let packed: Vec<u8> = bytes
+                        .iter()
+                        .filter_map(|value| value.as_u64().and_then(|num| u8::try_from(num).ok()))
+                        .collect();
+                    base64_encode(&packed)
+                }
+                _ => String::new(),
+            };
+            if encoded.is_empty() {
+                tracing::warn!("Framework generate_payload returned no usable artifact");
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(serde_json::json!({
+                        "error": "The Framework did not return a payload artifact."
+                    })),
+                )
+                    .into_response();
+            }
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "workspace_id": workspace_id,
+                    "payload": payload,
+                    "lhost": lhost,
+                    "lport": body.lport,
+                    "format": format,
+                    "source": "module.generate_payload",
+                    "artifact_base64": encoded,
+                    "bytes": (encoded.len() as f64 * 3.0 / 4.0).round() as u64,
+                })),
+            )
+                .into_response()
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Framework payload generation failed");
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({
+                    "error": "The Framework rejected the payload generation request."
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let triplet = (b0 << 16) | (b1 << 8) | b2;
+        let indices = [
+            (triplet >> 18) & 0x3F,
+            (triplet >> 12) & 0x3F,
+            (triplet >> 6) & 0x3F,
+            triplet & 0x3F,
+        ];
+        for (position, index) in indices.iter().enumerate() {
+            let padding = match chunk.len() {
+                1 => position >= 2,
+                2 => position == 3,
+                _ => false,
+            };
+            if padding {
+                output.push('=');
+            } else {
+                output.push(ALPHABET[*index as usize] as char);
+            }
+        }
+    }
+    output
 }
