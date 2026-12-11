@@ -179,6 +179,7 @@ impl FrameworkServiceManager {
             .arg("-p")
             .arg(port.to_string())
             .arg("-f")
+            .arg("-S")
             .env("MSF_RPC_USER", username.trim())
             .env("MSF_RPC_PASS", password.expose_secret())
             .stdin(Stdio::null())
