@@ -126,41 +126,29 @@ fn operator_session(
     headers: &HeaderMap,
     require_csrf: bool,
 ) -> Result<String, StatusCode> {
-    let auth = state
-        .operator_auth
-        .as_ref()
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let cookie = headers
-        .get(header::COOKIE)
-        .and_then(|value| value.to_str().ok());
-    let session_id = session_cookie(cookie);
-
-    if require_csrf {
-        let csrf = headers
-            .get("x-csrf-token")
+    if let Some(auth) = state.operator_auth.as_ref() {
+        let cookie = headers
+            .get(header::COOKIE)
             .and_then(|value| value.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), csrf)
+        let session_id = session_cookie(cookie);
+        if require_csrf {
+            let csrf = headers
+                .get("x-csrf-token")
+                .and_then(|value| value.to_str().ok());
+            return auth
+                .validate_csrf(session_id.as_deref(), csrf)
+                .map(|session| session.role)
+                .map_err(|_| StatusCode::UNAUTHORIZED);
+        }
+        return auth
+            .validate(session_id.as_deref())
             .map(|session| session.role)
-            .map_err(|_| StatusCode::UNAUTHORIZED)
-    } else {
-        auth.validate(session_id.as_deref())
-            .map(|session| session.role)
-            .map_err(|_| StatusCode::UNAUTHORIZED)
+            .map_err(|_| StatusCode::UNAUTHORIZED);
     }
-}
 
-/// Service-manager access is operator-authenticated when Nexus auth is configured.
-/// For a default single-user local install without operator credentials, allow only
-/// requests proxied from a loopback-origin web UI. The Next.js proxy validates the
-/// browser Origin before forwarding this header.
-fn service_operator_session(
-    state: &AppState,
-    headers: &HeaderMap,
-    require_csrf: bool,
-) -> Result<String, StatusCode> {
-    if state.operator_auth.is_some() {
-        return operator_session(state, headers, require_csrf);
-    }
+    // Default single-user local installs may operate without a login screen.
+    // The web proxy forwards the browser's verified same-origin value; only
+    // loopback origins are accepted unless an explicit web origin is configured.
     if std::env::var("NEXUS_REQUIRE_AUTH").is_ok_and(|value| value.eq_ignore_ascii_case("true")) {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -168,8 +156,7 @@ fn service_operator_session(
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok())
         .ok_or(StatusCode::FORBIDDEN)?;
-    let configured_origin = std::env::var("NEXUS_WEB_ORIGIN").ok();
-    let allowed = if let Some(configured) = configured_origin {
+    let allowed = if let Ok(configured) = std::env::var("NEXUS_WEB_ORIGIN") {
         origin == configured
     } else {
         origin.starts_with("http://localhost:")
@@ -177,10 +164,11 @@ fn service_operator_session(
             || origin.starts_with("http://127.0.0.1:")
             || origin.starts_with("https://127.0.0.1:")
     };
-    if !allowed {
-        return Err(StatusCode::FORBIDDEN);
+    if allowed {
+        Ok("operator".to_owned())
+    } else {
+        Err(StatusCode::FORBIDDEN)
     }
-    Ok("operator".to_owned())
 }
 
 fn build_candidate_config(
@@ -944,7 +932,7 @@ pub async fn service_status(
     headers: HeaderMap,
     Query(query): Query<FrameworkServicePortQuery>,
 ) -> Result<Json<crate::framework_service::FrameworkServiceStatus>, StatusCode> {
-    service_operator_session(&state, &headers, false)?;
+    operator_session(&state, &headers, false)?;
     if query.port == 0 {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -957,7 +945,7 @@ pub async fn service_start(
     headers: HeaderMap,
     Json(body): Json<FrameworkServiceStartRequest>,
 ) -> Response {
-    let role = match service_operator_session(&state, &headers, true) {
+    let role = match operator_session(&state, &headers, true) {
         Ok(role) => role,
         Err(status) => return status.into_response(),
     };
