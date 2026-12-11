@@ -339,7 +339,7 @@ export function SettingsRpcView() {
 
   useEffect(() => {
     void refreshFrameworkService();
-  }, [rpcForm.port]);
+  }, [refreshFrameworkService]);
 
   useEffect(() => {
     let active = true;
@@ -441,14 +441,14 @@ export function SettingsRpcView() {
   };
 
 
-  const refreshFrameworkService = async () => {
+  const refreshFrameworkService = useCallback(async () => {
     try {
       const response = await fetch(`/api/engine/service?port=${Number(rpcForm.port) || 55553}`, { cache: 'no-store' });
       if (response.ok) setServiceStatus(await response.json());
     } catch {
       setServiceStatus(null);
     }
-  };
+  }, [rpcForm.port]);
 
   const handleStartFrameworkService = async () => {
     if (rpcForm.authMethod !== 'credentials' || !rpcForm.rpcUser.trim() || !rpcForm.rpcSecret) {
@@ -472,6 +472,20 @@ export function SettingsRpcView() {
         : 'Framework RPC service is running under Nexus process supervision.';
       setFeedback({ tone: 'success', message });
       emitSettingsConsole(`[+] ${message}`);
+
+      const connectionBody = buildRpcRequestBody();
+      const connectResponse = await fetch('/api/engine/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...csrfHeaders },
+        body: JSON.stringify({ ...connectionBody, host: '127.0.0.1', transport: 'https', username: rpcForm.rpcUser.trim(), password: rpcForm.rpcSecret, token: '' }),
+      });
+      const connectionPayload = await connectResponse.json();
+      if (!connectResponse.ok) throw new Error(connectionPayload.error ?? 'Service started, but the RPC handshake failed.');
+      applyConnectionPayload(connectionPayload, true);
+      setRpcForm((prev) => ({ ...prev, host: '127.0.0.1', transport: 'https', rpcSecret: '' }));
+      notifyRpcConnectionChanged();
+      setFeedback({ tone: 'success', message: 'Local Framework service started and the shared Nexus RPC runtime is connected.' });
+      emitSettingsConsole('[+] Local Framework service started; shared RPC runtime connected.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Framework service start failed.';
       setFeedback({ tone: 'error', message });
@@ -631,7 +645,7 @@ export function SettingsRpcView() {
       });
       setFeedback({
         tone: 'success',
-        message: `Runtime RPC connection active at ${body.transport}://${body.host}:${body.port}${body.servicePath}. Credentials stay in server memory; this connection lasts until the backend restarts. Configure .env to restore an RPC connection on startup.`,
+        message: `Runtime RPC connection active at ${body.transport}://${body.host}:${body.port}${body.servicePath}. Credentials stay in backend memory for this runtime session.`,
       });
       emitSettingsConsole(
         `[+] Runtime RPC connected to ${body.host}:${body.port}${payload.version?.version ? ` (msfrpcd v${payload.version.version})` : ''}.`,
