@@ -1032,7 +1032,7 @@ mod tests {
     };
 
     #[tokio::test]
-    async fn engine_status_rejects_requests_without_operator_session() {
+    async fn engine_status_rejects_requests_without_allowed_origin() {
         let response = router(AppState::new(EngineRuntime::not_configured()))
             .oneshot(
                 Request::builder()
@@ -1047,7 +1047,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconnect_rejects_requests_without_operator_session() {
+    async fn reconnect_rejects_requests_without_allowed_origin() {
         let response = router(AppState::new(EngineRuntime::not_configured()))
             .oneshot(
                 Request::builder()
@@ -1063,7 +1063,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn connect_and_disconnect_reject_requests_without_operator_session() {
+    async fn connect_and_disconnect_reject_requests_without_allowed_origin() {
         let connect_res = router(AppState::new(EngineRuntime::not_configured()))
             .oneshot(
                 Request::builder()
