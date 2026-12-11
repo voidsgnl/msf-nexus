@@ -17,7 +17,7 @@ The browser must never connect directly to Metasploit RPC. All RPC calls, creden
 
 Nexus is an orchestration and operator interface around Metasploit Framework; it is not a fork of the Framework and must not modify its source tree.
 
-Nexus supports both a managed local Framework RPC service and an explicitly configured remote Framework endpoint. In local-managed mode, the backend may start and supervise only the `msfrpcd` child process it created, bound to loopback by default; it must never stop a service it did not start. Remote mode only connects to the configured endpoint and never launches a local process. Process discovery, ownership, readiness, crash handling, and graceful shutdown belong to the Rust backend, not the Next.js server.
+Target architecture: Nexus supports both a managed local Framework RPC service and an explicitly configured remote Framework endpoint. In local-managed mode, the backend may start and supervise only the `msfrpcd` child process it created, bound to loopback by default; it must never stop a service it did not start. Remote mode only connects to the configured endpoint and never launches a local process. Process discovery, ownership, readiness, crash handling, and graceful shutdown belong to the Rust backend, not the Next.js server. The process supervisor and Settings controls are implementation work still to be completed; until then, the current runtime only connects to an existing endpoint.
 
 ### 1.3 Make the RPC protocol explicit
 
