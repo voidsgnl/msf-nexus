@@ -508,8 +508,13 @@ export function SettingsRpcView() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? 'Could not stop the Nexus-managed service.');
       setServiceStatus(payload);
-      setFeedback({ tone: 'success', message: 'Nexus-managed Framework service stopped.' });
-      emitSettingsConsole('[*] Nexus-managed Framework service stopped.');
+      setEngineStatus('not_configured');
+      setEngineVersion(null);
+      setCanReconnect(false);
+      setLastRpcTestSummary(null);
+      notifyRpcConnectionChanged();
+      setFeedback({ tone: 'success', message: 'Nexus-managed Framework service stopped and the active RPC session was disconnected.' });
+      emitSettingsConsole('[*] Nexus-managed Framework service stopped; RPC session disconnected.');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Framework service stop failed.';
       setFeedback({ tone: 'error', message });
