@@ -1070,7 +1070,9 @@ mod tests {
                     .method("POST")
                     .uri("/api/v1/engine/connect")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"host":"127.0.0.1","port":55553,"username":"test","password":"test"}"#))
+                    .body(Body::from(
+                        r#"{"host":"127.0.0.1","port":55553,"username":"test","password":"test"}"#,
+                    ))
                     .unwrap(),
             )
             .await
