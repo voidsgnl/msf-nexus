@@ -998,6 +998,9 @@ pub async fn service_stop(
     if role != "operator" {
         return StatusCode::FORBIDDEN.into_response();
     }
+    if body.port == 0 {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
 
     let current = state.framework_service.status(body.port).await;
     if current.ownership == "nexus" {
