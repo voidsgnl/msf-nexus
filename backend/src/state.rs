@@ -1370,7 +1370,11 @@ impl PivotStore {
         self.get(workspace_id, pivot_id)
     }
 
-    pub fn delete(&self, workspace_id: &str, pivot_id: &str) -> rusqlite::Result<Option<PivotRecord>> {
+    pub fn delete(
+        &self,
+        workspace_id: &str,
+        pivot_id: &str,
+    ) -> rusqlite::Result<Option<PivotRecord>> {
         let existing = self.get(workspace_id, pivot_id)?;
         let Some(record) = existing else {
             return Ok(None);

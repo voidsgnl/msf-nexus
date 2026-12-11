@@ -96,11 +96,7 @@ fn now_epoch_secs() -> u64 {
         .as_secs()
 }
 
-fn authenticated(
-    state: &AppState,
-    headers: &HeaderMap,
-    csrf: bool,
-) -> Result<String, StatusCode> {
+fn authenticated(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<String, StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
@@ -166,10 +162,16 @@ fn parse_netmask_spec(raw: &str) -> Option<(Ipv4Addr, u8)> {
     Some((addr, prefix))
 }
 
-fn parse_ipv4_subnet(raw_subnet: &str, raw_netmask: &str) -> Result<(String, String, String), String> {
+fn parse_ipv4_subnet(
+    raw_subnet: &str,
+    raw_netmask: &str,
+) -> Result<(String, String, String), String> {
     let trimmed = raw_subnet.trim();
     if trimmed.is_empty() || trimmed.len() > 32 {
-        return Err("Target subnet must be a valid IPv4 address or CIDR (for example 192.168.50.0/24).".to_owned());
+        return Err(
+            "Target subnet must be a valid IPv4 address or CIDR (for example 192.168.50.0/24)."
+                .to_owned(),
+        );
     }
 
     if let Some((ip_part, prefix_part)) = trimmed.split_once('/') {
@@ -189,8 +191,9 @@ fn parse_ipv4_subnet(raw_subnet: &str, raw_netmask: &str) -> Result<(String, Str
         let addr = trimmed
             .parse::<Ipv4Addr>()
             .map_err(|_| "Target subnet must be a valid IPv4 address or CIDR.".to_owned())?;
-        let (mask, prefix) = parse_netmask_spec(raw_netmask)
-            .ok_or_else(|| "Netmask must be a valid IPv4 subnet mask (for example 255.255.255.0).".to_owned())?;
+        let (mask, prefix) = parse_netmask_spec(raw_netmask).ok_or_else(|| {
+            "Netmask must be a valid IPv4 subnet mask (for example 255.255.255.0).".to_owned()
+        })?;
         let cidr = format!("{addr}/{prefix}");
         let mask_label = format!("{mask} (/{prefix})");
         Ok((cidr, addr.to_string(), mask_label))
@@ -209,7 +212,9 @@ fn is_valid_hostname_or_ip(value: &str) -> bool {
             && label.len() <= 63
             && !label.starts_with('-')
             && !label.ends_with('-')
-            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
     })
 }
 
@@ -253,7 +258,11 @@ fn sanitize_label(raw: &str, max_len: usize) -> String {
 fn command_preview_for(record: &PivotRecord) -> String {
     match record.kind.as_str() {
         "Autoroute" => {
-            let subnet_ip = record.destination.split('/').next().unwrap_or(&record.destination);
+            let subnet_ip = record
+                .destination
+                .split('/')
+                .next()
+                .unwrap_or(&record.destination);
             let mask_dotted = record
                 .netmask
                 .as_deref()
@@ -282,9 +291,11 @@ fn command_preview_for(record: &PivotRecord) -> String {
 }
 
 fn extract_job_id(value: &Value) -> Option<String> {
-    value
-        .get("job_id")
-        .and_then(|v| v.as_i64().map(|n| n.to_string()).or_else(|| v.as_str().map(str::to_owned)))
+    value.get("job_id").and_then(|v| {
+        v.as_i64()
+            .map(|n| n.to_string())
+            .or_else(|| v.as_str().map(str::to_owned))
+    })
 }
 
 fn session_exists(sessions: &Value, session_id: &str) -> bool {
@@ -312,10 +323,10 @@ async fn dispatch_pivot_to_engine(
 
     match record.kind.as_str() {
         "Autoroute" => {
-            let sid: u32 = record
-                .gateway_session_id
-                .parse()
-                .map_err(|_| "Select an active numeric gateway session before activating an Autoroute.".to_owned())?;
+            let sid: u32 = record.gateway_session_id.parse().map_err(|_| {
+                "Select an active numeric gateway session before activating an Autoroute."
+                    .to_owned()
+            })?;
             let live_sessions = session
                 .sessions()
                 .await
@@ -346,7 +357,9 @@ async fn dispatch_pivot_to_engine(
             let result = session
                 .module_execute("post", "multi/manage/autoroute", datastore)
                 .await
-                .map_err(|_| "Framework rejected post/multi/manage/autoroute execution.".to_owned())?;
+                .map_err(|_| {
+                    "Framework rejected post/multi/manage/autoroute execution.".to_owned()
+                })?;
             let job_id = extract_job_id(&result);
             let latency_ms = started.elapsed().as_millis().max(1) as u64;
             Ok((
@@ -378,7 +391,9 @@ async fn dispatch_pivot_to_engine(
             let result = session
                 .module_execute("auxiliary", "server/socks_proxy", datastore)
                 .await
-                .map_err(|_| "Framework rejected auxiliary/server/socks_proxy execution.".to_owned())?;
+                .map_err(|_| {
+                    "Framework rejected auxiliary/server/socks_proxy execution.".to_owned()
+                })?;
             let job_id = extract_job_id(&result);
             let latency_ms = started.elapsed().as_millis().max(1) as u64;
             Ok((
@@ -391,10 +406,10 @@ async fn dispatch_pivot_to_engine(
             ))
         }
         "PortForward" => {
-            let sid: u32 = record
-                .gateway_session_id
-                .parse()
-                .map_err(|_| "Select an active numeric gateway session before activating a Port Forward.".to_owned())?;
+            let sid: u32 = record.gateway_session_id.parse().map_err(|_| {
+                "Select an active numeric gateway session before activating a Port Forward."
+                    .to_owned()
+            })?;
             let live_sessions = session
                 .sessions()
                 .await
@@ -465,12 +480,14 @@ pub async fn list(
                 continue;
             }
             let should_pause_reason = match item.kind.as_str() {
-                "SOCKS5" | "SOCKS4a" => match (item.framework_job_id.as_deref(), live_jobs.as_ref()) {
-                    (Some(jid), Some(jobs)) if !job_exists(jobs, jid) => {
-                        Some("Framework SOCKS proxy job is no longer running.")
+                "SOCKS5" | "SOCKS4a" => {
+                    match (item.framework_job_id.as_deref(), live_jobs.as_ref()) {
+                        (Some(jid), Some(jobs)) if !job_exists(jobs, jid) => {
+                            Some("Framework SOCKS proxy job is no longer running.")
+                        }
+                        _ => None,
                     }
-                    _ => None,
-                },
+                }
                 "Autoroute" | "PortForward" => match live_sessions.as_ref() {
                     Some(sessions)
                         if item.gateway_session_id != "unassigned"
@@ -543,7 +560,9 @@ pub async fn create(
 
     let gateway_session_id = match parse_gateway_session_id(&body.gateway_session_id) {
         Ok(id) => id,
-        Err(msg) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
+        Err(msg) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response();
+        }
     };
     let gateway_ip = body
         .gateway_ip
@@ -607,10 +626,11 @@ pub async fn create(
                         .into_response();
                 }
             };
-            if existing
-                .iter()
-                .any(|r| r.kind == "Autoroute" && r.destination == cidr && r.gateway_session_id == gateway_session_id)
-            {
+            if existing.iter().any(|r| {
+                r.kind == "Autoroute"
+                    && r.destination == cidr
+                    && r.gateway_session_id == gateway_session_id
+            }) {
                 return (
                     StatusCode::CONFLICT,
                     Json(json!({ "error": format!("Autoroute {cidr} via {gateway_label} already exists.") })),
@@ -618,7 +638,15 @@ pub async fn create(
                     .into_response();
             }
             let hop_layer = distinct_gateways.len().clamp(1, MAX_SAFE_HOP_LAYERS) as u32;
-            (cidr, Some(mask_label), "—".to_owned(), None, None, None, hop_layer)
+            (
+                cidr,
+                Some(mask_label),
+                "—".to_owned(),
+                None,
+                None,
+                None,
+                hop_layer,
+            )
         }
         "SOCKS5" | "SOCKS4a" => {
             let bind_host = match parse_local_bind_host(&body.local_bind_host) {
@@ -910,7 +938,8 @@ pub async fn test_route(
             ok: false,
             engine_connected: false,
             latency_ms: None,
-            message: "Framework RPC session is unauthenticated. Reconnect in Settings & RPC.".to_owned(),
+            message: "Framework RPC session is unauthenticated. Reconnect in Settings & RPC."
+                .to_owned(),
             pivot: record,
         })
         .into_response();
@@ -999,7 +1028,12 @@ pub async fn test_route(
                 "Could not query Framework sessions to verify gateway hop.".to_owned(),
             ),
         },
-        _ => (false, "STAGED", None, "Unsupported pivot rule type.".to_owned()),
+        _ => (
+            false,
+            "STAGED",
+            None,
+            "Unsupported pivot rule type.".to_owned(),
+        ),
     };
 
     let latency_ms = started.elapsed().as_millis().max(1) as u64;
@@ -1146,9 +1180,11 @@ pub async fn flush(
         }
         if removed_records.iter().any(|r| r.kind == "Autoroute")
             && let Ok(created) = session.console_create().await
-            && let Some(cid) = created
-                .get("id")
-                .and_then(|v| v.as_str().map(str::to_owned).or_else(|| v.as_i64().map(|n| n.to_string())))
+            && let Some(cid) = created.get("id").and_then(|v| {
+                v.as_str()
+                    .map(str::to_owned)
+                    .or_else(|| v.as_i64().map(|n| n.to_string()))
+            })
         {
             let _ = session.console_write(&cid, "route flush\n").await;
             let _ = session.console_destroy(&cid).await;
