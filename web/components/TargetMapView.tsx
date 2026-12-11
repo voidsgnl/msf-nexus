@@ -1,17 +1,17 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  BadgeCheck,
+  Bug,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Copy,
   ExternalLink,
-  Fingerprint,
   Folder,
   GitCompare,
   KeyRound,
@@ -32,18 +32,12 @@ import {
   X,
   ZoomIn,
   ZoomOut,
-  Bug,
-  BarChart3,
-  BadgeCheck,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
+import { Panel, StatusPill, ToolButton } from './ui/primitives';
 
-
-interface ConsoleLine {
-  id: string;
-  htmlType: 'prompt' | 'info' | 'success' | 'warn' | 'muted';
-  prefix?: string;
-  text: string;
+function emitTargetConsole(line: string) {
+  window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { line } }));
 }
 
 export function TargetMapView() {
@@ -57,13 +51,14 @@ export function TargetMapView() {
     selectedModuleId,
     sessions,
     setSelectedSessionId,
-    pushActivity,
-    addTask,
+    credentials,
+    lootFiles,
+    vulnerabilities,
   } = useNexus();
 
-  const selectedHost = hosts.find((h) => h.ip === selectedHostIp) || hosts[0];
-  const selectedModule = modules.find((m) => m.id === selectedModuleId) || modules[0];
-  const subnets = [...new Set(hosts.map((host) => host.subnet))];
+  const selectedHost = hosts.find((h) => h.ip === selectedHostIp) || hosts[0] || null;
+  const selectedModule = modules.find((m) => m.id === selectedModuleId) || modules[0] || null;
+  const subnets = useMemo(() => [...new Set(hosts.map((host) => host.subnet))], [hosts]);
 
   const [collapsedSubnets, setCollapsedSubnets] = useState<Record<string, boolean>>({});
   const [treeCollapsed, setTreeCollapsed] = useState(false);
@@ -82,39 +77,18 @@ export function TargetMapView() {
 
   // Module Configuration panel
   const [activeTab, setActiveTab] = useState<'options' | 'modules' | 'advanced' | 'dependencies'>('options');
-  const [rhosts, setRhosts] = useState(selectedHost ? `${selectedHost.ip} (Selected target)` : '');
+  const [rhostsOverride, setRhostsOverride] = useState<string | null>(null);
   const [rport, setRport] = useState('');
-  const [payloadSession, setPayloadSession] = useState('windows/x64/session/reverse_tcp');
+  const [payloadSession, setPayloadSession] = useState('windows/x64/meterpreter/reverse_tcp');
   const [lhost, setLhost] = useState('');
   const [lport, setLport] = useState('4444');
   const [threadsVal, setThreadsVal] = useState('4');
 
-  // Console state
-  const [consoleExpanded, setConsoleExpanded] = useState(false);
-  const [consoleInput, setConsoleInput] = useState('');
-  const [copiedConsole, setCopiedConsole] = useState(false);
-  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
-  const [scannerLogs, setScannerLogs] = useState<string[]>([]);
-
-  const consoleEndRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    consoleEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [consoleLines]);
-
-  const appendConsole = (line: Omit<ConsoleLine, 'id'>) => {
-    setConsoleLines((prev) => [...prev, { ...line, id: `${Date.now()}-${Math.random()}` }]);
-  };
-
-  const appendScannerLog = (msg: string) => {
-    const now = new Date();
-    const ts = now.toTimeString().slice(0, 8);
-    setScannerLogs((prev) => [...prev, `${ts} ${msg}`]);
-  };
+  const rhosts = rhostsOverride ?? (selectedHost ? `${selectedHost.ip} (Selected target)` : '');
 
   const handleSelectHost = (ip: string) => {
     setSelectedHostIp(ip);
-    setRhosts(`${ip} (Selected target)`);
+    setRhostsOverride(`${ip} (Selected target)`);
     setShowHostInspector(true);
     setShowServiceScan(true);
   };
@@ -122,11 +96,17 @@ export function TargetMapView() {
   const handleAddTarget = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newIp.trim()) return;
+    const subnetVal = newSubnet.trim() || subnets[0] || '0.0.0.0/0';
     addHost({
       ip: newIp.trim(),
-      subnet: newSubnet,
+      subnet: subnetVal,
       hostname: newHostname.trim() || newIp.trim(),
-      os: newOs === 'Win' ? 'Windows Server 2022' : newOs === 'IoT' ? 'Embedded Linux' : 'Ubuntu 22.04 LTS',
+      os:
+        newOs === 'Win'
+          ? 'Windows Server 2022'
+          : newOs === 'IoT'
+            ? 'Embedded Linux'
+            : 'Ubuntu 22.04 LTS',
       osShort: newOs,
       ports: newOs === 'Win' ? ['445', '3389'] : ['22', '80'],
       banners: '',
@@ -136,60 +116,19 @@ export function TargetMapView() {
       x: 245,
       y: 135,
     });
-    appendConsole({
-      htmlType: 'success',
-      prefix: '[+]',
-      text: `Added host ${newIp.trim()} (${newHostname.trim()}) to ${newSubnet}`,
-    });
-    appendScannerLog(`Host ${newIp.trim()} registered in topology`);
+    emitTargetConsole(`[+] Added host ${newIp.trim()} (${newHostname.trim() || newIp.trim()}) to ${subnetVal}`);
+    setNewIp('');
+    setNewHostname('');
     setAddTargetOpen(false);
   };
 
-  const handleConsoleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cmd = consoleInput.trim();
-    if (!cmd) return;
-    if (cmd === 'clear') {
-      setConsoleLines([]);
-    } else {
-      appendConsole({
-        htmlType: 'warn',
-        prefix: '[!]',
-        text: 'Console forwarding is unavailable until the Framework console RPC integration is implemented. No command was sent.',
-      });
-    }
-    setConsoleInput('');
-  };
-
-  const handleCopyConsole = () => {
-    const text = consoleLines.map((l) => `${l.prefix ? l.prefix + ' ' : ''}${l.text}`).join('\n');
-    navigator.clipboard?.writeText(text);
-    setCopiedConsole(true);
-    window.setTimeout(() => setCopiedConsole(false), 1500);
-  };
-
-  if (!selectedHost || !selectedModule) {
-    return (
-      <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
-        <div>
-          <h1 className="font-headline text-headline-lg text-dark-on-surface">Target Map</h1>
-          <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Network topology and target intelligence from the active workspace.
-          </p>
-        </div>
-        <section className="flex-1 min-h-64 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-8 text-center">
-          <Network className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
-          <h2 className="font-headline text-title-md text-dark-on-surface">No target data available</h2>
-          <p className="max-w-lg font-body text-body-sm text-dark-on-surface-variant">
-            This workspace has no target or module records. Target topology will appear when data is retrieved from the connected Framework.
-          </p>
-        </section>
-      </main>
-    );
-  }
+  const activeSessions = useMemo(
+    () => sessions.filter((s) => s.status !== 'Closed'),
+    [sessions],
+  );
 
   return (
-    <main className="flex-1 p-gutter-sm grid grid-cols-12 gap-gutter-sm bg-dark-background min-w-0">
+    <main className="flex-1 px-gutter-lg pt-gutter-md pb-gutter-md grid grid-cols-12 gap-gutter-md bg-dark-background min-w-0">
       {/* Column 1: Targets Tree */}
       <section
         aria-label="Targets Tree"
@@ -250,17 +189,13 @@ export function TargetMapView() {
                   className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 font-mono text-mono-sm text-dark-on-surface outline-none focus:border-dark-primary"
                 />
                 <div className="grid grid-cols-2 gap-1">
-                  <select
+                  <input
+                    type="text"
                     value={newSubnet}
                     onChange={(e) => setNewSubnet(e.target.value)}
+                    placeholder={subnets[0] ?? '10.0.4.0/24'}
                     className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-1.5 py-1 font-mono text-mono-sm text-dark-on-surface outline-none"
-                  >
-                    {subnets.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <select
                     value={newOs}
                     onChange={(e) => setNewOs(e.target.value as 'Linux' | 'Win' | 'IoT')}
@@ -289,7 +224,6 @@ export function TargetMapView() {
               </form>
             )}
 
-            {/* Subnets Root */}
             <div className="flex items-center justify-between px-1 text-dark-on-surface-variant">
               <div className="flex items-center gap-1">
                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
@@ -299,117 +233,114 @@ export function TargetMapView() {
               <span className="font-mono text-mono-sm tabular-nums">{hosts.length}</span>
             </div>
 
-            {subnets.map((subnet) => {
-              const subnetHosts = hosts.filter((h) => h.subnet === subnet);
-              const isCollapsed = !!collapsedSubnets[subnet];
-              return (
-                <div key={subnet} className="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCollapsedSubnets((prev) => ({ ...prev, [subnet]: !prev[subnet] }))
-                    }
-                    className="flex items-center justify-between px-1.5 py-1 rounded hover:bg-dark-surface-container text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {isCollapsed ? (
-                        <ChevronRight className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
-                      )}
-                      <Network className="w-3.5 h-3.5 text-dark-primary shrink-0" aria-hidden="true" />
-                      <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums truncate">
-                        {subnet}
-                      </span>
-                    </div>
-                  </button>
+            {hosts.length === 0 ? (
+              <div className="p-3 rounded bg-dark-surface-container/60 border border-dark-outline-variant/60 text-center font-body text-body-sm text-dark-on-surface-variant">
+                No target hosts discovered in this workspace yet.
+              </div>
+            ) : (
+              subnets.map((subnet) => {
+                const subnetHosts = hosts.filter((h) => h.subnet === subnet);
+                const isCollapsed = !!collapsedSubnets[subnet];
+                return (
+                  <div key={subnet} className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedSubnets((prev) => ({ ...prev, [subnet]: !prev[subnet] }))
+                      }
+                      className="flex items-center justify-between px-1.5 py-1 rounded hover:bg-dark-surface-container text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isCollapsed ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
+                        )}
+                        <Network className="w-3.5 h-3.5 text-dark-primary shrink-0" aria-hidden="true" />
+                        <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums truncate">
+                          {subnet}
+                        </span>
+                      </div>
+                    </button>
 
-                  {!isCollapsed && (
-                    <div className="pl-3 flex flex-col gap-1">
-                      {subnetHosts.map((host) => {
-                        const isSelected = host.ip === selectedHostIp;
-                        return (
-                          <button
-                            key={host.ip}
-                            type="button"
-                            onClick={() => handleSelectHost(host.ip)}
-                            className={`w-full text-left p-gutter-xs rounded border flex flex-col gap-1 transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'bg-dark-secondary-container border-dark-primary/60'
-                                : 'border-transparent hover:bg-dark-surface-container'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${
-                                    isSelected
-                                      ? 'bg-dark-primary'
-                                      : host.hasSession
-                                      ? 'bg-warning'
-                                      : 'bg-success'
-                                  }`}
-                                />
-                                <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums truncate">
-                                  {host.ip}
-                                </span>
-                              </div>
-                              <span
-                                className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm shrink-0 ${
-                                  host.osShort === 'IoT'
-                                    ? 'bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface-variant'
-                                    : 'bg-success-container text-on-success-container'
-                                }`}
-                              >
-                                {host.osShort}
-                              </span>
-                            </div>
-
-                            <div
-                              className={`flex items-center gap-2 pl-3.5 font-label text-label-sm ${
-                                isSelected ? 'text-dark-on-secondary-container' : 'text-dark-on-surface-variant'
+                    {!isCollapsed && (
+                      <div className="pl-3 flex flex-col gap-1">
+                        {subnetHosts.map((host) => {
+                          const isSelected = selectedHost ? host.ip === selectedHost.ip : false;
+                          return (
+                            <button
+                              key={host.ip}
+                              type="button"
+                              onClick={() => handleSelectHost(host.ip)}
+                              className={`w-full text-left p-gutter-xs rounded border flex flex-col gap-1 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-dark-secondary-container border-dark-primary/60'
+                                  : 'border-transparent hover:bg-dark-surface-container'
                               }`}
                             >
-                              <span>{host.ports[0] ? `Port ${host.ports[0]}` : host.osShort}</span>
-                              <span>{host.ports.length} open</span>
-                            </div>
-
-                            {host.tags && host.tags.length > 0 && (
-                              <div className="flex items-center gap-1 pl-3.5 flex-wrap">
-                                {host.tags.map((tag) => (
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                   <span
-                                    key={tag}
-                                    className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container-high border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant"
-                                  >
-                                    {tag}
+                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                      isSelected
+                                        ? 'bg-dark-primary'
+                                        : host.hasSession
+                                          ? 'bg-warning'
+                                          : 'bg-success'
+                                    }`}
+                                  />
+                                  <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums truncate">
+                                    {host.ip}
                                   </span>
-                                ))}
+                                </div>
+                                <StatusPill tone={host.osShort === 'IoT' ? 'neutral' : 'success'}>
+                                  {host.osShort}
+                                </StatusPill>
                               </div>
-                            )}
 
-                            {host.hasSession && (
-                              <div className="pl-3.5">
-                                <span className="inline-flex px-1.5 py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">
-                                  Session Active
-                                </span>
+                              <div
+                                className={`flex items-center gap-2 pl-3.5 font-label text-label-sm ${
+                                  isSelected ? 'text-dark-on-secondary-container' : 'text-dark-on-surface-variant'
+                                }`}
+                              >
+                                <span>{host.ports[0] ? `Port ${host.ports[0]}` : host.osShort}</span>
+                                <span>{host.ports.length} open</span>
                               </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+
+                              {host.tags && host.tags.length > 0 && (
+                                <div className="flex items-center gap-1 pl-3.5 flex-wrap">
+                                  {host.tags.map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="px-1.5 py-0.5 rounded-sm bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[11px] text-dark-on-surface-variant"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              {host.hasSession && (
+                                <div className="pl-3.5">
+                                  <StatusPill tone="warning">Session Active</StatusPill>
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
       </section>
 
-      {/* Center Columns: Topology + Module Config on top, msfconsole on bottom */}
-      <div className="col-span-12 lg:col-span-6 xl:col-span-7 flex flex-col gap-gutter-sm min-w-0">
-        {/* Top Split: Topology View & Module Config */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-sm flex-1 min-h-0">
+      {/* Center Columns: Topology + Module Config */}
+      <div className="col-span-12 lg:col-span-6 xl:col-span-7 flex flex-col gap-gutter-md min-w-0">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md flex-1 min-h-0">
           {/* Network & Host Topology View */}
           <section
             aria-label="Network and Host Topology View"
@@ -417,10 +348,10 @@ export function TargetMapView() {
               topoFullscreen ? 'xl:col-span-2' : ''
             }`}
           >
-            <header className="px-gutter-sm py-gutter-sm border-b border-dark-outline-variant flex items-center justify-between gap-gutter-xs">
+            <header className="px-gutter-md py-gutter-sm border-b border-dark-outline-variant flex items-center justify-between gap-gutter-xs">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Network className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />
-                <h2 className="font-headline text-label-md text-dark-on-surface truncate">
+                <h2 className="font-headline text-title-sm text-dark-on-surface truncate">
                   Network &amp; Host Topology View
                 </h2>
               </div>
@@ -443,7 +374,7 @@ export function TargetMapView() {
                   onClick={() => {
                     setShowHostInspector(true);
                     setShowServiceScan(true);
-                    appendScannerLog('Topology graph refreshed');
+                    emitTargetConsole('[*] Topology graph refreshed.');
                   }}
                   className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high cursor-pointer"
                 >
@@ -493,114 +424,117 @@ export function TargetMapView() {
                 </button>
               </div>
 
-              {/* SVG Node-Link Topology */}
-              <svg
-                viewBox="0 0 460 390"
-                className="w-full h-full transition-transform duration-150"
-                style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}
-              >
-                <defs>
-                  <pattern id="topo-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                    <circle cx="10" cy="10" r="0.8" fill="var(--nexus-outline-variant)" opacity="0.7" />
-                  </pattern>
-                  <radialGradient id="hub-glow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="var(--nexus-primary-container)" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="var(--nexus-primary-container)" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-                <rect width="460" height="390" fill="url(#topo-grid)" />
-
-                {/* Links from pivot hub */}
-                <g
-                  stroke={comparisonMode ? 'var(--nexus-primary-container)' : 'var(--nexus-outline-variant)'}
-                  strokeWidth={comparisonMode ? '1.8' : '1.4'}
-                  strokeDasharray={comparisonMode ? '4 3' : undefined}
+              {hosts.length === 0 ? (
+                <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center gap-2">
+                  <Network className="w-8 h-8 text-dark-on-surface-variant" aria-hidden="true" />
+                  <div className="font-headline text-title-sm text-dark-on-surface">No topology nodes</div>
+                  <p className="max-w-xs font-body text-body-sm text-dark-on-surface-variant">
+                    Run a discovery scan or add a target host to render the live network topology graph.
+                  </p>
+                </div>
+              ) : (
+                <svg
+                  viewBox="0 0 460 390"
+                  className="w-full h-full transition-transform duration-150"
+                  style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}
                 >
-                  {hosts
-                    .filter((h) => h.ip !== selectedHostIp)
-                    .map((h) => (
-                      <line key={`link-${h.ip}`} x1="175" y1="190" x2={h.x} y2={h.y} />
-                    ))}
-                  <line x1="105" y1="115" x2="80" y2="180" />
-                  <line x1="120" y1="275" x2="100" y2="325" />
-                </g>
+                  <defs>
+                    <pattern id="topo-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                      <circle cx="10" cy="10" r="0.8" fill="var(--nexus-outline-variant)" opacity="0.7" />
+                    </pattern>
+                    <radialGradient id="hub-glow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stopColor="var(--nexus-primary-container)" stopOpacity="0.35" />
+                      <stop offset="100%" stopColor="var(--nexus-primary-container)" stopOpacity="0" />
+                    </radialGradient>
+                  </defs>
+                  <rect width="460" height="390" fill="url(#topo-grid)" />
 
-                {/* Active link highlight to selected node */}
-                {selectedHost && selectedHost.ip !== hosts[0]?.ip && (
-                  <line
-                    x1="175"
-                    y1="190"
-                    x2={selectedHost.x}
-                    y2={selectedHost.y}
-                    stroke="var(--nexus-primary-container)"
-                    strokeWidth="1.8"
-                    opacity="0.85"
-                  />
-                )}
+                  <g
+                    stroke={comparisonMode ? 'var(--nexus-primary-container)' : 'var(--nexus-outline-variant)'}
+                    strokeWidth={comparisonMode ? '1.8' : '1.4'}
+                    strokeDasharray={comparisonMode ? '4 3' : undefined}
+                  >
+                    {hosts
+                      .filter((h) => h.ip !== selectedHost?.ip)
+                      .map((h) => (
+                        <line key={`link-${h.ip}`} x1="175" y1="190" x2={h.x} y2={h.y} />
+                      ))}
+                  </g>
 
-                {/* Host Nodes */}
-                {hosts.map((host) => {
-                  const isSelected = host.ip === selectedHostIp;
-                  const nodeStroke = isSelected
-                    ? 'var(--nexus-primary-container)'
-                    : host.hasSession
-                    ? 'var(--nexus-success)'
-                    : 'var(--nexus-outline)';
-                  return (
-                    <g
-                      key={host.ip}
-                      transform={`translate(${host.x},${host.y})`}
-                      onClick={() => handleSelectHost(host.ip)}
-                      className="cursor-pointer"
-                    >
-                      {isSelected && (
-                        <>
-                          <circle r="28" fill="url(#hub-glow)" />
-                          <circle r="21" fill="none" stroke="var(--nexus-primary-container)" strokeWidth="1" opacity="0.45" />
-                        </>
-                      )}
-                      <circle
-                        r={isSelected ? 16 : 13}
-                        fill={isSelected ? 'var(--nexus-secondary-container)' : 'var(--nexus-surface-container)'}
-                        stroke={nodeStroke}
-                        strokeWidth={isSelected ? 2 : 1.5}
-                      />
-                      {/* Monitor icon glyph inside node */}
-                      <rect
-                        x={isSelected ? -6.5 : -5}
-                        y={isSelected ? -5.5 : -4.5}
-                        width={isSelected ? 13 : 10}
-                        height={isSelected ? 8.5 : 6.5}
-                        rx="1.2"
-                        fill="none"
-                        stroke={isSelected ? 'var(--nexus-primary)' : 'var(--nexus-on-surface-variant)'}
-                        strokeWidth="1.2"
-                      />
-                      <line
-                        x1={isSelected ? -3 : -2.5}
-                        y1={isSelected ? 5 : 4}
-                        x2={isSelected ? 3 : 2.5}
-                        y2={isSelected ? 5 : 4}
-                        stroke={isSelected ? 'var(--nexus-primary)' : 'var(--nexus-on-surface-variant)'}
-                        strokeWidth="1.2"
-                      />
-                      <text
-                        y={isSelected ? 30 : 24}
-                        fontFamily="var(--font-red-hat-mono), monospace"
-                        fontSize={isSelected ? 10 : 9}
-                        fontWeight={isSelected ? 600 : 400}
-                        fill={isSelected ? 'var(--nexus-on-surface)' : 'var(--nexus-on-surface-variant)'}
-                        textAnchor="middle"
+                  {selectedHost && selectedHost.ip !== hosts[0]?.ip && (
+                    <line
+                      x1="175"
+                      y1="190"
+                      x2={selectedHost.x}
+                      y2={selectedHost.y}
+                      stroke="var(--nexus-primary-container)"
+                      strokeWidth="1.8"
+                      opacity="0.85"
+                    />
+                  )}
+
+                  {hosts.map((host) => {
+                    const isSelected = selectedHost ? host.ip === selectedHost.ip : false;
+                    const nodeStroke = isSelected
+                      ? 'var(--nexus-primary-container)'
+                      : host.hasSession
+                        ? 'var(--nexus-success)'
+                        : 'var(--nexus-outline)';
+                    return (
+                      <g
+                        key={host.ip}
+                        transform={`translate(${host.x},${host.y})`}
+                        onClick={() => handleSelectHost(host.ip)}
+                        className="cursor-pointer"
                       >
-                        {host.ip}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
+                        {isSelected && (
+                          <>
+                            <circle r="28" fill="url(#hub-glow)" />
+                            <circle r="21" fill="none" stroke="var(--nexus-primary-container)" strokeWidth="1" opacity="0.45" />
+                          </>
+                        )}
+                        <circle
+                          r={isSelected ? 16 : 13}
+                          fill={isSelected ? 'var(--nexus-secondary-container)' : 'var(--nexus-surface-container)'}
+                          stroke={nodeStroke}
+                          strokeWidth={isSelected ? 2 : 1.5}
+                        />
+                        <rect
+                          x={isSelected ? -6.5 : -5}
+                          y={isSelected ? -5.5 : -4.5}
+                          width={isSelected ? 13 : 10}
+                          height={isSelected ? 8.5 : 6.5}
+                          rx="1.2"
+                          fill="none"
+                          stroke={isSelected ? 'var(--nexus-primary)' : 'var(--nexus-on-surface-variant)'}
+                          strokeWidth="1.2"
+                        />
+                        <line
+                          x1={isSelected ? -3 : -2.5}
+                          y1={isSelected ? 5 : 4}
+                          x2={isSelected ? 3 : 2.5}
+                          y2={isSelected ? 5 : 4}
+                          stroke={isSelected ? 'var(--nexus-primary)' : 'var(--nexus-on-surface-variant)'}
+                          strokeWidth="1.2"
+                        />
+                        <text
+                          y={isSelected ? 30 : 24}
+                          fontFamily="monospace"
+                          fontSize={isSelected ? 10 : 9}
+                          fontWeight={isSelected ? 600 : 400}
+                          fill={isSelected ? 'var(--nexus-on-surface)' : 'var(--nexus-on-surface-variant)'}
+                          textAnchor="middle"
+                        >
+                          {host.ip}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              )}
 
               {/* Floating Host Inspector Card */}
-              {showHostInspector && (
+              {selectedHost && showHostInspector && (
                 <article className="absolute top-3 right-3 w-64 rounded-md bg-dark-surface-container-high border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm z-10">
                   <header className="flex items-center justify-between gap-gutter-xs">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -630,12 +564,9 @@ export function TargetMapView() {
                     <span className="font-label text-label-sm text-dark-on-surface-variant">Detected Services</span>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedHost.ports.map((p) => (
-                        <span
-                          key={p}
-                          className="inline-flex items-center px-2 py-0.5 rounded-sm bg-success-container text-on-success-container font-mono text-mono-sm tabular-nums"
-                        >
+                        <StatusPill key={p} tone="success" className="font-mono tabular-nums">
                           {p}
-                        </span>
+                        </StatusPill>
                       ))}
                     </div>
                   </div>
@@ -643,7 +574,7 @@ export function TargetMapView() {
               )}
 
               {/* Floating Service Scan Card */}
-              {showServiceScan && (
+              {selectedHost && showServiceScan && (
                 <article className="hidden sm:flex absolute bottom-3 right-3 w-64 rounded-md bg-dark-surface-container-high border border-dark-outline-variant p-gutter-md flex-col gap-gutter-sm z-10">
                   <header className="flex items-center justify-between gap-gutter-xs">
                     <div className="flex items-center gap-1.5">
@@ -662,7 +593,7 @@ export function TargetMapView() {
                   <div className="p-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant flex flex-col gap-0.5">
                     <span className="font-label text-label-md text-dark-on-surface-variant">Service banner</span>
                     <span className="font-mono text-mono-sm text-dark-on-surface-variant truncate">
-                      {selectedHost.banners}
+                      {selectedHost.banners || 'No banner recorded'}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
@@ -690,21 +621,21 @@ export function TargetMapView() {
                 <div className="flex items-center gap-gutter-xs min-w-0">
                   <ShieldAlert className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
                   <h2 className="font-mono text-mono-md text-dark-on-surface truncate">
-                    Module: <span className="text-dark-primary">{selectedModule.path}</span>
+                    Module:{' '}
+                    <span className="text-dark-primary">
+                      {selectedModule ? selectedModule.path : 'Select in Module Browser'}
+                    </span>
                   </h2>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Link
-                    href="/modules"
-                    aria-label="Open module in browser"
-                    className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
+                <Link
+                  href="/modules"
+                  aria-label="Open module in browser"
+                  className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
               </header>
 
-              {/* Tabs */}
               <div
                 role="tablist"
                 aria-label="Module sections"
@@ -728,14 +659,13 @@ export function TargetMapView() {
                 ))}
               </div>
 
-              {/* Tab Panels */}
               <div className="p-gutter-md flex-1 flex flex-col justify-between gap-gutter-md overflow-y-auto">
                 {activeTab === 'options' && (
                   <div className="flex flex-col gap-gutter-md">
                     <div className="flex flex-col gap-gutter-sm">
                       <h3 className="font-title text-title-sm text-dark-on-surface">Options</h3>
 
-                      <div className="grid grid-cols-12 gap-gutter-sm items-center text-label-sm text-dark-on-surface-variant pb-1 border-b border-dark-outline-variant">
+                      <div className="grid grid-cols-12 gap-gutter-sm items-center bg-dark-surface-container-high px-2 py-1 rounded text-label-sm text-dark-on-surface-variant border border-dark-outline-variant">
                         <span className="col-span-3">Parameter</span>
                         <span className="col-span-9">Value</span>
                       </div>
@@ -749,13 +679,14 @@ export function TargetMapView() {
                             id="opt-rhosts"
                             type="text"
                             value={rhosts}
-                            onChange={(e) => setRhosts(e.target.value)}
+                            onChange={(e) => setRhostsOverride(e.target.value)}
+                            placeholder="Select host or enter target"
                             className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-gutter-sm py-1 font-mono text-mono-sm text-dark-on-surface focus:border-dark-primary outline-none"
                           />
                           <button
                             type="button"
                             aria-label="Clear RHOSTS"
-                            onClick={() => setRhosts('')}
+                            onClick={() => setRhostsOverride('')}
                             className="w-6 h-6 rounded flex items-center justify-center text-dark-error hover:bg-dark-surface-container-high shrink-0 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -773,12 +704,13 @@ export function TargetMapView() {
                             type="text"
                             value={rport}
                             onChange={(e) => setRport(e.target.value)}
+                            placeholder="e.g. 445"
                             className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-gutter-sm py-1 font-mono text-mono-sm text-dark-on-surface focus:border-dark-primary outline-none"
                           />
                           <button
                             type="button"
                             aria-label="Reset RPORT"
-                            onClick={() => setRport('445 (SMB)')}
+                            onClick={() => setRport(selectedHost?.ports[0] ?? '445')}
                             className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high shrink-0 cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -788,7 +720,7 @@ export function TargetMapView() {
 
                       <div className="grid grid-cols-12 gap-gutter-sm items-center">
                         <label htmlFor="opt-payload" className="col-span-3 font-mono text-mono-sm text-dark-on-surface">
-                          SESSION
+                          PAYLOAD
                         </label>
                         <div className="col-span-9 flex items-center gap-1.5">
                           <select
@@ -797,14 +729,14 @@ export function TargetMapView() {
                             onChange={(e) => setPayloadSession(e.target.value)}
                             className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-gutter-sm py-1 font-mono text-mono-sm text-dark-on-surface focus:border-dark-primary outline-none"
                           >
-                            <option value="windows/x64/session/reverse_tcp">windows/x64/session/reverse_tcp</option>
+                            <option value="windows/x64/meterpreter/reverse_tcp">windows/x64/meterpreter/reverse_tcp</option>
                             <option value="windows/x64/shell/bind_tcp">windows/x64/shell/bind_tcp</option>
                             <option value="generic/shell_reverse_tcp">generic/shell_reverse_tcp</option>
                           </select>
                           <button
                             type="button"
-                            aria-label="Reset SESSION"
-                            onClick={() => setPayloadSession('windows/x64/session/reverse_tcp')}
+                            aria-label="Reset PAYLOAD"
+                            onClick={() => setPayloadSession('windows/x64/meterpreter/reverse_tcp')}
                             className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high shrink-0 cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -822,6 +754,7 @@ export function TargetMapView() {
                             type="text"
                             value={lhost}
                             onChange={(e) => setLhost(e.target.value)}
+                            placeholder="Operator listener IP"
                             className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-gutter-sm py-1 font-mono text-mono-sm text-dark-on-surface focus:border-dark-primary outline-none"
                           />
                           <span className="w-6 shrink-0" />
@@ -857,7 +790,7 @@ export function TargetMapView() {
                         <div className="flex items-center gap-gutter-xs text-success">
                           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                           <span className="font-body text-body-sm">
-                            Check Feature: <span className="text-dark-on-surface">Supported (Verification Ready)</span>
+                            Check Feature: <span className="text-dark-on-surface">Supported in Module Browser</span>
                           </span>
                         </div>
                       </div>
@@ -867,19 +800,29 @@ export function TargetMapView() {
 
                 {activeTab === 'modules' && (
                   <div className="flex flex-col gap-gutter-sm">
-                    <h3 className="font-title text-title-sm text-dark-on-surface">Related SMB Audit Modules</h3>
-                    <div className="rounded bg-dark-surface-container border border-dark-outline-variant divide-y divide-dark-outline-variant font-mono text-mono-sm">
-                      {modules.slice(0, 4).map((m) => (
-                        <Link
-                          key={m.id}
-                          href="/modules"
-                          className="p-gutter-sm flex items-center justify-between hover:bg-dark-surface-container-high"
-                        >
-                          <span className="text-dark-primary truncate">{m.path}</span>
-                          <span className="text-success shrink-0">{m.rank}</span>
-                        </Link>
-                      ))}
-                    </div>
+                    <h3 className="font-title text-title-sm text-dark-on-surface">Related Framework Modules</h3>
+                    {modules.length === 0 ? (
+                      <div className="p-4 rounded bg-dark-surface-container border border-dark-outline-variant text-body-sm text-dark-on-surface-variant">
+                        Open{' '}
+                        <Link href="/modules" className="text-dark-primary hover:underline">
+                          Module Browser
+                        </Link>{' '}
+                        to browse and execute live Metasploit modules.
+                      </div>
+                    ) : (
+                      <div className="rounded bg-dark-surface-container border border-dark-outline-variant divide-y divide-dark-outline-variant font-mono text-mono-sm">
+                        {modules.slice(0, 4).map((m) => (
+                          <Link
+                            key={m.id}
+                            href="/modules"
+                            className="p-gutter-sm flex items-center justify-between hover:bg-dark-surface-container-high"
+                          >
+                            <span className="text-dark-primary truncate">{m.path}</span>
+                            <span className="text-success shrink-0">{m.rank}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -910,223 +853,110 @@ export function TargetMapView() {
                   <div className="flex flex-col gap-gutter-sm">
                     <h3 className="font-title text-title-sm text-dark-on-surface">Module Dependencies</h3>
                     <p className="text-body-sm text-dark-on-surface-variant">
-                      Requires active <span className="font-mono text-dark-on-surface">msfrpcd</span> worker and TCP reachability on port {rport.split(' ')[0]}.
+                      Requires active <span className="font-mono text-dark-on-surface">msfrpcd</span> worker and TCP reachability on port{' '}
+                      {rport.split(' ')[0] || '—'}.
                     </p>
                   </div>
                 )}
 
-                {/* Bottom Action Row */}
                 <div className="pt-gutter-sm border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-1.5">
-                  <button
-                    type="button"
+                  <ToolButton
+                    icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
                     onClick={() => {
-                      const ip = rhosts.trim().split(' ')[0] || selectedHost.ip;
+                      const ip = rhosts.trim().split(' ')[0] || selectedHost?.ip || '';
                       const port = Number(rport.split(' ')[0]);
                       const valid = Boolean(ip) && Number.isInteger(port) && port >= 1 && port <= 65535;
-                      appendConsole({
-                        htmlType: valid ? 'info' : 'warn',
-                        prefix: valid ? '[LOCAL]' : '[!]',
-                        text: valid
-                          ? `Local configuration check passed for ${ip}:${port}. No network check was performed.`
-                          : 'Invalid target or port. Enter a target and a port between 1 and 65535.',
-                      });
+                      emitTargetConsole(
+                        valid
+                          ? `[LOCAL] Configuration check passed for ${ip}:${port}.`
+                          : '[!] Invalid target or port. Enter a target and a port between 1 and 65535.',
+                      );
                     }}
-                    className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Dry Run / Check</span>
-                  </button>
-                  <button
-                    type="button"
+                    Dry Run / Check
+                  </ToolButton>
+                  <ToolButton
+                    icon={<BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />}
                     onClick={() => {
                       const target = rhosts.trim().split(' ')[0];
                       const targetPort = Number(rport.split(' ')[0]);
                       const localHost = lhost.trim().split(' ')[0];
                       const localPort = Number(lport);
-                      const valid = Boolean(target && localHost) &&
-                        Number.isInteger(targetPort) && targetPort >= 1 && targetPort <= 65535 &&
-                        Number.isInteger(localPort) && localPort >= 1 && localPort <= 65535;
-                      appendConsole({
-                        htmlType: valid ? 'info' : 'warn',
-                        prefix: valid ? '[LOCAL]' : '[!]',
-                        text: valid
-                          ? 'Required options are present and ports are in range. This is local form validation only; no engine check was made.'
-                          : 'One or more required options are missing or invalid. Check RHOSTS, RPORT, LHOST and LPORT.',
-                      });
+                      const valid =
+                        Boolean(target && localHost) &&
+                        Number.isInteger(targetPort) &&
+                        targetPort >= 1 &&
+                        targetPort <= 65535 &&
+                        Number.isInteger(localPort) &&
+                        localPort >= 1 &&
+                        localPort <= 65535;
+                      emitTargetConsole(
+                        valid
+                          ? '[LOCAL] Required options are present and ports are in range.'
+                          : '[!] One or more required options are missing or invalid. Check RHOSTS, RPORT, LHOST and LPORT.',
+                      );
                     }}
-                    className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright cursor-pointer whitespace-nowrap"
                   >
-                    <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Verify Options</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      appendConsole({
-                        htmlType: 'warn',
-                        prefix: '[!]',
-                        text: 'Module checks cannot be queued until the Framework job API is connected. No operation was performed.',
-                      });
-                    }}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm hover:brightness-110 cursor-pointer whitespace-nowrap"
+                    Verify Options
+                  </ToolButton>
+                  <ToolButton
+                    variant="primary"
+                    icon={<Play className="w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => router.push('/modules')}
                   >
-                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Request Check</span>
-                  </button>
+                    Open in Module Browser
+                  </ToolButton>
                 </div>
               </div>
             </section>
           )}
         </div>
-
-        {/* Bottom Panel: Metasploit console output */}
-        <section
-          aria-label="Metasploit console output"
-          className={`${
-            consoleExpanded ? 'h-80' : 'h-56'
-          } rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden shrink-0 transition-all`}
-        >
-          <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
-            <div className="flex items-center gap-gutter-xs">
-              <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-mono text-mono-md text-dark-on-surface">Metasploit Console · Engine Disconnected</h2>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Copy console output"
-                onClick={handleCopyConsole}
-                className="px-1.5 h-6 rounded flex items-center gap-1 text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high cursor-pointer font-label text-label-sm"
-              >
-                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                {copiedConsole && <span className="text-success">Copied</span>}
-              </button>
-              <button
-                type="button"
-                aria-label="Expand console"
-                onClick={() => setConsoleExpanded((e) => !e)}
-                className="w-6 h-6 rounded flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high cursor-pointer"
-              >
-                {consoleExpanded ? (
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          </header>
-
-          <div className="flex-1 grid grid-cols-12 min-h-0 bg-dark-surface-container-lowest">
-            <div className="col-span-12 md:col-span-7 border-b md:border-b-0 md:border-r border-dark-outline-variant p-gutter-sm flex flex-col justify-between min-h-0">
-              <div className="flex-1 overflow-y-auto font-mono text-mono-sm leading-relaxed space-y-0.5 pr-1">
-                {consoleLines.map((line) => (
-                  <div
-                    key={line.id}
-                    className={
-                      line.htmlType === 'success'
-                        ? 'text-success'
-                        : line.htmlType === 'warn'
-                        ? 'text-warning'
-                        : line.htmlType === 'prompt'
-                        ? 'text-dark-on-surface'
-                        : 'text-dark-on-surface-variant'
-                    }
-                  >
-                    {line.prefix && (
-                      <span
-                        className={
-                          line.htmlType === 'success'
-                            ? 'text-success mr-1'
-                            : line.htmlType === 'prompt'
-                            ? 'text-dark-primary mr-1'
-                            : 'text-dark-primary mr-1'
-                        }
-                      >
-                        {line.prefix}
-                      </span>
-                    )}
-                    <span>{line.text}</span>
-                  </div>
-                ))}
-                <div ref={consoleEndRef} />
-              </div>
-              <form
-                onSubmit={handleConsoleSubmit}
-                className="pt-1 flex items-center gap-1.5 border-t border-dark-outline-variant/60"
-              >
-                <span className="font-mono text-mono-sm text-dark-on-surface shrink-0">
-                  msf6 <span className="text-dark-primary">auxiliary({selectedModule.name})</span> &gt;
-                </span>
-                <input
-                  type="text"
-                  value={consoleInput}
-                  onChange={(e) => setConsoleInput(e.target.value)}
-                  placeholder="Type help, sessions, status, or clear..."
-                  className="flex-1 bg-transparent border-none p-0 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:ring-0 outline-none"
-                />
-              </form>
-            </div>
-
-            <div className="col-span-12 md:col-span-5 p-gutter-sm overflow-y-auto font-mono text-mono-sm text-dark-on-surface-variant space-y-1 tabular-nums">
-              {scannerLogs.map((log, i) => {
-                const [ts, ...rest] = log.split(' ');
-                return (
-                  <div key={`${ts}-${i}`}>
-                    <span className="text-dark-primary">{ts}</span> {rest.join(' ')}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
       </div>
 
       {/* Column 4: Active Sessions + Loot & Credentials */}
-      <aside aria-label="Sessions and Loot" className="col-span-12 lg:col-span-3 flex flex-col gap-gutter-sm min-w-0">
-        {/* Active Sessions */}
-        <section
-          aria-label="Active Sessions"
-          className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden"
-        >
-          <header className="px-gutter-md py-gutter-sm border-b border-dark-outline-variant flex items-center justify-between">
-            <div className="flex items-center gap-gutter-xs">
-              <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Active Sessions</h2>
-            </div>
+      <aside aria-label="Sessions and Loot" className="col-span-12 lg:col-span-3 flex flex-col gap-gutter-md min-w-0">
+        <Panel
+          title="Active Meterpreter Sessions"
+          icon={<Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />}
+          headerRight={
             <Link href="/sessions" className="font-label text-label-sm text-dark-primary hover:underline">
               View All
             </Link>
-          </header>
-
-          <div className="p-gutter-sm flex flex-col gap-gutter-sm">
-            {sessions.slice(0, 2).map((sess) => (
+          }
+          bodyClassName="flex flex-col gap-2"
+        >
+          {activeSessions.length === 0 ? (
+            <div className="py-6 text-center font-body text-body-sm text-dark-on-surface-variant">
+              No active sessions reported by the Framework.
+            </div>
+          ) : (
+            activeSessions.slice(0, 2).map((sess) => (
               <article
                 key={sess.id}
-                className="rounded-md bg-dark-surface-container border border-dark-outline-variant p-gutter-sm flex flex-col gap-gutter-xs"
+                className="rounded-md bg-dark-surface-container border border-dark-outline-variant p-gutter-sm flex flex-col gap-1.5"
               >
                 <header className="flex items-center justify-between">
                   <span className="font-label text-label-md text-dark-on-surface-variant">
-                    Session ID <span className="font-mono text-dark-on-surface tabular-nums">{sess.ip}</span>
+                    Session ID <span className="font-mono text-dark-on-surface tabular-nums">#{sess.id}</span>
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-sm bg-success-container text-on-success-container font-label text-label-sm">
-                    {sess.osShort}
-                  </span>
+                  <StatusPill tone="success">{sess.osShort}</StatusPill>
                 </header>
                 <div className="grid grid-cols-3 gap-y-0.5 text-body-sm">
                   <span className="text-dark-on-surface-variant">Host</span>
                   <span className="col-span-2 font-mono text-mono-sm text-dark-on-surface truncate">
-                    {sess.hostname}
+                    {sess.hostname || sess.ip}
                   </span>
                   <span className="text-dark-on-surface-variant">Type</span>
-                  <span className="col-span-2 text-dark-on-surface">{sess.sessionType}</span>
+                  <span className="col-span-2 text-dark-on-surface">{sess.sessionType || sess.kind}</span>
                   <span className="text-dark-on-surface-variant">User</span>
-                  <span className="col-span-2 font-mono text-mono-sm text-dark-on-surface truncate">{sess.user}</span>
+                  <span className="col-span-2 font-mono text-mono-sm text-dark-on-surface truncate">
+                    {sess.user}
+                  </span>
                 </div>
                 <footer className="pt-1 flex flex-wrap gap-1">
                   {[
                     { label: 'Shell', icon: Terminal },
                     { label: 'Interact', icon: RefreshCw },
-                    { label: 'Inspect', icon: ScanSearch },
                     { label: 'Pivot', icon: Route },
                     { label: 'Files', icon: Folder },
                   ].map((act) => {
@@ -1139,7 +969,7 @@ export function TargetMapView() {
                           setSelectedSessionId(sess.id);
                           router.push('/sessions');
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:border-dark-primary hover:text-dark-primary cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-[11px] hover:border-dark-primary hover:text-dark-primary cursor-pointer"
                       >
                         <Icon className="w-3 h-3 text-dark-primary" aria-hidden="true" />
                         <span>{act.label}</span>
@@ -1148,57 +978,88 @@ export function TargetMapView() {
                   })}
                 </footer>
               </article>
-            ))}
-          </div>
-        </section>
+            ))
+          )}
+        </Panel>
 
-        {/* Loot & Credentials */}
-        <section
-          aria-label="Loot and Credentials"
-          className="flex-1 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden"
-        >
-          <header className="px-gutter-md py-gutter-sm border-b border-dark-outline-variant flex items-center justify-between">
-            <div className="flex items-center gap-gutter-xs">
-              <KeyRound className="w-4 h-4 text-warning" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Loot &amp; Credentials</h2>
-            </div>
+        <Panel
+          title="Loot & Credentials"
+          icon={<KeyRound className="w-4 h-4 text-warning" aria-hidden="true" />}
+          headerRight={
             <Link href="/loot" className="font-label text-label-sm text-dark-primary hover:underline">
               Vault
             </Link>
-          </header>
+          }
+          className="flex-1"
+          bodyClassName="flex flex-col gap-1.5 overflow-y-auto"
+        >
+          {credentials.slice(0, 3).map((cred) => (
+            <button
+              key={cred.id}
+              type="button"
+              onClick={() => router.push('/loot')}
+              className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-gutter-xs flex items-center justify-between hover:border-dark-primary transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-gutter-sm min-w-0">
+                <KeyRound className="w-4 h-4 shrink-0 text-dark-primary" aria-hidden="true" />
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-title-sm text-dark-on-surface truncate">
+                    {cred.type} ({cred.account})
+                  </span>
+                  <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums truncate">
+                    {cred.valueMasked}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
+            </button>
+          ))}
 
-          <div className="p-gutter-sm flex-1 overflow-y-auto flex flex-col gap-gutter-xs">
-            {[
-              { title: 'Extracted Hashes', sub: '6282-8696-684886d37f1b0', icon: Fingerprint, color: 'text-dark-primary', href: '/loot' },
-              { title: 'Extracted Hash', sub: '2383d6314-88238969f7c90', icon: BadgeCheck, color: 'text-dark-primary', href: '/loot' },
-              { title: 'SSH Keys', sub: '4288a60a-122f-93d363e67', icon: KeyRound, color: 'text-warning', href: '/loot' },
-              { title: 'API Tokens', sub: '1660f-5863-168880e166965', icon: KeyRound, color: 'text-warning', href: '/loot' },
-              { title: 'Findings', sub: 'Discovered findings (6)', icon: Bug, color: 'text-dark-error', href: '/vulnerabilities' },
-              { title: 'Evaluate', sub: 'Posture assessment', icon: BarChart3, color: 'text-dark-primary', href: '/recon' },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.title}
-                  type="button"
-                  onClick={() => router.push(item.href)}
-                  className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-gutter-xs flex items-center justify-between hover:border-dark-primary transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-gutter-sm min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${item.color}`} aria-hidden="true" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-title text-title-sm text-dark-on-surface">{item.title}</span>
-                      <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums truncate">
-                        {item.sub}
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-        </section>
+          {lootFiles.slice(0, 2).map((loot) => (
+            <button
+              key={loot.id}
+              type="button"
+              onClick={() => router.push('/loot')}
+              className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-gutter-xs flex items-center justify-between hover:border-dark-primary transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-gutter-sm min-w-0">
+                <KeyRound className="w-4 h-4 shrink-0 text-warning" aria-hidden="true" />
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-title-sm text-dark-on-surface truncate">
+                    {loot.filename}
+                  </span>
+                  <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums truncate">
+                    {loot.sourceHost}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => router.push('/vulnerabilities')}
+            className="w-full text-left rounded bg-dark-surface-container border border-dark-outline-variant px-gutter-sm py-gutter-xs flex items-center justify-between hover:border-dark-primary transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <Bug className="w-4 h-4 shrink-0 text-dark-error" aria-hidden="true" />
+              <div className="flex flex-col min-w-0">
+                <span className="font-title text-title-sm text-dark-on-surface">Vulnerabilities</span>
+                <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums truncate">
+                  {vulnerabilities.length} discovered
+                </span>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
+          </button>
+
+          {credentials.length === 0 && lootFiles.length === 0 && (
+            <div className="py-3 text-center font-body text-body-sm text-dark-on-surface-variant">
+              No credentials or loot files stored in this workspace yet.
+            </div>
+          )}
+        </Panel>
       </aside>
     </main>
   );

@@ -49,7 +49,9 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   const [activeRunUuid, setActiveRunUuid] = useState('');
   const [runStatus, setRunStatus] = useState('Idle');
   const [error, setError] = useState('');
-  const [, setConsoleOut] = useState<string[]>([]);
+  const emitModuleConsole = useCallback((line: string) => {
+    window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { line } }));
+  }, []);
   const [targetIndex, setTargetIndex] = useState('0');
   const [compatiblePayloads, setCompatiblePayloads] = useState<string[]>([]);
   const [payloadsLoading, setPayloadsLoading] = useState(false);
@@ -88,7 +90,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
             .filter((item): item is string => typeof item === 'string')
             .map((path) => ({ id: `${value}:${path}`, type: value, path }));
         } catch (cause) {
-          setConsoleOut((current) => [...current, `[!] ${value} catalogue unavailable: ${cause instanceof Error ? cause.message : 'unknown error'}`]);
+          emitModuleConsole(`[!] ${value} catalogue unavailable: ${cause instanceof Error ? cause.message : 'unknown error'}`);
           return [];
         }
       }));
@@ -100,22 +102,20 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
       setSelectedPath((current) => current && allModules.some((item) => item.id === current)
         ? current
         : allModules[0]?.id ?? '');
-      setConsoleOut((current) => [...current, `[+] Loaded ${allModules.length.toLocaleString()} modules from Metasploit Framework.`]);
+      emitModuleConsole(`[+] Loaded ${allModules.length.toLocaleString()} modules from Metasploit Framework.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Framework module catalog could not be loaded.');
     } finally {
       setLoadingCatalog(false);
     }
-  }, []);
-
-  useEffect(() => { void loadCatalog(); }, [loadCatalog]);
+  }, [emitModuleConsole]);
 
   useEffect(() => {
-    const first = modules.find((item) => item.type === moduleType);
-    if (first && !modules.some((item) => item.id === selectedPath && item.type === moduleType)) {
-      setSelectedPath(first.id);
-    }
-  }, [modules, moduleType, selectedPath]);
+    const timer = window.setTimeout(() => {
+      void loadCatalog();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadCatalog]);
 
   const selectedModule = modules.find((item) => item.id === selectedPath && item.type === moduleType)
     ?? modules.find((item) => item.type === moduleType)
@@ -130,14 +130,17 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     return [];
   }, [moduleInfo.targets]);
 
+  const selectedModulePath = selectedModule?.path ?? '';
+  const selectedModuleType = selectedModule?.type ?? '';
+
   useEffect(() => {
     let active = true;
-    if (!selectedModule || selectedModule.type !== 'exploit') {
-      setCompatiblePayloads([]);
-      setPayloadsLoading(false);
+    if (!selectedModulePath || selectedModuleType !== 'exploit') {
       return () => { active = false; };
     }
     const loadCompatiblePayloads = async () => {
+      await Promise.resolve();
+      if (!active) return;
       setPayloadsLoading(true);
       try {
         const token = await csrfToken();
@@ -145,7 +148,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
           body: JSON.stringify({
-            name: selectedModule.path,
+            name: selectedModulePath,
             ...(targetEntries.length > 0 ? { target: Number(targetIndex) } : {}),
           }),
           cache: 'no-store',
@@ -157,7 +160,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
       } catch (cause) {
         if (active) {
           setCompatiblePayloads([]);
-          setConsoleOut((current) => [...current, `[!] Compatible payload discovery failed: ${cause instanceof Error ? cause.message : 'unknown error'}`]);
+          emitModuleConsole(`[!] Compatible payload discovery failed: ${cause instanceof Error ? cause.message : 'unknown error'}`);
         }
       } finally {
         if (active) setPayloadsLoading(false);
@@ -165,7 +168,7 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
     };
     void loadCompatiblePayloads();
     return () => { active = false; };
-  }, [selectedModule?.id, targetEntries.length, targetIndex]);
+  }, [selectedModulePath, selectedModuleType, targetEntries.length, targetIndex, csrfToken, emitModuleConsole]);
 
   const postModuleAction = useCallback(async (
     action: 'info' | 'options' | 'check' | 'execute',
@@ -190,48 +193,51 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
   useEffect(() => {
     if (!selectedModule) return;
     let cancelled = false;
-    setLoadingDetails(true);
-    setError('');
-    if (selectedModule.type === 'evasion') {
-      setModuleInfo({ description: 'Framework evasion module. This category exposes execution options through the Framework module runner.' });
-      setShowPayloadPicker(false);
-      setOptions({});
-      setLoadingDetails(false);
-      return () => { cancelled = true; };
-    }
-    void Promise.all([
-      postModuleAction('info', selectedModule),
-      postModuleAction('options', selectedModule),
-    ]).then(([info, optionPayload]) => {
+    void Promise.resolve().then(() => {
       if (cancelled) return;
-      setModuleInfo(info);
-      setTargetIndex(String(info.default_target ?? 0));
-      const rawOptions = (optionPayload.options && typeof optionPayload.options === 'object'
-        ? optionPayload.options
-        : optionPayload) as Record<string, unknown>;
-      const mapped: Record<string, ModuleOption> = {};
-      for (const [name, raw] of Object.entries(rawOptions)) {
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-        const definition = raw as Omit<ModuleOption, 'value'>;
-        const defaultValue = asString(definition.default);
-        mapped[name] = {
-          ...definition,
-          value: name.toUpperCase() === 'RHOSTS' && selectedHostIp
-            ? selectedHostIp
-            : name.toUpperCase() === 'TARGET'
-              ? String(info.default_target ?? defaultValue ?? '0')
-              : defaultValue,
-        };
+      setLoadingDetails(true);
+      setError('');
+      if (selectedModule.type === 'evasion') {
+        setModuleInfo({ description: 'Framework evasion module. This category exposes execution options through the Framework module runner.' });
+        setShowPayloadPicker(false);
+        setOptions({});
+        setLoadingDetails(false);
+        return;
       }
-      setOptions(mapped);
-      setConsoleOut((current) => [...current, `[*] Selected ${selectedModule.type}/${selectedModule.path}`]);
-    }).catch((cause) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : 'Module metadata could not be loaded.');
-    }).finally(() => {
-      if (!cancelled) setLoadingDetails(false);
+      void Promise.all([
+        postModuleAction('info', selectedModule),
+        postModuleAction('options', selectedModule),
+      ]).then(([info, optionPayload]) => {
+        if (cancelled) return;
+        setModuleInfo(info);
+        setTargetIndex(String(info.default_target ?? 0));
+        const rawOptions = (optionPayload.options && typeof optionPayload.options === 'object'
+          ? optionPayload.options
+          : optionPayload) as Record<string, unknown>;
+        const mapped: Record<string, ModuleOption> = {};
+        for (const [name, raw] of Object.entries(rawOptions)) {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+          const definition = raw as Omit<ModuleOption, 'value'>;
+          const defaultValue = asString(definition.default);
+          mapped[name] = {
+            ...definition,
+            value: name.toUpperCase() === 'RHOSTS' && selectedHostIp
+              ? selectedHostIp
+              : name.toUpperCase() === 'TARGET'
+                ? String(info.default_target ?? defaultValue ?? '0')
+                : defaultValue,
+          };
+        }
+        setOptions(mapped);
+        emitModuleConsole(`[*] Selected ${selectedModule.type}/${selectedModule.path}`);
+      }).catch((cause) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Module metadata could not be loaded.');
+      }).finally(() => {
+        if (!cancelled) setLoadingDetails(false);
+      });
     });
     return () => { cancelled = true; };
-  }, [selectedModule, postModuleAction, selectedHostIp]);
+  }, [selectedModule, postModuleAction, selectedHostIp, emitModuleConsole]);
 
   const filteredModules = useMemo(() => {
     const query = filterText.trim().toLowerCase();
@@ -300,12 +306,12 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
       const submitted = await postModuleAction('check', selectedModule, datastore());
       const uuid = typeof submitted.uuid === 'string' ? submitted.uuid : '';
       if (!uuid) {
-        setConsoleOut((current) => [...current, `[!] Framework did not return a run UUID: ${JSON.stringify(submitted)}`]);
+        emitModuleConsole(`[!] Framework did not return a run UUID: ${JSON.stringify(submitted)}`);
         return;
       }
-      setConsoleOut((current) => [...current, `[*] Check submitted · job ${String(submitted.job_id ?? '—')} · UUID ${uuid}`]);
+      emitModuleConsole(`[*] Check submitted · job ${String(submitted.job_id ?? '—')} · UUID ${uuid}`);
       const result = await pollModuleRun(uuid);
-      setConsoleOut((current) => [...current, `[+] Check ${String(result.status)}: ${JSON.stringify(result.result ?? result.error ?? result)}`]);
+      emitModuleConsole(`[+] Check ${String(result.status)}: ${JSON.stringify(result.result ?? result.error ?? result)}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Module check failed.');
     } finally {
@@ -324,16 +330,18 @@ export function ModuleBrowserView({ initialSearch = '' }: { initialSearch?: stri
       if (!uuid && (jobId === null || jobId === undefined)) {
         const generatedPayload = typeof submitted.payload === 'string' ? submitted.payload : null;
         if (generatedPayload !== null) {
-          setConsoleOut((current) => [...current, `[+] Payload generated by Framework (${generatedPayload.length} bytes).`, generatedPayload]);
+          emitModuleConsole(`[+] Payload generated by Framework (${generatedPayload.length} bytes).`);
+          emitModuleConsole(generatedPayload);
           return;
         }
-        setConsoleOut((current) => [...current, `[!] Framework returned without starting a module run: ${JSON.stringify(submitted)}`]);
+        emitModuleConsole(`[!] Framework returned without starting a module run: ${JSON.stringify(submitted)}`);
         throw new Error('Framework did not start this module. Review required options, targets and the Framework response.');
       }
-      setConsoleOut((current) => [...current, `[+] Framework accepted ${selectedModule.type}/${selectedModule.path}`, `[*] Job: ${String(jobId ?? '—')} · UUID: ${uuid || 'not supplied'}`]);
+      emitModuleConsole(`[+] Framework accepted ${selectedModule.type}/${selectedModule.path}`);
+      emitModuleConsole(`[*] Job: ${String(jobId ?? '—')} · UUID: ${uuid || 'not supplied'}`);
       if (uuid) {
         const result = await pollModuleRun(uuid);
-        setConsoleOut((current) => [...current, `[+] Module ${String(result.status)}: ${JSON.stringify(result.result ?? result.error ?? result)}`]);
+        emitModuleConsole(`[+] Module ${String(result.status)}: ${JSON.stringify(result.result ?? result.error ?? result)}`);
       } else {
         setRunStatus('Submitted');
       }

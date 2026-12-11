@@ -12,22 +12,29 @@ import {
   Webhook,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
+import { PageHeader, Panel, StatusPill, Switch, ToolButton } from './ui/primitives';
 
 type AlertFilter = 'all' | 'session' | 'finding' | 'scan' | 'warning';
+
+function emitEventLog(line: string) {
+  window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { line } }));
+}
 
 export function NotificationsView() {
   const router = useRouter();
   const {
-    alerts, markAllAlertsRead, dismissAlert, setSelectedSessionId,
-    notificationPreferences, updateNotificationPreferences,
+    alerts,
+    markAllAlertsRead,
+    dismissAlert,
+    setSelectedSessionId,
+    notificationPreferences,
+    updateNotificationPreferences,
   } = useNexus();
 
   const [activeFilter, setActiveFilter] = useState<AlertFilter>('all');
-  const [selectedAlertId, setSelectedAlertId] = useState<string>(alerts[0]?.id || 'alert-402');
+  const [selectedAlertId, setSelectedAlertId] = useState<string>(alerts[0]?.id || '');
   const [rulesHighlighted, setRulesHighlighted] = useState(false);
-  const rulesRef = useRef<HTMLElement>(null);
-
-  const [eventLog, setEventLog] = useState<string[]>([]);
+  const rulesRef = useRef<HTMLDivElement>(null);
 
   const counts = useMemo(
     () => ({
@@ -37,7 +44,7 @@ export function NotificationsView() {
       scan: alerts.filter((a) => a.category === 'scan').length,
       warning: alerts.filter((a) => a.category === 'warning').length,
     }),
-    [alerts]
+    [alerts],
   );
 
   const visibleAlerts = useMemo(() => {
@@ -46,7 +53,7 @@ export function NotificationsView() {
   }, [alerts, activeFilter]);
 
   const inspectedAlert =
-    alerts.find((a) => a.id === selectedAlertId) || visibleAlerts[0] || alerts[0];
+    alerts.find((a) => a.id === selectedAlertId) || visibleAlerts[0] || alerts[0] || null;
 
   const handleActionRoute = (alert: (typeof alerts)[number]) => {
     if (alert.sessionId) {
@@ -70,47 +77,20 @@ export function NotificationsView() {
   };
 
   return (
-    <main className="flex-1 p-gutter-md flex flex-col gap-gutter-sm bg-dark-background min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="font-headline text-headline-lg text-dark-on-surface">
-            Notifications &amp; Alerts Center
-          </h1>
-          <p className="font-body text-body-sm text-dark-on-surface-variant">
-            Real-time security events, session triggers, scan completions, and framework alerts.
-          </p>
-        </div>
-        <div className="flex items-center gap-gutter-xs">
-          <button
-            type="button"
-            onClick={focusNotificationRules}
-            className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-            <span>Notification Rules</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              markAllAlertsRead();
-              setEventLog((prev) => [...prev, '[+] Marked all workspace alerts as read.']);
-            }}
-            className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm font-medium hover:brightness-110 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Mark All Read</span>
-          </button>
-        </div>
-      </div>
+    <main className="flex-1 px-gutter-lg pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md bg-dark-background min-w-0">
+      <PageHeader
+        title="Notifications & Alerts Center"
+        subtitle="Real-time security events, session triggers, scan completions, and framework alerts"
+      />
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dark-outline-variant pb-1">
+      {/* Filter Tabs + Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dark-outline-variant pb-1.5">
         <div className="flex flex-wrap items-center gap-gutter-md font-label text-label-md">
           {(
             [
               { id: 'all', label: `All Alerts (${counts.all})` },
               { id: 'session', label: `New Sessions (${counts.session})` },
-              { id: 'finding', label: `Findings (${counts.finding})` },
+              { id: 'finding', label: `Vuln Discoveries (${counts.finding})` },
               { id: 'scan', label: `Scan Completions (${counts.scan})` },
               { id: 'warning', label: `Warnings (${counts.warning})` },
             ] as const
@@ -129,263 +109,252 @@ export function NotificationsView() {
             </button>
           ))}
         </div>
+
+        <div className="flex flex-wrap items-center gap-gutter-xs pb-1">
+          <ToolButton
+            icon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+            onClick={() => {
+              markAllAlertsRead();
+              emitEventLog('[+] Marked all workspace alerts as read.');
+            }}
+            disabled={alerts.length === 0}
+          >
+            Mark All Read
+          </ToolButton>
+          <ToolButton
+            icon={<SlidersHorizontal className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />}
+            onClick={focusNotificationRules}
+          >
+            Notification Rules (Webhooks)
+          </ToolButton>
+        </div>
       </div>
 
-      <div className="grid grid-cols-12 gap-gutter-sm flex-1 min-h-0">
-        {/* Event Notification Feed */}
-        <section className="col-span-12 xl:col-span-8 rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-sm flex flex-col gap-gutter-xs overflow-y-auto">
-          <header className="flex items-center justify-between pb-1 border-b border-dark-outline-variant">
-            <div className="flex items-center gap-1.5">
-              <Bell className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Event Notification Feed
-              </h2>
-            </div>
+      {/* Main Split: Feed (8 cols) | Alert Inspector + Rules (4 cols) */}
+      <div className="grid grid-cols-12 gap-gutter-md flex-1 min-h-0">
+        <Panel
+          title="Event Notification Feed"
+          icon={<Bell className="w-4 h-4 text-dark-primary" aria-hidden="true" />}
+          headerRight={
             <span className="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">
               {visibleAlerts.length} events
             </span>
-          </header>
-
+          }
+          className="col-span-12 xl:col-span-8"
+          bodyClassName="flex flex-col gap-2 overflow-y-auto"
+        >
           {visibleAlerts.length === 0 ? (
-            <div className="p-6 text-center font-body text-body-sm text-dark-on-surface-variant">
-              No active notifications in this category.
+            <div className="py-12 text-center font-body text-body-sm text-dark-on-surface-variant">
+              No active notifications in this category. Live Framework alerts will stream here when events occur.
             </div>
           ) : (
             visibleAlerts.map((alert) => {
               const isCritical = alert.severity === 'CRITICAL';
-              const isSelected = inspectedAlert && alert.id === inspectedAlert.id;
+              const isHighOrWarn = alert.severity === 'HIGH' || alert.severity === 'WARNING';
+              const isSuccess = alert.severity === 'SUCCESS / LOOT';
+              const isSelected = inspectedAlert ? alert.id === inspectedAlert.id : false;
+
+              const tone = isCritical
+                ? 'critical'
+                : isHighOrWarn
+                  ? 'warning'
+                  : isSuccess
+                    ? 'success'
+                    : 'info';
+
+              const cardStyle = isSelected
+                ? 'bg-dark-secondary-container/40 border-dark-primary/70 shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
+                : isCritical
+                  ? 'bg-dark-error-container/25 border-dark-error/45 hover:border-dark-error/70'
+                  : isHighOrWarn
+                    ? 'bg-warning-container/20 border-warning/40 hover:border-warning/70'
+                    : isSuccess
+                      ? 'bg-success-container/20 border-success/40 hover:border-success/70'
+                      : 'bg-dark-surface-container border-dark-outline-variant hover:border-dark-primary/50';
+
               return (
                 <article
                   key={alert.id}
                   onClick={() => setSelectedAlertId(alert.id)}
-                  className={`p-gutter-sm rounded border flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-dark-secondary-container/40 border-dark-primary/60 shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                      : isCritical
-                      ? 'bg-dark-error-container/25 border-dark-error/40 hover:border-dark-error/70'
-                      : 'bg-dark-surface-container border-dark-outline-variant hover:border-dark-primary/40'
-                  }`}
+                  className={`p-3 rounded border flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors ${cardStyle}`}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm font-label text-label-sm ${
-                          alert.severity === 'CRITICAL'
-                            ? 'bg-dark-error-container text-dark-on-error-container'
-                            : alert.severity === 'HIGH' || alert.severity === 'WARNING'
-                            ? 'bg-warning-container text-on-warning-container'
-                            : alert.severity === 'SUCCESS / LOOT'
-                            ? 'bg-success-container text-on-success-container'
-                            : 'bg-dark-secondary-container text-dark-on-secondary-container'
-                        }`}
-                      >
-                        {alert.severity === 'CRITICAL' ? (
+                      <StatusPill tone={tone} className="gap-1">
+                        {isCritical ? (
                           <ShieldAlert className="w-3 h-3" aria-hidden="true" />
-                        ) : alert.severity === 'WARNING' || alert.severity === 'HIGH' ? (
+                        ) : isHighOrWarn ? (
                           <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                         ) : null}
                         <span>{alert.severity}</span>
-                      </span>
-                      <span className="font-title text-title-sm text-dark-on-surface">
+                      </StatusPill>
+                      <span className="font-title text-title-sm text-dark-on-surface truncate">
                         {alert.title}
                       </span>
                       {!alert.read && (
-                        <span className="font-mono text-mono-sm text-dark-primary">Unread</span>
+                        <span className="font-mono text-[11px] text-dark-primary">Unread</span>
                       )}
                     </div>
-                    <div className="font-body text-body-sm text-dark-on-surface-variant mt-0.5">
+                    <div className="font-body text-body-sm text-dark-on-surface-variant mt-1">
                       {alert.subtitle}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleActionRoute(alert);
-                      }}
-                      className="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      {alert.actionPrimary}
-                    </button>
-                    {alert.actionSecondary && (
+
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <span className="font-mono text-[11px] text-dark-on-surface-variant tabular-nums">
+                      {alert.timestamp}
+                    </span>
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleActionRoute(alert);
                         }}
-                        className="px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap"
                       >
-                        {alert.actionSecondary}
+                        {alert.actionPrimary}
                       </button>
-                    )}
+                      {alert.actionSecondary && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleActionRoute(alert);
+                          }}
+                          className="px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap"
+                        >
+                          {alert.actionSecondary}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
             })
           )}
-        </section>
+        </Panel>
 
-        {/* Right Alert Inspector & Rules */}
-        <aside className="col-span-12 xl:col-span-4 flex flex-col gap-gutter-sm">
-          <section className="rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
-            <header className="flex items-center gap-1.5 border-b border-dark-outline-variant pb-gutter-xs">
-              <Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">Alert Inspector</h2>
-            </header>
+        <aside className="col-span-12 xl:col-span-4 flex flex-col gap-gutter-md min-w-0">
+          <Panel
+            title="Alert Inspector & Notification Rules"
+            icon={<Terminal className="w-4 h-4 text-dark-primary" aria-hidden="true" />}
+            bodyClassName="flex flex-col gap-3"
+          >
             {inspectedAlert ? (
               <>
                 <div className="font-mono text-mono-sm text-dark-primary">
-                  Alert #{inspectedAlert.alertNumber}: {inspectedAlert.title}
+                  Selected Alert Details - Alert #{inspectedAlert.alertNumber}: {inspectedAlert.title}
                 </div>
-                <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-gutter-sm text-body-sm space-y-1 text-dark-on-surface-variant">
-                  <div>
-                    Timestamp:{' '}
+                <div className="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 text-body-sm space-y-1.5 text-dark-on-surface-variant">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Timestamp:</span>
                     <span className="font-mono text-dark-on-surface tabular-nums">
                       {inspectedAlert.timestamp}
                     </span>
                   </div>
-                  <div>
-                    Host: <span className="font-mono text-dark-on-surface">{inspectedAlert.host}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Host:</span>
+                    <span className="font-mono text-dark-on-surface">{inspectedAlert.host}</span>
                   </div>
-                  <div>
-                    User: <span className="font-mono text-dark-on-surface">{inspectedAlert.user}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>User:</span>
+                    <span className="font-mono text-dark-on-surface">{inspectedAlert.user}</span>
                   </div>
                 </div>
-                <div className="flex gap-2 pt-1">
-                  <button
-                    type="button"
+                <div className="flex gap-2">
+                  <ToolButton
+                    variant="primary"
+                    className="flex-1 justify-center"
                     onClick={() => handleActionRoute(inspectedAlert)}
-                    className="flex-1 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm hover:brightness-110 cursor-pointer whitespace-nowrap"
                   >
                     Interact in Console
-                  </button>
-                  <button
-                    type="button"
+                  </ToolButton>
+                  <ToolButton
                     onClick={() => {
                       dismissAlert(inspectedAlert.id);
-                      setEventLog((prev) => [
-                        ...prev,
-                        `[*] Dismissed Alert #${inspectedAlert.alertNumber}`,
-                      ]);
+                      emitEventLog(`[*] Dismissed Alert #${inspectedAlert.alertNumber}`);
                     }}
-                    className="px-3 py-1.5 rounded bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    Dismiss
-                  </button>
+                    Dismiss Alert
+                  </ToolButton>
                 </div>
               </>
             ) : (
-              <div className="text-body-sm text-dark-on-surface-variant">All alerts dismissed.</div>
+              <div className="py-4 text-body-sm text-dark-on-surface-variant">
+                No alert selected. Select an event from the feed to inspect its details.
+              </div>
             )}
-          </section>
+          </Panel>
 
-          <section
-            ref={rulesRef}
-            className={`flex-1 rounded-md bg-dark-surface-container-low border p-gutter-md flex flex-col gap-gutter-sm transition-colors ${
-              rulesHighlighted ? 'border-dark-primary' : 'border-dark-outline-variant'
-            }`}
-          >
-            <header className="flex items-center gap-1.5 border-b border-dark-outline-variant pb-gutter-xs">
-              <SlidersHorizontal className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-              <h2 className="font-headline text-title-sm text-dark-on-surface">
-                Notification Rules &amp; Triggers
-              </h2>
-            </header>
-
-            <div className="flex flex-col gap-gutter-sm">
-              {[
-                {
-                  label: 'Desktop Popups / OS Notifications',
-                  desc: 'Surface session & critical posture alerts immediately.',
-                  checked: notificationPreferences.desktopPopups,
-                  toggle: () => updateNotificationPreferences({ desktopPopups: !notificationPreferences.desktopPopups }),
-                },
-                {
-                  label: 'Audio Alert on Session Established',
-                  desc: 'Play notification chime on incoming handler callback.',
-                  checked: notificationPreferences.audioAlert,
-                  toggle: () => updateNotificationPreferences({ audioAlert: !notificationPreferences.audioAlert }),
-                },
-                {
-                  label: 'Webhook Forwarding (Slack / Splunk)',
-                  desc: 'Relay verified findings and session telemetry to SIEM.',
-                  checked: notificationPreferences.webhookForwarding,
-                  toggle: () => updateNotificationPreferences({ webhookForwarding: !notificationPreferences.webhookForwarding }),
-                },
-              ].map((rule) => (
-                <div key={rule.label} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-label text-label-md text-dark-on-surface">{rule.label}</div>
-                    <div className="font-body text-body-sm text-dark-on-surface-variant">
-                      {rule.desc}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={rule.checked}
-                    aria-label={rule.label}
-                    onClick={rule.toggle}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors items-center px-0.5 ${
-                      rule.checked ? 'bg-dark-primary-container' : 'bg-dark-surface-container-highest'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 rounded-full transition-transform ${
-                        rule.checked
-                          ? 'bg-dark-on-primary-container translate-x-4'
-                          : 'bg-dark-on-surface-variant translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                setEventLog((prev) => [
-                  ...prev,
-                  '[LOCAL PREVIEW] Webhook test payload prepared. No external endpoint was contacted.',
-                ])
-              }
-              className="mt-auto w-full py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary cursor-pointer inline-flex items-center justify-center gap-1.5"
+          <div ref={rulesRef} className="flex-1 flex flex-col">
+            <Panel
+              title="Notification Rules & Delivery Triggers"
+              icon={<SlidersHorizontal className="w-4 h-4 text-dark-primary" aria-hidden="true" />}
+              className={`flex-1 transition-colors ${rulesHighlighted ? 'border-dark-primary' : ''}`}
+              bodyClassName="flex flex-col gap-3 flex-1 justify-between"
             >
-              <Webhook className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />
-              <span>Preview Webhook Payload</span>
-            </button>
-          </section>
+              <div className="flex flex-col gap-3">
+                {[
+                  {
+                    label: 'Desktop Popups / OS Notifications',
+                    desc: 'Surface session & critical posture alerts immediately.',
+                    checked: notificationPreferences.desktopPopups,
+                    toggle: () =>
+                      updateNotificationPreferences({
+                        desktopPopups: !notificationPreferences.desktopPopups,
+                      }),
+                  },
+                  {
+                    label: 'Audio Alert on Session Established',
+                    desc: 'Play notification chime on incoming handler callback.',
+                    checked: notificationPreferences.audioAlert,
+                    toggle: () =>
+                      updateNotificationPreferences({
+                        audioAlert: !notificationPreferences.audioAlert,
+                      }),
+                  },
+                  {
+                    label: 'Webhook Forwarding (Slack / Splunk)',
+                    desc: 'Relay verified findings and session telemetry to SIEM.',
+                    checked: notificationPreferences.webhookForwarding,
+                    toggle: () =>
+                      updateNotificationPreferences({
+                        webhookForwarding: !notificationPreferences.webhookForwarding,
+                      }),
+                  },
+                ].map((rule) => (
+                  <div key={rule.label} className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-label text-label-md text-dark-on-surface">{rule.label}</div>
+                      <div className="font-body text-body-sm text-dark-on-surface-variant">
+                        {rule.desc}
+                      </div>
+                    </div>
+                    <Switch
+                      checked={rule.checked}
+                      label={rule.label}
+                      onChange={rule.toggle}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <ToolButton
+                icon={<Webhook className="w-3.5 h-3.5 text-dark-primary" aria-hidden="true" />}
+                className="w-full justify-center"
+                onClick={() =>
+                  emitEventLog(
+                    '[LOCAL PREVIEW] Webhook test payload prepared. No external endpoint was contacted.',
+                  )
+                }
+              >
+                Preview Webhook Payload
+              </ToolButton>
+            </Panel>
+          </div>
         </aside>
       </div>
-
-      {/* Bottom Framework Event Log */}
-      <section className="h-36 rounded-md bg-dark-surface-container-low border border-dark-outline-variant flex flex-col overflow-hidden shrink-0">
-        <header className="px-gutter-md py-gutter-xs border-b border-dark-outline-variant flex items-center justify-between">
-          <span className="font-mono text-mono-md text-dark-on-surface">
-            Framework Event Log
-          </span>
-          <span className="font-mono text-mono-sm text-success">No events loaded</span>
-        </header>
-        <div className="flex-1 p-gutter-sm bg-dark-surface-container-lowest font-mono text-mono-sm text-dark-on-surface-variant space-y-0.5 overflow-y-auto">
-          {eventLog.map((line, i) => (
-            <div
-              key={`${i}-${line.slice(0, 12)}`}
-              className={
-                line.includes('[session]') || line.startsWith('[+]')
-                  ? 'text-success'
-                  : line.startsWith('msf6')
-                  ? 'text-dark-primary'
-                  : 'text-dark-on-surface-variant'
-              }
-            >
-              {line}
-            </div>
-          ))}
-        </div>
-      </section>
     </main>
   );
 }
