@@ -4,6 +4,13 @@ import { backendEndpoint, noStoreHeaders } from '@/lib/server-backend';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  const origin = request.headers.get('origin');
+  if (origin !== request.nextUrl.origin) {
+    return NextResponse.json({ error: 'Cross-origin requests are not permitted.' }, {
+      status: 403,
+      headers: noStoreHeaders(),
+    });
+  }
   const cookie = request.headers.get('cookie');
   const csrfToken = request.headers.get('x-csrf-token');
   if (!cookie || !csrfToken) {
@@ -24,7 +31,7 @@ export async function POST(request: NextRequest) {
   try {
     const upstream = await fetch(backendEndpoint('/api/v1/engine/service/start'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken },
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-csrf-token': csrfToken, Origin: request.nextUrl.origin },
       body: JSON.stringify(body),
       cache: 'no-store',
       redirect: 'manual',
