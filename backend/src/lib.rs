@@ -50,7 +50,11 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let safe_mode = SafeModeStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
 
-    let rpc_url_is_set = env::var_os("MSF_RPC_URL").is_some();
+    // Settings are the default source of truth for interactive Nexus installs.
+    // Environment-driven startup remains available for explicit headless deployments.
+    let rpc_startup_mode = env::var("NEXUS_RPC_STARTUP_MODE").unwrap_or_default();
+    let rpc_url_is_set = rpc_startup_mode == "environment"
+        && env::var_os("MSF_RPC_URL").is_some();
 
     if !rpc_url_is_set {
         let operator_auth = auth::OperatorAuth::from_env()?;
