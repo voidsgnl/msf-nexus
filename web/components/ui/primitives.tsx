@@ -225,14 +225,24 @@ export function ToolButton({
  */
 export function ConsolePanel({
   title,
+  icon,
   children,
   actions,
+  footer,
+  collapsed = false,
+  bodyRef,
   className,
+  bodyClassName,
 }: {
-  title: string;
+  title: React.ReactNode;
+  icon?: React.ReactNode;
   children: React.ReactNode;
   actions?: React.ReactNode;
+  footer?: React.ReactNode;
+  collapsed?: boolean;
+  bodyRef?: React.Ref<HTMLDivElement>;
   className?: string;
+  bodyClassName?: string;
 }) {
   return (
     <section
@@ -241,13 +251,32 @@ export function ConsolePanel({
         className,
       )}
     >
-      <header className="flex items-center justify-between gap-2 px-gutter-md py-2">
-        <span className="font-mono text-mono-md text-dark-on-surface truncate">{title}</span>
-        <div className="flex items-center gap-1 text-dark-on-surface-variant">{actions}</div>
+      <header
+        className={cx(
+          'flex items-center justify-between gap-2 px-gutter-md py-1.5 shrink-0',
+          !collapsed && 'border-b border-dark-outline-variant',
+        )}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {icon && <span className="text-dark-primary shrink-0">{icon}</span>}
+          <span className="font-mono text-mono-md text-dark-on-surface truncate">{title}</span>
+        </div>
+        <div className="flex items-center gap-1.5 text-dark-on-surface-variant shrink-0">{actions}</div>
       </header>
-      <div className="flex-1 min-h-0 overflow-y-auto bg-dark-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-sm text-dark-on-surface whitespace-pre-wrap">
-        {children}
-      </div>
+      {!collapsed && (
+        <>
+          <div
+            ref={bodyRef}
+            className={cx(
+              'flex-1 min-h-0 overflow-y-auto bg-dark-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-sm text-dark-on-surface whitespace-pre-wrap',
+              bodyClassName,
+            )}
+          >
+            {children}
+          </div>
+          {footer}
+        </>
+      )}
     </section>
   );
 }

@@ -9,26 +9,29 @@ import {
   Blocks,
   Bug,
   ChevronDown,
+  Cpu,
   Database,
   FolderOpen,
   KeyRound,
   LayoutDashboard,
   ListChecks,
   LogOut,
+  MemoryStick,
   Moon,
   Network,
   Radar,
   Radio,
   Search,
   Settings,
-  Share2,
   ShieldCheck,
   Sun,
   Terminal,
   User,
+  Users,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 import { FrameworkConsoleDock } from './FrameworkConsoleDock';
+import { Switch } from './ui/primitives';
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, match: (p: string) => p === '/' },
   { href: '/target-map', label: 'Target Map', icon: Network, match: (p: string) => p.startsWith('/target-map') },
@@ -301,6 +304,38 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     [workspaces, workspace]
   );
   const activeWorkspaceName = activeWorkspace?.name ?? 'No workspace';
+  const databaseLabel =
+    databaseStatus === 'checking'
+      ? 'Checking…'
+      : databaseStatus === 'connected'
+        ? databaseDriver
+          ? databaseDriver.toLowerCase() === 'postgresql'
+            ? 'PostgreSQL'
+            : databaseDriver.toUpperCase()
+          : 'PostgreSQL'
+        : databaseStatus === 'disconnected'
+          ? 'Disconnected'
+          : 'Unavailable';
+
+  const engineLabel =
+    engineStatus === 'connected'
+      ? 'Connected: msfrpcd'
+      : engineStatus === 'checking'
+        ? 'Engine: Checking…'
+        : engineStatus === 'not_configured'
+          ? 'Engine: Not configured'
+          : engineStatus === 'unauthenticated'
+            ? 'Engine: Authentication required'
+            : engineStatus === 'unsupported_protocol'
+              ? 'Engine: Unsupported protocol'
+              : 'Engine: Unavailable';
+
+  const formattedRam =
+    processMemoryMb === null
+      ? '—'
+      : processMemoryMb >= 1024
+        ? `${(processMemoryMb / 1024).toFixed(1)} GB`
+        : `${processMemoryMb.toFixed(1)} MB`;
 
   return (
     <div className={`${pathname.startsWith('/modules') ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-screen'} flex flex-col bg-dark-background text-dark-on-surface`}>
@@ -330,8 +365,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
               className="flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-dark-surface-container border border-dark-outline-variant hover:border-dark-primary transition-colors cursor-pointer whitespace-nowrap"
             >
               <FolderOpen className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
-              <span className="font-label text-label-md text-dark-on-surface">
-                Workspace: <span className="font-mono text-dark-primary">{activeWorkspaceName}</span>
+              <span className="font-label text-label-md text-dark-on-surface-variant">
+                Workspace: <span className="font-mono text-dark-on-surface">{activeWorkspaceName}</span>
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0" aria-hidden="true" />
             </button>
@@ -385,8 +420,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
-                placeholder="Search modules, hosts, services... (Ctrl+K)"
-                className="w-full rounded bg-dark-surface-container border border-dark-outline-variant pl-8 pr-gutter-sm py-1 font-body text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
+                placeholder="Search modules, hosts, exploits... (Ctrl+K)"
+                className="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant pl-8 pr-gutter-sm py-1 font-body text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-dark-primary outline-none"
               />
             </label>
 
@@ -437,7 +472,7 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   : 'Light mode — click to switch to Dark mode'
               }
               onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
-              className="w-7 h-7 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-primary hover:border-dark-primary hover:bg-dark-surface-container-high flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-7 h-7 rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               {themeMode === 'dark' ? (
                 <Moon className="w-4 h-4" aria-hidden="true" />
@@ -519,69 +554,65 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-gutter-xs">
             <span
               className={`inline-block w-2 h-2 rounded-full ${
-                engineStatus === 'connected' ? 'bg-success' :
-                engineStatus === 'checking' ? 'bg-warning animate-pulse' : 'bg-warning'
+                engineStatus === 'connected'
+                  ? 'bg-success'
+                  : engineStatus === 'checking'
+                    ? 'bg-warning animate-pulse'
+                    : 'bg-warning'
               }`}
               role="status"
               aria-label={`Engine ${engineStatus.replace('_', ' ')}`}
             />
-            <span className="font-label text-label-sm text-dark-on-surface-variant">
-              Engine: <span className={`font-mono ${
-                engineStatus === 'connected' ? 'text-success' :
-                engineStatus === 'checking' ? 'text-warning' : 'text-warning'
-              }`}>{
-                engineStatus === 'connected' ? 'Connected' :
-                engineStatus === 'checking' ? 'Checking…' :
-                engineStatus === 'not_configured' ? 'Not configured' :
-                engineStatus === 'unauthenticated' ? 'Authentication required' :
-                engineStatus === 'unsupported_protocol' ? 'Unsupported protocol' : 'Unavailable'
-              }</span>
+            <span
+              className={`font-label text-label-sm ${
+                engineStatus === 'connected' ? 'text-dark-on-surface' : 'text-warning'
+              }`}
+            >
+              {engineLabel}
             </span>
           </div>
+
           <div
             className="hidden sm:flex items-center gap-gutter-xs text-dark-on-surface-variant"
-            title={databaseStatus === 'disconnected' ? 'Framework RPC is reachable, but the Framework database is not connected.' : undefined}
+            title={
+              databaseStatus === 'disconnected'
+                ? 'Framework RPC is reachable, but the Framework database is not connected.'
+                : undefined
+            }
           >
             <Database className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              DB: <span className={databaseStatus === 'connected' ? 'text-success' : 'text-warning'}>
-                {databaseStatus === 'checking'
-                  ? 'Checking…'
-                  : databaseStatus === 'connected'
-                    ? `${databaseDriver ? databaseDriver.toUpperCase() : 'Framework'} connected`
-                    : databaseStatus === 'disconnected'
-                      ? 'Disconnected'
-                      : 'Unavailable'}
+              DB:{' '}
+              <span className={databaseStatus === 'connected' ? 'text-dark-on-surface' : 'text-warning'}>
+                {databaseLabel}
               </span>
             </span>
           </div>
-          <div className="hidden lg:flex items-center gap-gutter-sm font-label text-label-sm text-dark-on-surface-variant" title="Resource usage of the Nexus backend process">
-            <span>CPU: <span className="font-mono text-dark-on-surface tabular-nums">{processCpu === null ? '—' : processCpu.toFixed(1) + '%'}</span></span>
-            <span>RAM: <span className="font-mono text-dark-on-surface tabular-nums">{processMemoryMb === null ? '—' : processMemoryMb.toFixed(1) + ' MB'}</span></span>
-          </div>
+
           <Link
             href="/listeners"
             className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant hover:text-dark-primary transition-colors"
           >
             <Radio className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Active handlers: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
+              Active listeners: <span className="font-mono text-dark-on-surface tabular-nums">{activeListenerCount}</span>
             </span>
           </Link>
-          <div className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant">
-            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+
+          <Link
+            href="/sessions"
+            className="hidden md:flex items-center gap-gutter-xs text-dark-on-surface-variant hover:text-dark-primary transition-colors"
+          >
+            <Users className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="font-label text-label-sm">
-              Live sessions: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
+              Active sessions: <span className="font-mono text-dark-on-surface tabular-nums">{activeSessionCount}</span>
             </span>
-          </div>
+          </Link>
+
           <div className="flex items-center gap-gutter-sm">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={safeMode}
-              aria-label={safeMode ? 'Safe mode active' : 'Safe mode paused'}
-              onClick={() => {
-                const next = !safeMode;
+            <Switch
+              checked={safeMode}
+              onChange={(next) => {
                 setSafeMode(next);
                 pushActivity({
                   tag: next ? '[+]' : '[!]',
@@ -589,16 +620,8 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   text: next ? 'Safe mode guardrails activated' : 'Safe mode guardrails paused by Operator',
                 });
               }}
-              className={`relative inline-flex h-4 w-8 shrink-0 cursor-pointer rounded-full transition-colors items-center px-0.5 ${
-                safeMode ? 'bg-dark-primary-container' : 'bg-dark-surface-container-highest'
-              }`}
-            >
-              <span
-                className={`inline-block h-3 w-3 rounded-full transition-transform ${
-                  safeMode ? 'bg-dark-on-primary-container translate-x-4' : 'bg-dark-on-surface-variant translate-x-0'
-                }`}
-              />
-            </button>
+              label={safeMode ? 'Safe mode active' : 'Safe mode paused'}
+            />
             <span className={`font-label text-label-sm ${safeMode ? 'text-dark-on-surface' : 'text-warning'}`}>
               {safeMode ? 'Safe mode active' : 'Safe mode paused'}
             </span>
@@ -606,18 +629,31 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="flex items-center gap-gutter-md whitespace-nowrap shrink-0">
-          <span
-            className="hidden sm:inline-flex items-center rounded border border-dark-outline-variant bg-dark-surface-container px-2 py-1 font-mono text-[10px] tracking-wider text-dark-on-surface-variant"
-            title="Operational data is shown only when retrieved from the connected Framework."
+          <div
+            className="hidden lg:flex items-center gap-gutter-md font-label text-label-sm text-dark-on-surface-variant"
+            title="Resource usage of the Nexus backend process"
           >
-            NO FIXTURES
-          </span>
+            <span className="inline-flex items-center gap-1">
+              <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
+              CPU:{' '}
+              <span className="font-mono text-dark-on-surface tabular-nums">
+                {processCpu === null ? '—' : `${processCpu.toFixed(1)}%`}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <MemoryStick className="w-3.5 h-3.5" aria-hidden="true" />
+              RAM:{' '}
+              <span className="font-mono text-dark-on-surface tabular-nums">{formattedRam}</span>
+            </span>
+          </div>
+
           <Link
             href="/sessions"
-            className="inline-flex items-center gap-gutter-xs px-2.5 py-0.5 rounded bg-success-container/70 border border-success/40 text-on-success-container font-label text-label-sm tabular-nums hover:brightness-110 transition-all whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-success-container/75 border border-success/45 text-on-success-container font-label text-label-sm tabular-nums hover:brightness-110 transition-all whitespace-nowrap shrink-0"
           >
-            <Terminal className="w-3 h-3" aria-hidden="true" />
-            <span>Active Sessions {activeSessionCount}</span>
+            <Users className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Active Sessions:</span>
+            <span className="font-mono font-bold">{activeSessionCount}</span>
           </Link>
         </div>
       </div>
@@ -646,9 +682,9 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Workbench Body */}
       <div className="flex-1 flex min-h-0">
-        {/* Left Slim Navigation Rail */}
-        <aside className={`hidden md:flex ${pathname.startsWith('/modules') ? 'w-[68px]' : 'w-[84px]'} bg-dark-surface-container-low border-r border-dark-outline-variant py-gutter-xs px-1.5 flex-col justify-between gap-2 shrink-0`}>
-          <nav aria-label="Primary workbench navigation" className="flex flex-col items-center gap-1 overflow-y-auto pr-0.5">
+        {/* Left Slim Navigation Rail (~66px) */}
+        <aside className="hidden md:flex w-[66px] bg-dark-surface-container-low border-r border-dark-outline-variant py-1.5 px-1 flex-col justify-between gap-1 shrink-0">
+          <nav aria-label="Primary workbench navigation" className="flex flex-col items-center gap-0.5 overflow-y-auto">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = item.match(pathname);
@@ -657,57 +693,71 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`w-full py-1.5 px-1 rounded flex flex-col items-center gap-0.5 transition-colors ${
+                  className={`w-full py-1 px-0.5 rounded flex flex-col items-center gap-0.5 transition-colors ${
                     active
-                      ? 'bg-dark-secondary-container/75 border border-dark-primary/40 text-dark-primary shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
-                      : 'text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container border border-transparent'
+                      ? 'bg-dark-secondary-container/75 text-dark-primary shadow-[inset_3px_0_0_var(--nexus-accent-rail)]'
+                      : 'text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container'
                   }`}
                 >
-                  <Icon className="w-[16px] h-[16px]" aria-hidden="true" />
-                  <span className="font-label text-[11px] font-medium text-center leading-tight">{item.label}</span>
+                  <Icon className="w-[15px] h-[15px] shrink-0" aria-hidden="true" />
+                  <span className="font-label text-[10px] font-medium text-center leading-[11px] break-words w-full">
+                    {item.label}
+                  </span>
                 </Link>
               );
             })}
           </nav>
 
-          <div className="pt-gutter-xs border-t border-dark-outline-variant px-1 flex flex-col gap-1 text-left shrink-0">
+          <div className="pt-1.5 border-t border-dark-outline-variant px-0.5 flex flex-col gap-1 text-left shrink-0">
             <div>
-              <div className="font-label text-label-sm text-dark-on-surface-variant">Hosts</div>
-              <div className="font-mono text-title-sm text-dark-on-surface tabular-nums">{hosts.length}</div>
+              <div className="font-label text-[9px] leading-3 text-dark-on-surface-variant">Hosts</div>
+              <div className="font-mono text-[13px] leading-4 font-semibold text-dark-on-surface tabular-nums">
+                {hosts.length}
+              </div>
             </div>
             <div>
-              <div className="font-label text-label-sm text-dark-on-surface-variant">Open Ports</div>
-              <div className="font-mono text-title-sm text-dark-on-surface tabular-nums">{totalOpenPorts}</div>
+              <div className="font-label text-[9px] leading-3 text-dark-on-surface-variant">Open Ports</div>
+              <div className="font-mono text-[13px] leading-4 font-semibold text-dark-on-surface tabular-nums">
+                {totalOpenPorts}
+              </div>
             </div>
             <Link href="/vulnerabilities" className="group">
-              <div className="font-label text-label-sm text-dark-on-surface-variant group-hover:text-dark-primary transition-colors">
-                Findings
+              <div className="font-label text-[9px] leading-3 tracking-tight text-dark-on-surface-variant group-hover:text-dark-primary transition-colors">
+                Vulnerabilities
               </div>
-              <div className="font-mono text-title-sm text-warning tabular-nums">
+              <div className="font-mono text-[13px] leading-4 font-semibold text-warning tabular-nums">
                 {vulnerabilities.length}
               </div>
             </Link>
             <Link href="/loot" className="group">
-              <div className="font-label text-label-sm text-dark-on-surface-variant group-hover:text-dark-primary transition-colors">
+              <div className="font-label text-[9px] leading-3 text-dark-on-surface-variant group-hover:text-dark-primary transition-colors">
                 Creds
               </div>
-              <div className="font-mono text-title-sm text-dark-primary tabular-nums">{credentials.length}</div>
+              <div className="font-mono text-[13px] leading-4 font-semibold text-dark-on-surface tabular-nums">
+                {credentials.length}
+              </div>
             </Link>
           </div>
         </aside>
 
-        {/* Page Viewport */}
-        <motion.div
-          key={pathname}
-          initial={{ opacity: 0.92, y: 2 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
-          className="flex-1 flex flex-col min-w-0 min-h-0"
-        >
-          {children}
-        </motion.div>
+        {/* Page Viewport + Inline msfconsole */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0.92, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+            className="flex-1 flex flex-col min-w-0 min-h-0"
+          >
+            {children}
+          </motion.div>
+          <FrameworkConsoleDock
+            workspace={workspace}
+            engineConnected={engineStatus === 'connected'}
+            pathname={pathname}
+          />
+        </div>
       </div>
-      <FrameworkConsoleDock workspace={workspace} engineConnected={engineStatus === 'connected'} />
     </div>
   );
 }

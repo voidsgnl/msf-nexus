@@ -29,7 +29,7 @@ primary button `#43b6ed` · success `#2eb66e` · warning/orange `#ef8426` · cri
 
 ## Steps (one per session; tick when merged)
 - [x] **0. Foundations** — Inter font, palette tokens, shared primitives in `web/components/ui/primitives.tsx`.
-- [ ] **1. Shell** — top bar, status bar, ~66px sidebar, bottom stats, inline `msfconsole` panel on every page (i1–i9).
+- [x] **1. Shell** — top bar, status bar, ~66px sidebar, bottom stats, inline `msfconsole` panel on every page (i1–i9).
 - [ ] **2. Dashboard** (i9) — KPI cards w/ sparkline + segmented bars, scan-activity chart, vuln donut, sessions table, events log, resource card.
 - [ ] **3. Session Manager** (i2) · **Tasks** (i3)
 - [ ] **4. Alerts** (i1) · **Credentials/Loot** (i4)
