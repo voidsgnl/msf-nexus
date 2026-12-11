@@ -7,7 +7,7 @@ use std::{
 
 use axum::{
     Json,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -876,6 +876,89 @@ pub async fn stop_job(
         inventory: "job_stop",
         items: json!({"result": result, "jobs": confirmation}),
     }))
+}
+
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameworkServiceStartRequest {
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameworkServicePortQuery {
+    #[serde(default = "default_rpc_port")]
+    pub port: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameworkServiceStopRequest {
+    #[serde(default = "default_rpc_port")]
+    pub port: u16,
+}
+
+fn default_rpc_port() -> u16 { 55_553 }
+
+/// Inspect local msfrpcd availability, listener state, and Nexus process ownership.
+pub async fn service_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<FrameworkServicePortQuery>,
+) -> Result<Json<crate::framework_service::FrameworkServiceStatus>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    Ok(Json(state.framework_service.status(query.port).await))
+}
+
+/// Start a local Framework RPC daemon, or report an already-running external daemon.
+pub async fn service_start(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<FrameworkServiceStartRequest>,
+) -> Response {
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" { return StatusCode::FORBIDDEN.into_response(); }
+
+    let password = SecretString::new(body.password.into());
+    match state.framework_service.start(body.port, &body.username, &password).await {
+        Ok(status) => Json(status).into_response(),
+        Err(error) => {
+            let status = match error {
+                crate::framework_service::FrameworkServiceError::InvalidCredentials
+                | crate::framework_service::FrameworkServiceError::InvalidPort => StatusCode::BAD_REQUEST,
+                crate::framework_service::FrameworkServiceError::NotInstalled => StatusCode::NOT_FOUND,
+                crate::framework_service::FrameworkServiceError::Spawn(_)
+                | crate::framework_service::FrameworkServiceError::Exited
+                | crate::framework_service::FrameworkServiceError::ReadinessTimeout
+                | crate::framework_service::FrameworkServiceError::Stop(_) => StatusCode::BAD_GATEWAY,
+            };
+            (status, Json(json!({ "error": error.to_string() }))).into_response()
+        }
+    }
+}
+
+/// Stop only the local msfrpcd child process started by this Nexus backend.
+pub async fn service_stop(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<FrameworkServiceStopRequest>,
+) -> Response {
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" { return StatusCode::FORBIDDEN.into_response(); }
+
+    match state.framework_service.stop(body.port).await {
+        Ok(status) => Json(status).into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": error.to_string() }))).into_response(),
+    }
 }
 
 #[cfg(test)]
