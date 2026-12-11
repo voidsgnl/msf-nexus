@@ -266,6 +266,18 @@ impl FrameworkServiceManager {
         }
     }
 
+    /// Shut down the owned daemon during an orderly Nexus backend exit.
+    pub async fn shutdown(&self) {
+        *self.restart.lock().await = None;
+        let mut guard = self.child.lock().await;
+        if let Some(mut managed) = guard.take() {
+            if let Err(error) = managed.process.kill().await {
+                tracing::warn!(error = %error, "Could not stop managed Framework service during shutdown");
+            }
+            let _ = managed.process.wait().await;
+        }
+    }
+
     /// Stop only the child process owned by this manager. Never signal a PID
     /// discovered from the port or process table.
     pub async fn stop(&self, port: u16) -> Result<FrameworkServiceStatus, FrameworkServiceError> {
@@ -343,6 +355,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let manager = FrameworkServiceManager::new();
+        manager.supervise().await;
         let status = manager.stop(port).await.expect("stop should be idempotent");
         assert_eq!(status.ownership, "external");
         assert!(status.listening);
