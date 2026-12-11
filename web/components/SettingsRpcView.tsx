@@ -1207,13 +1207,15 @@ export function SettingsRpcView() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-label text-label-sm text-dark-on-surface">Local Framework Service</span>
                     <span className="font-mono text-[11px] text-dark-on-surface-variant">
-                      {serviceStatus?.ownership === 'nexus' ? 'NEXUS-MANAGED' : serviceStatus?.ownership === 'external' ? 'EXTERNAL SERVICE' : serviceStatus?.installed ? 'STOPPED' : 'NOT DETECTED'}
+                      {!serviceStatus ? 'STATUS UNAVAILABLE' : serviceStatus.ownership === 'nexus' ? 'NEXUS-MANAGED' : serviceStatus.ownership === 'external' ? 'EXTERNAL SERVICE' : serviceStatus.installed ? 'STOPPED' : 'NOT DETECTED'}
                     </span>
                   </div>
                   <div className="font-body text-body-xs text-dark-on-surface-variant">
-                    {serviceStatus?.listening
-                      ? `Listening on 127.0.0.1:${serviceStatus.port}. ${serviceStatus.ownership === 'external' ? 'Nexus will not stop an externally managed process.' : 'Nexus owns this process.'}`
-                      : serviceStatus?.installed ? 'msfrpcd is installed but no local RPC listener is active.' : 'msfrpcd was not found in PATH on the backend host.'}
+                    {!serviceStatus
+                      ? 'Could not read local service state from the Rust backend.'
+                      : serviceStatus.listening
+                        ? `Listening on 127.0.0.1:${serviceStatus.port}. ${serviceStatus.ownership === 'external' ? 'Nexus will not stop an externally managed process.' : 'Nexus owns this process.'}`
+                        : serviceStatus.installed ? 'msfrpcd is installed but no local RPC listener is active.' : 'msfrpcd was not found in PATH on the backend host.'}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ToolButton
