@@ -196,6 +196,10 @@ pub fn router(state: AppState) -> Router {
             post(listeners::stop),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/payloads/generate",
+            post(listeners::generate),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/pivots",
             get(pivots::list).post(pivots::create),
         )
