@@ -1,0 +1,198 @@
+//! Lifecycle manager for a locally managed Metasploit RPC daemon.
+//!
+//! The manager only stops the exact child process it spawned. A listener that
+//! already exists on the configured port is treated as externally managed.
+
+use std::{
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    path::PathBuf,
+    process::Stdio,
+    sync::Arc,
+    time::Duration,
+};
+
+use secrecy::{ExposeSecret, SecretString};
+use tokio::{
+    net::TcpStream,
+    process::{Child, Command},
+    sync::Mutex,
+};
+
+#[derive(Clone)]
+pub struct FrameworkServiceManager {
+    child: Arc<Mutex<Option<Child>>>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameworkServiceStatus {
+    pub executable: Option<String>,
+    pub installed: bool,
+    pub listening: bool,
+    pub port: u16,
+    pub ownership: &'static str,
+    pub running: bool,
+}
+
+#[derive(Debug)]
+pub enum FrameworkServiceError {
+    InvalidCredentials,
+    InvalidPort,
+    NotInstalled,
+    Spawn(std::io::Error),
+    Exited,
+    ReadinessTimeout,
+    Stop(std::io::Error),
+}
+
+impl std::fmt::Display for FrameworkServiceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidCredentials => write!(f, "A non-empty RPC username and password are required."),
+            Self::InvalidPort => write!(f, "The RPC port must be between 1 and 65535."),
+            Self::NotInstalled => write!(f, "Metasploit's msfrpcd executable was not found in PATH."),
+            Self::Spawn(_) => write!(f, "Metasploit RPC service could not be started."),
+            Self::Exited => write!(f, "Metasploit RPC service exited during startup."),
+            Self::ReadinessTimeout => write!(f, "Metasploit RPC service did not become ready before the startup timeout."),
+            Self::Stop(_) => write!(f, "The Nexus-managed Metasploit RPC service could not be stopped."),
+        }
+    }
+}
+
+impl FrameworkServiceManager {
+    pub fn new() -> Self {
+        Self { child: Arc::new(Mutex::new(None)) }
+    }
+
+    fn find_executable() -> Option<PathBuf> {
+        std::env::var_os("PATH").into_iter().flat_map(|paths| std::env::split_paths(&paths))
+            .map(|dir| dir.join("msfrpcd"))
+            .find(|path| path.is_file())
+    }
+
+    pub async fn status(&self, port: u16) -> FrameworkServiceStatus {
+        let executable = Self::find_executable();
+        let mut child_guard = self.child.lock().await;
+        let mut owned_running = false;
+        if let Some(child) = child_guard.as_mut() {
+            match child.try_wait() {
+                Ok(Some(_)) | Err(_) => { child_guard.take(); }
+                Ok(None) => owned_running = true,
+            }
+        }
+        drop(child_guard);
+
+        let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        let listening = TcpStream::connect(address).await.is_ok();
+        FrameworkServiceStatus {
+            installed: executable.is_some(),
+            executable: executable.map(|path| path.display().to_string()),
+            listening,
+            port,
+            ownership: if owned_running { "nexus" } else if listening { "external" } else { "none" },
+            running: listening,
+        }
+    }
+
+    /// Start msfrpcd on loopback. If the port is already occupied, leave that
+    /// process untouched and report it as externally managed.
+    pub async fn start(
+        &self,
+        port: u16,
+        username: &str,
+        password: &SecretString,
+    ) -> Result<FrameworkServiceStatus, FrameworkServiceError> {
+        if port == 0 { return Err(FrameworkServiceError::InvalidPort); }
+        if username.trim().is_empty() || password.expose_secret().is_empty() {
+            return Err(FrameworkServiceError::InvalidCredentials);
+        }
+
+        let mut guard = self.child.lock().await;
+        if let Some(child) = guard.as_mut() {
+            match child.try_wait() {
+                Ok(None) => return Ok(self.status(port).await),
+                Ok(Some(_)) | Err(_) => { guard.take(); }
+            }
+        }
+
+        let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        if TcpStream::connect(address).await.is_ok() {
+            return Ok(FrameworkServiceStatus {
+                executable: Self::find_executable().map(|path| path.display().to_string()),
+                installed: Self::find_executable().is_some(),
+                listening: true,
+                port,
+                ownership: "external",
+                running: true,
+            });
+        }
+
+        let executable = Self::find_executable().ok_or(FrameworkServiceError::NotInstalled)?;
+        let mut command = Command::new(executable);
+        command
+            .arg("-a").arg("127.0.0.1")
+            .arg("-p").arg(port.to_string())
+            .arg("-f")
+            .env("MSF_RPC_USER", username.trim())
+            .env("MSF_RPC_PASS", password.expose_secret())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+
+        let mut child = command.spawn().map_err(FrameworkServiceError::Spawn)?;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(status) = child.try_wait().map_err(FrameworkServiceError::Spawn)? {
+                let _ = status;
+                return Err(FrameworkServiceError::Exited);
+            }
+            if TcpStream::connect(address).await.is_ok() {
+                *guard = Some(child);
+                drop(guard);
+                return Ok(self.status(port).await);
+            }
+            if tokio::time::Instant::now() >= deadline {
+                let _ = child.kill().await;
+                return Err(FrameworkServiceError::ReadinessTimeout);
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    /// Stop only the child process owned by this manager. Never signal a PID
+    /// discovered from the port or process table.
+    pub async fn stop(&self, port: u16) -> Result<FrameworkServiceStatus, FrameworkServiceError> {
+        let mut guard = self.child.lock().await;
+        if let Some(mut child) = guard.take() {
+            child.kill().await.map_err(FrameworkServiceError::Stop)?;
+            let _ = child.wait().await;
+        }
+        drop(guard);
+        Ok(self.status(port).await)
+    }
+}
+
+impl Default for FrameworkServiceManager {
+    fn default() -> Self { Self::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn status_reports_missing_listener_without_claiming_ownership() {
+        let manager = FrameworkServiceManager::new();
+        let status = manager.status(55_553).await;
+        assert_eq!(status.ownership, "none");
+        assert!(!status.listening);
+    }
+
+    #[tokio::test]
+    async fn stop_without_owned_child_does_not_claim_or_kill_external_service() {
+        let manager = FrameworkServiceManager::new();
+        let status = manager.stop(55_553).await.expect("stop should be idempotent");
+        assert_eq!(status.ownership, "none");
+    }
+}
