@@ -560,7 +560,7 @@ export function SettingsRpcView() {
       });
       setFeedback({
         tone: 'success',
-        message: `Runtime RPC connection active at ${body.transport}://${body.host}:${body.port}${body.servicePath}. Credentials are held strictly in server memory.`,
+        message: `Runtime RPC connection active at ${body.transport}://${body.host}:${body.port}${body.servicePath}. Credentials stay in server memory; this connection lasts until the backend restarts. Configure .env to restore an RPC connection on startup.`,
       });
       emitSettingsConsole(
         `[+] Runtime RPC connected to ${body.host}:${body.port}${payload.version?.version ? ` (msfrpcd v${payload.version.version})` : ''}.`,

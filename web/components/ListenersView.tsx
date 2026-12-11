@@ -285,10 +285,12 @@ export function ListenersView() {
     if (frameworkPayloads.length > 0) return frameworkPayloads;
     const exact = PAYLOAD_TEMPLATES.filter(
       (tpl) => tpl.platform === platform && tpl.arch === arch && tpl.type === payloadType,
-    );
+    ).map((tpl) => tpl.payload);
     if (exact.length > 0) return exact;
-    const byPlatform = PAYLOAD_TEMPLATES.filter((tpl) => tpl.platform === platform);
-    return byPlatform.length > 0 ? byPlatform : PAYLOAD_TEMPLATES;
+    const byPlatform = PAYLOAD_TEMPLATES.filter((tpl) => tpl.platform === platform).map(
+      (tpl) => tpl.payload,
+    );
+    return byPlatform.length > 0 ? byPlatform : PAYLOAD_TEMPLATES.map((tpl) => tpl.payload);
   }, [platform, arch, payloadType, frameworkPayloads]);
 
   const activeSessionCount = useMemo(
@@ -1212,12 +1214,12 @@ export function ListenersView() {
                   }}
                   className="w-full rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface focus:border-dark-primary outline-none"
                 >
-                  {matchingPayloads.map((tpl) => (
-                    <option key={tpl.payload} value={tpl.payload}>
-                      {tpl.payload}
+                  {matchingPayloads.map((payload) => (
+                    <option key={payload} value={payload}>
+                      {payload}
                     </option>
                   ))}
-                  {!matchingPayloads.some((t) => t.payload === selectedPayload) && (
+                  {!matchingPayloads.some((payload) => payload === selectedPayload) && (
                     <option value={selectedPayload}>{selectedPayload}</option>
                   )}
                 </select>

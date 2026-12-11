@@ -61,9 +61,9 @@ Security controls are being implemented alongside the application architecture.
 
 The repository includes coordinated startup and shutdown scripts. The RPC integration is a Rust library hosted inside the backend process, not a separate daemon.
 
-1. Copy `.env.example` to `.env`.
-2. Configure `MSF_RPC_URL` and set `MSF_RPC_PROTOCOL=msgpack` for the standard Metasploit MessagePack RPC service.
-3. Set `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` in `.env` using the credentials printed when the Framework RPC service starts. Alternatively, provide an existing `MSF_RPC_TOKEN`.
+1. Copy `.env.example` to `.env` if you want an RPC connection restored automatically at startup. RPC settings are optional; you can configure a runtime connection later under Settings & RPC.
+2. For startup RPC, configure `MSF_RPC_URL` and set `MSF_RPC_PROTOCOL=msgpack` for the standard Metasploit MessagePack RPC service.
+3. For startup RPC, set `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` in `.env` using the credentials printed when the Framework RPC service starts. Alternatively, provide an existing `MSF_RPC_TOKEN`.
    For a private HTTPS certificate, set `MSF_RPC_CA_CERT` to a PEM CA certificate; the RPC certificate must include a SAN matching the host in `MSF_RPC_URL`. Certificate verification remains enabled.
 4. Configure `NEXUS_OPERATOR_USERNAME` and `NEXUS_OPERATOR_PASSWORD` in `.env` when operator authentication is enabled. Use a password 12-1024 bytes long; the backend creates an Argon2id hash in memory at startup. Keep `.env` private and never commit it.
 5. Start all services from the repository root:
@@ -72,11 +72,11 @@ The repository includes coordinated startup and shutdown scripts. The RPC integr
    bash ./start.sh
    ```
 
-6. The backend loads Framework RPC credentials from the root `.env` file, authenticates with Framework and verifies the connection using `core.version` before the web application starts. The web application runs from a standalone production build; startup builds it once if the build is missing. After changing web source, run `cd web && bun run build` to refresh it. Credentials remain server-side and must never be committed.
+6. The backend attempts to authenticate and verify a configured startup connection using `core.version`. If RPC is unavailable or not configured, Nexus still starts so you can configure it in Settings & RPC. Connections made in Settings are held in server memory and end when the backend restarts; use `.env` for startup restoration. The web application runs with Next.js's production server against the `.next` build; startup builds it if the build is missing. After changing web source, run `cd web && bun run build` to refresh it. Credentials remain server-side and must never be committed.
 
 Open `http://127.0.0.1:3000` after startup. Press `Ctrl+C` in the startup terminal or run `bash ./stop.sh` from another terminal to stop the coordinated services.
 
-The startup flow requires Rust/Cargo, Bun, Node.js, and curl. It expects an already-running Metasploit Framework RPC service; Nexus does not start or stop the Framework process.
+The startup flow requires Rust/Cargo, Bun, Node.js, and curl. For live Framework features, an already-running Metasploit Framework RPC service is required; Nexus does not start or stop the Framework process.
 
 ## Documentation
 

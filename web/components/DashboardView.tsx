@@ -318,8 +318,26 @@ export function DashboardView() {
     };
 
     void loadStatus();
+    const refreshRpcStatus = () => {
+      void fetch('/api/engine/status', { cache: 'no-store' })
+        .then(async (response) => {
+          if (!active) return;
+          setEngineStatus(
+            response.ok
+              ? ((await response.json()) as EngineStatusPayload)
+              : { status: 'unavailable' },
+          );
+        })
+        .catch(() => {
+          if (active) setEngineStatus({ status: 'unavailable' });
+        });
+    };
+    const timer = window.setInterval(refreshRpcStatus, 10_000);
+    window.addEventListener('nexus-rpc-connection-changed', refreshRpcStatus);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('nexus-rpc-connection-changed', refreshRpcStatus);
     };
   }, []);
 

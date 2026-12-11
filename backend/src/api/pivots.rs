@@ -592,7 +592,6 @@ pub async fn create(
         .safe_mode
         .as_ref()
         .and_then(|sm| sm.get().ok())
-        .map(|s| s.enabled)
         .unwrap_or(false);
     let enforce_limit = safe_mode_enabled || body.enforce_hop_limit;
 

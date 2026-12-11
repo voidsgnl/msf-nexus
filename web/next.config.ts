@@ -22,7 +22,6 @@ export default function createNextConfig(phase: string): NextConfig {
         },
       ],
     },
-    output: 'standalone',
     experimental: {
       cpus: 1,
       workerThreads: false,

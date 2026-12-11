@@ -161,8 +161,8 @@ A UI label such as “Active”, “Verified”, “Listening”, or “Complete
 - Implement the selected MessagePack or JSON-RPC transport adapter and protocol-specific tests.
 - Implemented the server-side MessagePack RPC client with bounded request/response handling and timeouts.
 - Implemented server-side Framework token storage, login/logout and a read-only `core.version` probe.
-- The root startup supervisor prompts for Framework RPC credentials with password echo disabled, then hands them to the backend through a private stdin pipe. They are not placed in command-line arguments, environment variables or `.env`, and are never passed to the web process.
-- Backend startup authenticates with Framework and verifies `core.version` before opening the API listener. The web process starts only after the backend health endpoint is ready.
+- Optional startup RPC credentials are loaded from server-side environment configuration. If RPC is absent or its initial authentication/version probe fails, the backend still opens the API so an operator can configure a runtime connection in Settings & RPC.
+- Runtime connections are authenticated and verified before replacing the active server-side session. Runtime credentials stay in backend memory and are not persisted; `.env` is the source for connections restored after restart. The web process starts after the backend health endpoint is ready.
 - The RPC crate is a library embedded in the backend process, not a separate daemon. The startup script coordinates the RPC integration, backend and web processes as one application.
 - Implemented authenticated engine status and explicit session recovery at `POST /api/v1/engine/reconnect`; recovery uses optional paired `MSF_RPC_USERNAME` and `MSF_RPC_PASSWORD` server-side settings, then verifies the new token with `core.version`.
 - Recovery does not start or stop the external Framework process. Automatic retries of non-idempotent Framework operations remain out of scope.

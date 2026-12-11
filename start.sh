@@ -145,7 +145,7 @@ fi
 
 NODE_BIN="$(command -v node || true)"
 if [[ -z "$NODE_BIN" ]]; then
-  echo "[Nexus] Node.js is required to run the standalone Next.js production server." >&2
+  echo "[Nexus] Node.js is required to run the Next.js production server." >&2
   exit 1
 fi
 
@@ -156,40 +156,20 @@ MSF_RPC_URL="$(read_config_value MSF_RPC_URL)"
 MSF_RPC_PROTOCOL="$(read_config_value MSF_RPC_PROTOCOL)"
 MSF_RPC_PROTOCOL="${MSF_RPC_PROTOCOL:-msgpack}"
 
-if [[ -z "$MSF_RPC_URL" ]]; then
-  echo "[Nexus] MSF_RPC_URL is missing. Configure it in the root .env file first." >&2
-  exit 1
-fi
-
-if [[ "$MSF_RPC_PROTOCOL" != "msgpack" ]]; then
-  echo "[Nexus] This startup flow currently requires MSF_RPC_PROTOCOL=msgpack." >&2
-  exit 1
-fi
-
 NEXUS_BACKEND_BIND="$(read_config_value NEXUS_BACKEND_BIND)"
 NEXUS_BACKEND_BIND="${NEXUS_BACKEND_BIND:-127.0.0.1:8081}"
 NEXUS_BACKEND_URL="$(read_config_value NEXUS_BACKEND_URL)"
 NEXUS_BACKEND_URL="${NEXUS_BACKEND_URL:-http://$NEXUS_BACKEND_BIND}"
 
-export MSF_RPC_URL MSF_RPC_PROTOCOL NEXUS_BACKEND_BIND NEXUS_BACKEND_URL
+export MSF_RPC_PROTOCOL NEXUS_BACKEND_BIND NEXUS_BACKEND_URL
+if [[ -n "$MSF_RPC_URL" ]]; then export MSF_RPC_URL; fi
 cd "$ROOT_DIR"
 
 echo
 echo "  MSF NEXUS — STARTUP"
 echo "  -------------------"
-echo "[1/3] Framework RPC configuration loaded from .env"
-echo "[2/3] Starting backend and initializing its Framework RPC session..."
-
-RPC_USERNAME="$(read_config_value MSF_RPC_USERNAME)"
-RPC_PASSWORD="$(read_config_value MSF_RPC_PASSWORD)"
-MSF_RPC_TOKEN="$(read_config_value MSF_RPC_TOKEN)"
-if [[ -z "$MSF_RPC_TOKEN" && ( -z "$RPC_USERNAME" || -z "$RPC_PASSWORD" ) ]]; then
-  echo "[Nexus] Framework RPC credentials are not configured." >&2
-  echo "[Nexus] Set MSF_RPC_USERNAME and MSF_RPC_PASSWORD in the root .env file." >&2
-  echo "[Nexus] Alternatively, configure MSF_RPC_TOKEN for an existing authenticated session." >&2
-  exit 1
-fi
-unset RPC_USERNAME RPC_PASSWORD MSF_RPC_TOKEN
+echo "[1/3] Loading optional Framework RPC configuration from .env"
+echo "[2/3] Starting backend (Framework RPC can be configured from Settings & RPC)..."
 
 mkdir -p "$RUN_DIR"
 printf '%s\n' "$$" > "$SUPERVISOR_PID_FILE"
@@ -205,7 +185,7 @@ BACKEND_URL="http://$NEXUS_BACKEND_BIND"
 READY=0
 for _ in $(seq 1 300); do
   if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
-    echo "[Nexus] Backend exited before becoming ready. Check the RPC credentials, endpoint and backend output." >&2
+    echo "[Nexus] Backend exited before becoming ready. Check the backend output and configuration." >&2
     exit 1
   fi
   if curl --silent --fail "$BACKEND_URL/healthz" >/dev/null; then
@@ -220,19 +200,18 @@ if [[ "$READY" -ne 1 ]]; then
   exit 1
 fi
 
-echo "[Nexus] Backend health check passed. Framework connectivity is verified separately by the authenticated engine status endpoint."
+echo "[Nexus] Backend health check passed. Framework RPC status is verified separately by the authenticated engine status endpoint."
 echo
 echo "[3/3] Starting web application..."
 
 WEB_DIR="$ROOT_DIR/web"
-WEB_STANDALONE_DIR="$WEB_DIR/.next/standalone"
-if [[ ! -d "$WEB_DIR/node_modules" ]]; then
+if [[ ! -d "$WEB_DIR/node_modules" || ! -d "$ROOT_DIR/node_modules/.bun" ]]; then
   echo "[Nexus] Installing web dependencies from bun.lock..."
   (cd "$WEB_DIR" && "$BUN_BIN" install --frozen-lockfile)
 fi
 
 WEB_BUILD_STALE=0
-if [[ ! -s "$WEB_DIR/.next/BUILD_ID" || ! -f "$WEB_STANDALONE_DIR/server.js" ]]; then
+if [[ ! -s "$WEB_DIR/.next/BUILD_ID" ]]; then
   WEB_BUILD_STALE=1
 else
   BUILD_TIME="$(stat -c %Y "$WEB_DIR/.next/BUILD_ID" 2>/dev/null || printf '0')"
@@ -248,21 +227,15 @@ if [[ "$WEB_BUILD_STALE" -eq 1 ]]; then
   (cd "$WEB_DIR" && "$BUN_BIN" run build)
 fi
 
-if [[ ! -f "$WEB_STANDALONE_DIR/server.js" || ! -d "$WEB_DIR/.next/static" ]]; then
-  echo "[Nexus] Production build is missing its standalone server or static assets." >&2
+if [[ ! -s "$WEB_DIR/.next/BUILD_ID" || ! -d "$WEB_DIR/.next/static" ]]; then
+  echo "[Nexus] Production build or static assets are missing." >&2
   exit 1
 fi
 
-mkdir -p "$WEB_STANDALONE_DIR/.next"
-cp -a "$WEB_DIR/.next/static" "$WEB_STANDALONE_DIR/.next/"
-if [[ -d "$WEB_DIR/public" ]]; then
-  cp -a "$WEB_DIR/public" "$WEB_STANDALONE_DIR/"
-fi
-
 (
-  cd "$WEB_STANDALONE_DIR"
+  cd "$WEB_DIR"
   export HOSTNAME=127.0.0.1 PORT=3000
-  exec setsid "$NODE_BIN" server.js
+  exec setsid "$NODE_BIN" "$WEB_DIR/node_modules/next/dist/bin/next" start -p 3000 -H 127.0.0.1
 ) &
 WEB_PID=$!
 printf '%s\n' "$WEB_PID" > "$WEB_PID_FILE"

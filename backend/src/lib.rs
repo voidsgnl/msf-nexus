@@ -120,12 +120,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             SecretString::new(password.into()),
         )),
         (None, None) if token.is_some() => None,
-        (None, None) => {
-            return Err(
-                "Framework RPC credentials are missing. Set MSF_RPC_USERNAME and MSF_RPC_PASSWORD in the root .env file, or configure MSF_RPC_TOKEN."
-                    .into(),
-            );
-        }
+        (None, None) => None,
         _ => {
             return Err(
                 "MSF_RPC_USERNAME and MSF_RPC_PASSWORD must both be set and non-empty in the root .env file."
@@ -172,7 +167,9 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             }
             _ => "Framework RPC authentication or core.version verification failed.",
         };
-        return Err(std::io::Error::other(message).into());
+        // Nexus itself can still start. Operators can inspect the failure and
+        // establish a verified runtime connection through Settings & RPC.
+        tracing::warn!(error = %message, "Framework RPC is not connected at startup");
     }
 
     Ok(AppState::new(engine)
