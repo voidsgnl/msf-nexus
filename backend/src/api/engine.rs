@@ -929,7 +929,7 @@ pub async fn service_start(
     match state.framework_service.start(body.port, &body.username, &password).await {
         Ok(status) => Json(status).into_response(),
         Err(error) => {
-            let status = match error {
+            let status = match &error {
                 crate::framework_service::FrameworkServiceError::InvalidCredentials
                 | crate::framework_service::FrameworkServiceError::InvalidPort => StatusCode::BAD_REQUEST,
                 crate::framework_service::FrameworkServiceError::NotInstalled => StatusCode::NOT_FOUND,
