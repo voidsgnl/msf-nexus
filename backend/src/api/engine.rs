@@ -184,7 +184,7 @@ fn build_candidate_config(
     }
 
     let clamped_timeout = request.timeout_ms.clamp(1_000, max_timeout_ms);
-    let config = RpcConfig::from_parts(
+    let mut config = RpcConfig::from_parts(
         &request.transport,
         &request.host,
         request.port,
@@ -196,6 +196,9 @@ fn build_candidate_config(
         RpcError::Configuration(msg) => msg,
         _ => "Invalid RPC endpoint configuration.".to_owned(),
     })?;
+    config.ca_cert_path = std::env::var_os("MSF_RPC_CA_CERT")
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from);
 
     let connection_mode = match request.connection_mode.trim().to_ascii_lowercase().as_str() {
         "polling" => "polling".to_owned(),
