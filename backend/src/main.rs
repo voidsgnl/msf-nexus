@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config = ServerConfig::from_env()?;
     let state = state_from_env().await?;
     let worker_state = state.clone();
-    tokio::spawn(async move {
+    let worker_handle = tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
         loop {
             interval.tick().await;
@@ -85,9 +85,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     tracing::info!(%address, "MSF Nexus backend listening");
 
-    axum::serve(listener, router(state))
+    let server_result = axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())
-        .await?;
+        .await;
+
+    worker_handle.abort();
+    worker_state.framework_service.shutdown().await;
+    server_result?;
 
     Ok(())
 }
