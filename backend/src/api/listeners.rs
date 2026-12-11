@@ -20,6 +20,7 @@ pub struct CreateListenerRequest {
     protocol: String,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize)]
 pub struct GeneratePayloadRequest {
     payload: String,
@@ -34,6 +35,7 @@ pub struct ListenerListResponse {
     listeners: Vec<ListenerRecord>,
 }
 
+#[allow(dead_code)]
 fn valid_payload_name(payload: &str) -> bool {
     !payload.is_empty()
         && payload.len() <= 512
@@ -243,6 +245,7 @@ pub async fn stop(
 /// Generate a payload artifact through the Framework's native
 /// `module.generate_payload` RPC call. The response carries the base64-encoded
 /// artifact plus metadata; no bytes are synthesized locally.
+#[allow(dead_code)]
 pub async fn generate(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
@@ -363,9 +366,10 @@ pub async fn generate(
     }
 }
 
+#[allow(dead_code)]
 fn base64_encode(input: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut output = String::with_capacity((input.len() + 2) / 3 * 4);
+    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = *chunk.get(1).unwrap_or(&0) as u32;
