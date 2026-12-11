@@ -268,8 +268,8 @@ impl FrameworkServiceManager {
 
     /// Shut down the owned daemon during an orderly Nexus backend exit.
     pub async fn shutdown(&self) {
-        *self.restart.lock().await = None;
         let mut guard = self.child.lock().await;
+        *self.restart.lock().await = None;
         if let Some(mut managed) = guard.take() {
             if let Err(error) = managed.process.kill().await {
                 tracing::warn!(error = %error, "Could not stop managed Framework service during shutdown");
