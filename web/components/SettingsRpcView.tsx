@@ -118,7 +118,7 @@ interface UiDefaultsState {
 const SETTINGS_STORAGE_KEY = 'metasploit_nexus_rpc_settings_v1';
 
 const DEFAULT_RPC_FORM: RpcFormState = {
-  host: '',
+  host: '127.0.0.1',
   port: '55553',
   transport: 'https',
   servicePath: '/api/',
@@ -214,11 +214,14 @@ export function SettingsRpcView() {
   const [engineVersion, setEngineVersion] = useState<string | null>(null);
   const [canReconnect, setCanReconnect] = useState(false);
   const [activeProfile, setActiveProfile] = useState<RpcConnectionProfile | null>(null);
+  const [serviceStatus, setServiceStatus] = useState<{
+    installed: boolean; listening: boolean; port: number; ownership: 'nexus' | 'external' | 'none'; executable?: string | null;
+  } | null>(null);
   const [dbConnected, setDbConnected] = useState<boolean | null>(null);
   const [dbDriver, setDbDriver] = useState<string | null>(null);
   const [testingConnections, setTestingConnections] = useState(false);
   const [rpcActionBusy, setRpcActionBusy] = useState<
-    null | 'test' | 'connect' | 'reconnect' | 'disconnect'
+    null | 'test' | 'connect' | 'reconnect' | 'disconnect' | 'service-start' | 'service-stop'
   >(null);
   const [lastRpcTestSummary, setLastRpcTestSummary] = useState<{
     ok: boolean;
@@ -335,6 +338,10 @@ export function SettingsRpcView() {
   };
 
   useEffect(() => {
+    void refreshFrameworkService();
+  }, [rpcForm.port]);
+
+  useEffect(() => {
     let active = true;
     const loadInitialStatus = async () => {
       try {
@@ -431,6 +438,70 @@ export function SettingsRpcView() {
       autoReconnect: rpcForm.autoReconnect,
       retryIntervalSec: retryNum,
     };
+  };
+
+
+  const refreshFrameworkService = async () => {
+    try {
+      const response = await fetch(`/api/engine/service?port=${Number(rpcForm.port) || 55553}`, { cache: 'no-store' });
+      if (response.ok) setServiceStatus(await response.json());
+    } catch {
+      setServiceStatus(null);
+    }
+  };
+
+  const handleStartFrameworkService = async () => {
+    if (rpcForm.authMethod !== 'credentials' || !rpcForm.rpcUser.trim() || !rpcForm.rpcSecret) {
+      setFeedback({ tone: 'error', message: 'Enter the RPC username and password used by the local Framework daemon.' });
+      return;
+    }
+    setRpcActionBusy('service-start');
+    emitSettingsConsole('[*] Starting Nexus-managed Metasploit RPC service on 127.0.0.1…');
+    try {
+      const csrfHeaders = await resolveOptionalCsrfHeader();
+      const response = await fetch('/api/engine/service/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...csrfHeaders },
+        body: JSON.stringify({ port: Number(rpcForm.port) || 55553, username: rpcForm.rpcUser.trim(), password: rpcForm.rpcSecret }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? 'Could not start the local Framework service.');
+      setServiceStatus(payload);
+      const message = payload.ownership === 'external'
+        ? 'A Framework RPC service is already listening; Nexus left it untouched.'
+        : 'Framework RPC service is running under Nexus process supervision.';
+      setFeedback({ tone: 'success', message });
+      emitSettingsConsole(`[+] ${message}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Framework service start failed.';
+      setFeedback({ tone: 'error', message });
+      emitSettingsConsole(`[!] ${message}`);
+    } finally {
+      setRpcActionBusy(null);
+    }
+  };
+
+  const handleStopFrameworkService = async () => {
+    if (serviceStatus?.ownership !== 'nexus') return;
+    setRpcActionBusy('service-stop');
+    try {
+      const csrfHeaders = await resolveOptionalCsrfHeader();
+      const response = await fetch('/api/engine/service/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...csrfHeaders },
+        body: JSON.stringify({ port: Number(rpcForm.port) || 55553 }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? 'Could not stop the Nexus-managed service.');
+      setServiceStatus(payload);
+      setFeedback({ tone: 'success', message: 'Nexus-managed Framework service stopped.' });
+      emitSettingsConsole('[*] Nexus-managed Framework service stopped.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Framework service stop failed.';
+      setFeedback({ tone: 'error', message });
+    } finally {
+      setRpcActionBusy(null);
+    }
   };
 
   const handleTestRpc = async () => {
@@ -1107,6 +1178,40 @@ export function SettingsRpcView() {
                     <span className="font-mono text-mono-sm text-dark-on-surface-variant">
                       (retry interval: {rpcForm.retryIntervalSec}s)
                     </span>
+                  </div>
+                </div>
+
+                <div className="rounded border border-dark-outline-variant bg-dark-surface-container px-gutter-sm py-2.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-sm text-dark-on-surface">Local Framework Service</span>
+                    <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                      {serviceStatus?.ownership === 'nexus' ? 'NEXUS-MANAGED' : serviceStatus?.ownership === 'external' ? 'EXTERNAL SERVICE' : serviceStatus?.installed ? 'STOPPED' : 'NOT DETECTED'}
+                    </span>
+                  </div>
+                  <div className="font-body text-body-xs text-dark-on-surface-variant">
+                    {serviceStatus?.listening
+                      ? `Listening on 127.0.0.1:${serviceStatus.port}. ${serviceStatus.ownership === 'external' ? 'Nexus will not stop an externally managed process.' : 'Nexus owns this process.'}`
+                      : serviceStatus?.installed ? 'msfrpcd is installed but no local RPC listener is active.' : 'msfrpcd was not found in PATH on the backend host.'}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ToolButton
+                      variant="primary"
+                      onClick={() => void handleStartFrameworkService()}
+                      disabled={rpcActionBusy !== null || serviceStatus?.ownership === 'nexus'}
+                      className="py-1 px-2.5 text-label-sm"
+                    >
+                      {rpcActionBusy === 'service-start' ? 'Starting…' : 'Start Local Service'}
+                    </ToolButton>
+                    <ToolButton
+                      onClick={() => void handleStopFrameworkService()}
+                      disabled={rpcActionBusy !== null || serviceStatus?.ownership !== 'nexus'}
+                      className="py-1 px-2.5 text-label-sm"
+                    >
+                      {rpcActionBusy === 'service-stop' ? 'Stopping…' : 'Stop Managed Service'}
+                    </ToolButton>
+                    <ToolButton onClick={() => void refreshFrameworkService()} className="py-1 px-2.5 text-label-sm">
+                      Refresh
+                    </ToolButton>
                   </div>
                 </div>
 
