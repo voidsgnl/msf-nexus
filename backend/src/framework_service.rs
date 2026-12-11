@@ -48,24 +48,38 @@ pub enum FrameworkServiceError {
 impl std::fmt::Display for FrameworkServiceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidCredentials => write!(f, "A non-empty RPC username and password are required."),
+            Self::InvalidCredentials => {
+                write!(f, "A non-empty RPC username and password are required.")
+            }
             Self::InvalidPort => write!(f, "The RPC port must be between 1 and 65535."),
-            Self::NotInstalled => write!(f, "Metasploit's msfrpcd executable was not found in PATH."),
+            Self::NotInstalled => {
+                write!(f, "Metasploit's msfrpcd executable was not found in PATH.")
+            }
             Self::Spawn(_) => write!(f, "Metasploit RPC service could not be started."),
             Self::Exited => write!(f, "Metasploit RPC service exited during startup."),
-            Self::ReadinessTimeout => write!(f, "Metasploit RPC service did not become ready before the startup timeout."),
-            Self::Stop(_) => write!(f, "The Nexus-managed Metasploit RPC service could not be stopped."),
+            Self::ReadinessTimeout => write!(
+                f,
+                "Metasploit RPC service did not become ready before the startup timeout."
+            ),
+            Self::Stop(_) => write!(
+                f,
+                "The Nexus-managed Metasploit RPC service could not be stopped."
+            ),
         }
     }
 }
 
 impl FrameworkServiceManager {
     pub fn new() -> Self {
-        Self { child: Arc::new(Mutex::new(None)) }
+        Self {
+            child: Arc::new(Mutex::new(None)),
+        }
     }
 
     fn find_executable() -> Option<PathBuf> {
-        std::env::var_os("PATH").into_iter().flat_map(|paths| std::env::split_paths(&paths))
+        std::env::var_os("PATH")
+            .into_iter()
+            .flat_map(|paths| std::env::split_paths(&paths))
             .map(|dir| dir.join("msfrpcd"))
             .find(|path| path.is_file())
     }
@@ -76,7 +90,9 @@ impl FrameworkServiceManager {
         let mut owned_running = false;
         if let Some(child) = child_guard.as_mut() {
             match child.try_wait() {
-                Ok(Some(_)) | Err(_) => { child_guard.take(); }
+                Ok(Some(_)) | Err(_) => {
+                    child_guard.take();
+                }
                 Ok(None) => owned_running = true,
             }
         }
@@ -89,7 +105,13 @@ impl FrameworkServiceManager {
             executable: executable.map(|path| path.display().to_string()),
             listening,
             port,
-            ownership: if owned_running { "nexus" } else if listening { "external" } else { "none" },
+            ownership: if owned_running {
+                "nexus"
+            } else if listening {
+                "external"
+            } else {
+                "none"
+            },
             running: listening,
         }
     }
@@ -102,7 +124,9 @@ impl FrameworkServiceManager {
         username: &str,
         password: &SecretString,
     ) -> Result<FrameworkServiceStatus, FrameworkServiceError> {
-        if port == 0 { return Err(FrameworkServiceError::InvalidPort); }
+        if port == 0 {
+            return Err(FrameworkServiceError::InvalidPort);
+        }
         if username.trim().is_empty() || password.expose_secret().is_empty() {
             return Err(FrameworkServiceError::InvalidCredentials);
         }
@@ -114,7 +138,9 @@ impl FrameworkServiceManager {
                     drop(guard);
                     return Ok(self.status(port).await);
                 }
-                Ok(Some(_)) | Err(_) => { guard.take(); }
+                Ok(Some(_)) | Err(_) => {
+                    guard.take();
+                }
             }
         }
 
@@ -133,8 +159,10 @@ impl FrameworkServiceManager {
         let executable = Self::find_executable().ok_or(FrameworkServiceError::NotInstalled)?;
         let mut command = Command::new(executable);
         command
-            .arg("-a").arg("127.0.0.1")
-            .arg("-p").arg(port.to_string())
+            .arg("-a")
+            .arg("127.0.0.1")
+            .arg("-p")
+            .arg(port.to_string())
             .arg("-f")
             .env("MSF_RPC_USER", username.trim())
             .env("MSF_RPC_PASS", password.expose_secret())
@@ -177,7 +205,9 @@ impl FrameworkServiceManager {
 }
 
 impl Default for FrameworkServiceManager {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]
@@ -195,7 +225,10 @@ mod tests {
     #[tokio::test]
     async fn stop_without_owned_child_does_not_claim_or_kill_external_service() {
         let manager = FrameworkServiceManager::new();
-        let status = manager.stop(55_553).await.expect("stop should be idempotent");
+        let status = manager
+            .stop(55_553)
+            .await
+            .expect("stop should be idempotent");
         assert_eq!(status.ownership, "none");
     }
 }
