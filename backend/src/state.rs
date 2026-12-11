@@ -1332,6 +1332,7 @@ impl PivotStore {
         Ok(record)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_runtime(
         &self,
         workspace_id: &str,
