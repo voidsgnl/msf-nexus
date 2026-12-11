@@ -302,7 +302,10 @@ pub async fn generate(
     };
     let mut datastore = serde_json::Map::new();
     datastore.insert("LHOST".to_owned(), serde_json::json!(lhost));
-    datastore.insert("LPORT".to_owned(), serde_json::json!(body.lport.to_string()));
+    datastore.insert(
+        "LPORT".to_owned(),
+        serde_json::json!(body.lport.to_string()),
+    );
     match session.generate_payload(payload, datastore).await {
         Ok(result) => {
             // The Framework returns the raw artifact under different keys
@@ -313,9 +316,7 @@ pub async fn generate(
                 .cloned()
                 .unwrap_or(serde_json::Value::Null);
             let encoded = match &artifact {
-                serde_json::Value::String(text) => {
-                    base64_encode(text.as_bytes())
-                }
+                serde_json::Value::String(text) => base64_encode(text.as_bytes()),
                 serde_json::Value::Array(bytes) => {
                     let packed: Vec<u8> = bytes
                         .iter()
@@ -364,8 +365,7 @@ pub async fn generate(
 }
 
 fn base64_encode(input: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut output = String::with_capacity((input.len() + 2) / 3 * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
