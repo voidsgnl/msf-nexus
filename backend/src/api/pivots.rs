@@ -97,25 +97,45 @@ fn now_epoch_secs() -> u64 {
 }
 
 fn authenticated(state: &AppState, headers: &HeaderMap, csrf: bool) -> Result<String, StatusCode> {
-    let auth = state
-        .operator_auth
-        .as_ref()
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let cookie = headers
-        .get(header::COOKIE)
-        .and_then(|value| value.to_str().ok());
-    let session_id = session_cookie(cookie);
-    if csrf {
-        let supplied = headers
-            .get("x-csrf-token")
+    if let Some(auth) = state.operator_auth.as_ref() {
+        let cookie = headers
+            .get(header::COOKIE)
             .and_then(|value| value.to_str().ok());
-        auth.validate_csrf(session_id.as_deref(), supplied)
+        let session_id = session_cookie(cookie);
+        if csrf {
+            let supplied = headers
+                .get("x-csrf-token")
+                .and_then(|value| value.to_str().ok());
+            return auth
+                .validate_csrf(session_id.as_deref(), supplied)
+                .map(|session| session.role)
+                .map_err(|_| StatusCode::UNAUTHORIZED);
+        }
+        return auth
+            .validate(session_id.as_deref())
             .map(|session| session.role)
-            .map_err(|_| StatusCode::UNAUTHORIZED)
+            .map_err(|_| StatusCode::UNAUTHORIZED);
+    }
+
+    if std::env::var("NEXUS_REQUIRE_AUTH").is_ok_and(|value| value.eq_ignore_ascii_case("true")) {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let origin = headers
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let allowed = if let Ok(configured) = std::env::var("NEXUS_WEB_ORIGIN") {
+        origin == configured
     } else {
-        auth.validate(session_id.as_deref())
-            .map(|session| session.role)
-            .map_err(|_| StatusCode::UNAUTHORIZED)
+        origin.starts_with("http://localhost:")
+            || origin.starts_with("https://localhost:")
+            || origin.starts_with("http://127.0.0.1:")
+            || origin.starts_with("https://127.0.0.1:")
+    };
+    if allowed {
+        Ok("operator".to_owned())
+    } else {
+        Err(StatusCode::FORBIDDEN)
     }
 }
 
