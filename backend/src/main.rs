@@ -35,7 +35,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             if active.is_empty() {
                 continue;
             }
-            let Some(session) = worker_state.engine.session.as_ref() else {
+            let Some(session) = worker_state.engine.session() else {
                 continue;
             };
             let live_jobs = match session.jobs().await {

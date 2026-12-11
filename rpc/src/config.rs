@@ -65,7 +65,78 @@ impl RpcConfig {
         Ok(config)
     }
 
+    /// Construct a validated RPC configuration from discrete runtime fields.
+    pub fn from_parts(
+        transport: &str,
+        host: &str,
+        port: u16,
+        service_path: &str,
+        protocol: RpcProtocol,
+        timeout: Duration,
+    ) -> RpcResult<Self> {
+        let scheme = transport.trim().to_ascii_lowercase();
+        if scheme != "https" && scheme != "http" {
+            return Err(RpcError::Configuration(
+                "RPC transport must be https or http.".into(),
+            ));
+        }
+
+        let host_trimmed = host.trim();
+        if host_trimmed.is_empty()
+            || host_trimmed.len() > 253
+            || host_trimmed.chars().any(|c| {
+                c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '@' | '?' | '#')
+            })
+        {
+            return Err(RpcError::Configuration(
+                "RPC host must be a valid hostname or IP address.".into(),
+            ));
+        }
+
+        if port == 0 {
+            return Err(RpcError::Configuration(
+                "RPC port must be between 1 and 65535.".into(),
+            ));
+        }
+
+        let path_trimmed = service_path.trim();
+        let normalized_path = if path_trimmed.is_empty() {
+            "/api/"
+        } else {
+            path_trimmed
+        };
+        if !normalized_path.starts_with('/')
+            || normalized_path == "/"
+            || normalized_path
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '?' | '#'))
+        {
+            return Err(RpcError::Configuration(
+                "RPC service path must begin with / (for example /api/).".into(),
+            ));
+        }
+
+        let formatted_host =
+            if host_trimmed.contains(':') && !host_trimmed.starts_with('[') {
+                format!("[{host_trimmed}]")
+            } else {
+                host_trimmed.to_owned()
+            };
+
+        let raw_url = format!("{scheme}://{formatted_host}:{port}{normalized_path}");
+        let endpoint = Url::parse(&raw_url)
+            .map_err(|_| RpcError::Configuration("RPC endpoint parameters are invalid.".into()))?;
+
+        Self::new(endpoint, protocol, timeout)
+    }
+
     pub fn new(endpoint: Url, protocol: RpcProtocol, timeout: Duration) -> RpcResult<Self> {
+        if is_blocked_metadata_or_unspecified(&endpoint) {
+            return Err(RpcError::Configuration(
+                "RPC endpoint cannot target unspecified or link-local metadata addresses.".into(),
+            ));
+        }
+
         match endpoint.scheme() {
             "https" => {}
             "http" if is_loopback(&endpoint) => {}
@@ -110,6 +181,25 @@ impl RpcConfig {
             timeout,
             ca_cert_path: None,
         })
+    }
+}
+
+fn is_blocked_metadata_or_unspecified(endpoint: &Url) -> bool {
+    match endpoint.host() {
+        Some(Host::Ipv4(address)) => address.is_link_local() || address.is_unspecified(),
+        Some(Host::Ipv6(address)) => {
+            let segments = address.segments();
+            address.is_unspecified()
+                || (segments[0] & 0xffc0) == 0xfe80
+                || segments == [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254]
+        }
+        Some(Host::Domain(host)) => {
+            let normalized = host.trim_end_matches('.').to_ascii_lowercase();
+            normalized == "metadata.google.internal"
+                || normalized == "metadata"
+                || normalized.ends_with(".metadata.google.internal")
+        }
+        None => true,
     }
 }
 

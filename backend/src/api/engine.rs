@@ -1,17 +1,26 @@
 //! Framework engine status and explicit RPC session recovery endpoints.
 
+use std::{sync::Arc, time::{Duration, Instant}};
+
 use axum::{
     Json,
     extract::State,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use msf_nexus_rpc::{
+    RpcConfig, RpcError, RpcProtocol,
+    auth::session::FrameworkSession,
+    client::RpcClient,
+    transport::msgpack::MessagePackTransport,
+};
+use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
     auth::session_cookie,
-    state::{AppState, EngineMode},
+    state::{AppState, EngineMode, RpcConnectionProfile},
 };
 
 #[derive(Debug, Serialize)]
@@ -27,6 +36,75 @@ pub struct EngineInventoryResponse {
     items: Value,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpcConnectRequest {
+    pub host: String,
+    pub port: u16,
+    #[serde(default = "default_transport")]
+    pub transport: String,
+    #[serde(default = "default_service_path")]
+    pub service_path: String,
+    #[serde(default = "default_protocol")]
+    pub protocol: String,
+    #[serde(default = "default_timeout_ms")]
+    pub timeout_ms: u64,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub token: String,
+    #[serde(default = "default_connection_mode")]
+    pub connection_mode: String,
+    #[serde(default = "default_true")]
+    pub auto_reconnect: bool,
+    #[serde(default = "default_retry_interval")]
+    pub retry_interval_sec: u32,
+}
+
+fn default_transport() -> String {
+    "https".to_owned()
+}
+fn default_service_path() -> String {
+    "/api/".to_owned()
+}
+fn default_protocol() -> String {
+    "msgpack".to_owned()
+}
+fn default_timeout_ms() -> u64 {
+    15_000
+}
+fn default_connection_mode() -> String {
+    "websocket".to_owned()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_retry_interval() -> u32 {
+    5
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineConnectionResponse {
+    pub service: &'static str,
+    pub status: &'static str,
+    pub version: Option<Value>,
+    pub can_reconnect: bool,
+    pub profile: Option<RpcConnectionProfile>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineTestResponse {
+    pub ok: bool,
+    pub status: &'static str,
+    pub latency_ms: u64,
+    pub version: Option<Value>,
+    pub message: String,
+}
+
 fn status_response(status: &'static str, version: Option<Value>) -> EngineStatusResponse {
     EngineStatusResponse {
         service: "metasploit-framework",
@@ -35,11 +113,18 @@ fn status_response(status: &'static str, version: Option<Value>) -> EngineStatus
     }
 }
 
+fn now_epoch_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
 fn operator_session(
     state: &AppState,
     headers: &HeaderMap,
     require_csrf: bool,
-) -> Result<(), StatusCode> {
+) -> Result<String, StatusCode> {
     let auth = state
         .operator_auth
         .as_ref()
@@ -54,13 +139,97 @@ fn operator_session(
             .get("x-csrf-token")
             .and_then(|value| value.to_str().ok());
         auth.validate_csrf(session_id.as_deref(), csrf)
-            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+            .map(|session| session.role)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     } else {
         auth.validate(session_id.as_deref())
-            .map_err(|_| StatusCode::UNAUTHORIZED)?;
+            .map(|session| session.role)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
+    }
+}
+
+fn build_candidate_config(
+    request: &RpcConnectRequest,
+    max_timeout_ms: u64,
+) -> Result<(RpcConfig, String, String), String> {
+    let protocol_str = request.protocol.trim().to_ascii_lowercase();
+    if protocol_str != "msgpack" {
+        return Err(
+            "Only the MessagePack RPC protocol (msgpack) is supported for live connections."
+                .to_owned(),
+        );
     }
 
-    Ok(())
+    let clamped_timeout = request.timeout_ms.clamp(1_000, max_timeout_ms);
+    let config = RpcConfig::from_parts(
+        &request.transport,
+        &request.host,
+        request.port,
+        &request.service_path,
+        RpcProtocol::MessagePack,
+        Duration::from_millis(clamped_timeout),
+    )
+    .map_err(|error| match error {
+        RpcError::Configuration(msg) => msg,
+        _ => "Invalid RPC endpoint configuration.".to_owned(),
+    })?;
+
+    let connection_mode = match request.connection_mode.trim().to_ascii_lowercase().as_str() {
+        "polling" => "polling".to_owned(),
+        _ => "websocket".to_owned(),
+    };
+    let normalized_path = config.endpoint.path().to_owned();
+    Ok((config, normalized_path, connection_mode))
+}
+
+fn classify_rpc_error(error: &RpcError) -> (&'static str, &'static str) {
+    match error {
+        RpcError::Authentication => (
+            "unauthenticated",
+            "Framework RPC authentication failed. Verify the username/password or auth token.",
+        ),
+        RpcError::Timeout => (
+            "unavailable",
+            "Framework RPC endpoint timed out. Verify host, port, and firewall reachability.",
+        ),
+        RpcError::Configuration(_) => (
+            "invalid_config",
+            "Invalid RPC endpoint configuration.",
+        ),
+        RpcError::Protocol(_) | RpcError::Decode(_) => (
+            "unavailable",
+            "Endpoint responded but did not speak Metasploit MessagePack RPC.",
+        ),
+        RpcError::Transport(_) | RpcError::Framework(_) => (
+            "unavailable",
+            "Could not reach the configured Framework RPC endpoint.",
+        ),
+    }
+}
+
+async fn probe_engine_status(state: &AppState) -> (&'static str, Option<Value>) {
+    match state.engine.mode() {
+        EngineMode::NotConfigured => ("not_configured", None),
+        EngineMode::UnsupportedProtocol => ("unsupported_protocol", None),
+        EngineMode::Configured => match state.engine.session() {
+            None => ("unauthenticated", None),
+            Some(session) => {
+                if !session.is_authenticated().await {
+                    ("unauthenticated", None)
+                } else {
+                    match session.version().await {
+                        Ok(version) => ("connected", Some(version)),
+                        Err(_) => {
+                            // Do not serialize raw RPC errors: they may contain
+                            // endpoint or remote-service details.
+                            tracing::warn!("Framework RPC version check failed");
+                            ("unavailable", None)
+                        }
+                    }
+                }
+            }
+        },
+    }
 }
 
 pub async fn status(
@@ -68,31 +237,311 @@ pub async fn status(
     headers: HeaderMap,
 ) -> Result<Json<EngineStatusResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
+    let (status, version) = probe_engine_status(&state).await;
+    Ok(Json(status_response(status, version)))
+}
 
-    let response = match state.engine.mode {
-        EngineMode::NotConfigured => status_response("not_configured", None),
-        EngineMode::UnsupportedProtocol => status_response("unsupported_protocol", None),
-        EngineMode::Configured => match &state.engine.session {
-            None => status_response("unauthenticated", None),
-            Some(session) => {
-                if !session.is_authenticated().await {
-                    status_response("unauthenticated", None)
-                } else {
-                    match session.version().await {
-                        Ok(version) => status_response("connected", Some(version)),
-                        Err(_) => {
-                            // Do not serialize raw RPC errors: they may contain
-                            // endpoint or remote-service details.
-                            tracing::warn!("Framework RPC version check failed");
-                            status_response("unavailable", None)
-                        }
-                    }
-                }
-            }
-        },
+/// Inspect active runtime RPC connection status and non-secret profile metadata.
+pub async fn connection_info(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineConnectionResponse>, StatusCode> {
+    operator_session(&state, &headers, false)?;
+    let (status, version) = probe_engine_status(&state).await;
+    let profile = state.engine.profile().or_else(|| {
+        state
+            .engine_connections
+            .as_ref()
+            .and_then(|store| store.get().ok().flatten())
+            .map(|mut saved| {
+                saved.source = "saved".to_owned();
+                saved
+            })
+    });
+
+    Ok(Json(EngineConnectionResponse {
+        service: "metasploit-framework",
+        status,
+        version,
+        can_reconnect: state.engine.has_credentials(),
+        profile,
+    }))
+}
+
+/// Test a candidate Framework RPC endpoint without altering the active runtime connection.
+pub async fn test_connection(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<RpcConnectRequest>,
+) -> Response {
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    let started = Instant::now();
+    let (config, _path, _mode) = match build_candidate_config(&body, 15_000) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(EngineTestResponse {
+                    ok: false,
+                    status: "invalid_config",
+                    latency_ms: started.elapsed().as_millis() as u64,
+                    version: None,
+                    message,
+                }),
+            )
+                .into_response();
+        }
     };
 
-    Ok(Json(response))
+    let username = body.username.trim();
+    let password = body.password.as_str();
+    let token = body.token.trim();
+
+    if token.is_empty() && (username.is_empty() || password.is_empty()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(EngineTestResponse {
+                ok: false,
+                status: "invalid_config",
+                latency_ms: started.elapsed().as_millis() as u64,
+                version: None,
+                message: "Provide either an RPC username and password, or an RPC auth token."
+                    .to_owned(),
+            }),
+        )
+            .into_response();
+    }
+
+    let transport = match MessagePackTransport::new(config) {
+        Ok(t) => t,
+        Err(error) => {
+            let (status, message) = classify_rpc_error(&error);
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(EngineTestResponse {
+                    ok: false,
+                    status,
+                    latency_ms: started.elapsed().as_millis() as u64,
+                    version: None,
+                    message: message.to_owned(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    let client = Arc::new(RpcClient::new(Arc::new(transport)));
+    let session = if !token.is_empty() {
+        FrameworkSession::with_existing_token(client, SecretString::new(token.to_owned().into()))
+    } else {
+        let candidate = FrameworkSession::new(client);
+        if let Err(error) = candidate.login(username.to_owned(), password.to_owned()).await {
+            let (status, message) = classify_rpc_error(&error);
+            return (
+                StatusCode::OK,
+                Json(EngineTestResponse {
+                    ok: false,
+                    status,
+                    latency_ms: started.elapsed().as_millis() as u64,
+                    version: None,
+                    message: message.to_owned(),
+                }),
+            )
+                .into_response();
+        }
+        candidate
+    };
+
+    let version_result = session.version().await;
+    if token.is_empty() {
+        // Release ephemeral login token created exclusively for this test probe.
+        let _ = session.logout().await;
+    }
+
+    match version_result {
+        Ok(version) => Json(EngineTestResponse {
+            ok: true,
+            status: "connected",
+            latency_ms: started.elapsed().as_millis() as u64,
+            version: Some(version),
+            message: "Verified Framework RPC handshake and core.version response.".to_owned(),
+        })
+        .into_response(),
+        Err(error) => {
+            let (status, message) = classify_rpc_error(&error);
+            Json(EngineTestResponse {
+                ok: false,
+                status,
+                latency_ms: started.elapsed().as_millis() as u64,
+                version: None,
+                message: message.to_owned(),
+            })
+            .into_response()
+        }
+    }
+}
+
+/// Validate, authenticate, and hot-swap the active server-side Framework RPC connection.
+pub async fn connect(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<RpcConnectRequest>,
+) -> Response {
+    let role = match operator_session(&state, &headers, true) {
+        Ok(role) => role,
+        Err(status) => return status.into_response(),
+    };
+    if role != "operator" {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    let (config, normalized_path, connection_mode) = match build_candidate_config(&body, 120_000) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": message }))).into_response();
+        }
+    };
+
+    let username = body.username.trim().to_owned();
+    let password = body.password.clone();
+    let token = body.token.trim().to_owned();
+
+    if token.is_empty() && (username.is_empty() || password.is_empty()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": "Provide either an RPC username and password, or an RPC auth token."
+            })),
+        )
+            .into_response();
+    }
+
+    let endpoint_host = config.endpoint.host_str().unwrap_or(body.host.trim()).to_owned();
+    let endpoint_port = config.endpoint.port_or_known_default().unwrap_or(body.port);
+    let endpoint_transport = config.endpoint.scheme().to_owned();
+    let timeout_ms = config.timeout.as_millis() as u64;
+
+    let transport = match MessagePackTransport::new(config) {
+        Ok(t) => t,
+        Err(error) => {
+            let (_status, message) = classify_rpc_error(&error);
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": message }))).into_response();
+        }
+    };
+
+    let client = Arc::new(RpcClient::new(Arc::new(transport)));
+    let (session, stored_credentials, auth_mode) = if !token.is_empty() {
+        (
+            Arc::new(FrameworkSession::with_existing_token(
+                client,
+                SecretString::new(token.into()),
+            )),
+            None,
+            "token",
+        )
+    } else {
+        let candidate = Arc::new(FrameworkSession::new(client));
+        if let Err(error) = candidate.login(username.clone(), password.clone()).await {
+            let (status, message) = classify_rpc_error(&error);
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": message, "status": status })),
+            )
+                .into_response();
+        }
+        (
+            candidate,
+            Some((username.clone(), SecretString::new(password.into()))),
+            "credentials",
+        )
+    };
+
+    let version = match session.version().await {
+        Ok(version) => version,
+        Err(error) => {
+            if auth_mode == "credentials" {
+                let _ = session.logout().await;
+            }
+            let (status, message) = classify_rpc_error(&error);
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": message, "status": status })),
+            )
+                .into_response();
+        }
+    };
+
+    let now = now_epoch_secs();
+    let profile = RpcConnectionProfile {
+        host: endpoint_host,
+        port: endpoint_port,
+        transport: endpoint_transport,
+        service_path: normalized_path,
+        protocol: "msgpack".to_owned(),
+        timeout_ms,
+        username,
+        connection_mode,
+        auto_reconnect: body.auto_reconnect,
+        retry_interval_sec: body.retry_interval_sec.clamp(2, 300),
+        auth_mode: auth_mode.to_owned(),
+        source: "runtime".to_owned(),
+        connected_at: Some(now),
+        updated_at: now,
+    };
+
+    if let Some(store) = state.engine_connections.as_ref()
+        && let Err(error) = store.save(&profile)
+    {
+        tracing::warn!(error = %error, "Could not persist non-secret RPC profile metadata");
+    }
+
+    let previous = state
+        .engine
+        .swap_connection(session, stored_credentials, profile.clone());
+    if let Some(old_session) = previous {
+        let _ = old_session.logout().await;
+    }
+
+    tracing::info!("Active Framework RPC connection updated at runtime");
+    Json(EngineConnectionResponse {
+        service: "metasploit-framework",
+        status: "connected",
+        version: Some(version),
+        can_reconnect: state.engine.has_credentials(),
+        profile: Some(profile),
+    })
+    .into_response()
+}
+
+/// Gracefully disconnect the active Framework RPC session and clear server-side credentials.
+pub async fn disconnect(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EngineConnectionResponse>, StatusCode> {
+    let role = operator_session(&state, &headers, true)?;
+    if role != "operator" {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    if let Some(previous) = state.engine.disconnect() {
+        let _ = previous.logout().await;
+    }
+
+    tracing::info!("Active Framework RPC session disconnected by operator");
+    Ok(Json(EngineConnectionResponse {
+        service: "metasploit-framework",
+        status: "not_configured",
+        version: None,
+        can_reconnect: false,
+        profile: state.engine.profile(),
+    }))
 }
 
 /// Explicitly obtain a fresh Framework RPC token and verify the connection.
@@ -101,10 +550,14 @@ pub async fn reconnect(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<EngineStatusResponse>, StatusCode> {
-    operator_session(&state, &headers, true)?;
+    let role = operator_session(&state, &headers, true)?;
+    if role != "operator" {
+        return Err(StatusCode::FORBIDDEN);
+    }
 
-    if state.engine.mode != EngineMode::Configured {
-        let status = match state.engine.mode {
+    let mode = state.engine.mode();
+    if mode != EngineMode::Configured {
+        let status = match mode {
             EngineMode::NotConfigured => "not_configured",
             EngineMode::UnsupportedProtocol => "unsupported_protocol",
             EngineMode::Configured => unreachable!(),
@@ -117,7 +570,7 @@ pub async fn reconnect(
         return Ok(Json(status_response("unavailable", None)));
     }
 
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return Ok(Json(status_response("unavailable", None)));
     };
 
@@ -136,7 +589,7 @@ pub async fn sessions(
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
 
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return Err(StatusCode::UNAUTHORIZED);
     };
     if !session.is_authenticated().await {
@@ -161,7 +614,7 @@ pub async fn jobs(
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
 
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return Err(StatusCode::UNAUTHORIZED);
     };
     if !session.is_authenticated().await {
@@ -186,7 +639,7 @@ pub async fn inventory(State(state): State<AppState>, headers: HeaderMap) -> Res
         return status.into_response();
     }
 
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     if !session.is_authenticated().await {
@@ -219,7 +672,7 @@ pub async fn hosts(
 ) -> Result<Json<EngineInventoryResponse>, StatusCode> {
     operator_session(&state, &headers, false)?;
 
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return Err(StatusCode::UNAUTHORIZED);
     };
     if !session.is_authenticated().await {
@@ -246,8 +699,7 @@ pub async fn credentials(
     operator_session(&state, &headers, false)?;
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     if !session.is_authenticated().await {
         return Err(StatusCode::UNAUTHORIZED);
@@ -270,8 +722,7 @@ pub async fn loot(
     operator_session(&state, &headers, false)?;
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     if !session.is_authenticated().await {
         return Err(StatusCode::UNAUTHORIZED);
@@ -295,8 +746,7 @@ pub async fn stop_session(
 
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let inventory = session
         .sessions()
@@ -331,8 +781,7 @@ pub async fn session_read(
     operator_session(&state, &headers, false)?;
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let result = session
         .session_interactive_read(session_id)
@@ -357,8 +806,7 @@ pub async fn session_write(
     }
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let inventory = session
         .sessions()
@@ -389,8 +837,7 @@ pub async fn job_info(
     }
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let result = session
         .job_info(&job_id)
@@ -430,8 +877,7 @@ pub async fn stop_job(
     }
     let session = state
         .engine
-        .session
-        .as_ref()
+        .session()
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let jobs = session.jobs().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
     if jobs.get(job_id.as_str()).is_none() && jobs.get(format!("job_{job_id}").as_str()).is_none() {
@@ -490,5 +936,33 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn connect_and_disconnect_reject_requests_without_operator_session() {
+        let connect_res = router(AppState::new(EngineRuntime::not_configured()))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/engine/connect")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(connect_res.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        let disconnect_res = router(AppState::new(EngineRuntime::not_configured()))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/engine/disconnect")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(disconnect_res.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 }

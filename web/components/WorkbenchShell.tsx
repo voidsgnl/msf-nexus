@@ -156,9 +156,14 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
     };
 
     void loadEngineStatus();
+    const onRpcChange = () => {
+      void loadEngineStatus();
+    };
+    window.addEventListener('nexus-rpc-connection-changed', onRpcChange);
     const interval = window.setInterval(loadEngineStatus, 15000);
     return () => {
       active = false;
+      window.removeEventListener('nexus-rpc-connection-changed', onRpcChange);
       window.clearInterval(interval);
     };
   }, []);

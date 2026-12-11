@@ -105,7 +105,7 @@ pub async fn catalog(
         )
             .into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session.module_list(&module_type).await {
@@ -127,7 +127,7 @@ pub async fn info(
     if let Err((status, message)) = validate_request(&body) {
         return (status, Json(serde_json::json!({"error": message}))).into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session.module_info(&body.module_type, &body.name).await {
@@ -147,7 +147,7 @@ pub async fn options(
     if let Err((status, message)) = validate_request(&body) {
         return (status, Json(serde_json::json!({"error": message}))).into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session.module_options(&body.module_type, &body.name).await {
@@ -176,7 +176,7 @@ pub async fn check(
     if let Err((status, message)) = validate_request(&body) {
         return (status, Json(serde_json::json!({"error": message}))).into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session
@@ -208,7 +208,7 @@ pub async fn execute(
     if let Err((status, message)) = validate_request(&body) {
         return (status, Json(serde_json::json!({"error": message}))).into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session
@@ -259,7 +259,7 @@ pub async fn compatible_payloads(
         )
             .into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let result = match body.target {
@@ -293,7 +293,7 @@ pub async fn results(
         )
             .into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session.module_results(&body.uuid).await {
@@ -320,7 +320,7 @@ pub async fn ack(
         )
             .into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     match session.module_ack(&body.uuid).await {

@@ -333,19 +333,22 @@ export function DashboardView() {
   }, [workspace]);
 
   const reconnectFramework = async () => {
-    if (!csrfToken || reconnecting) return;
+    if (reconnecting) return;
     setReconnecting(true);
     setEngineMessage(null);
 
     try {
+      const headers: Record<string, string> = {};
+      if (csrfToken) headers['x-csrf-token'] = csrfToken;
       const response = await fetch('/api/engine/reconnect', {
         method: 'POST',
-        headers: { 'x-csrf-token': csrfToken },
+        headers,
         cache: 'no-store',
       });
       const payload = (await response.json()) as EngineStatusPayload;
       if (!response.ok) throw new Error('Framework session recovery request failed.');
       setEngineStatus(payload);
+      window.dispatchEvent(new CustomEvent('nexus-rpc-connection-changed'));
       setEngineMessage(
         payload.status === 'connected'
           ? 'Framework connection restored and verified.'
@@ -960,11 +963,17 @@ export function DashboardView() {
             )}
           </div>
 
-          <div className="flex justify-end pt-1">
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Link
+              href="/settings"
+              className="inline-flex items-center gap-1.5 rounded border border-dark-outline-variant bg-dark-surface-container-highest px-2.5 py-1 font-label text-label-sm text-dark-on-surface hover:border-dark-primary/50 hover:text-dark-primary transition-colors"
+            >
+              Manage RPC
+            </Link>
             <ToolButton
               icon={<RefreshCw className={`w-3 h-3 ${reconnecting ? 'animate-spin' : ''}`} aria-hidden="true" />}
               onClick={reconnectFramework}
-              disabled={!csrfToken || reconnecting || engineStatus?.status === 'not_configured'}
+              disabled={reconnecting || engineStatus?.status === 'not_configured'}
               className="py-1 text-label-sm"
             >
               {reconnecting ? 'Reconnecting' : 'Reconnect'}

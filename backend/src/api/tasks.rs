@@ -251,7 +251,7 @@ pub async fn list(
         Ok(rows) => rows,
         Err(status) => return status.into_response(),
     };
-    let live_jobs = if let Some(session) = state.engine.session.clone() {
+    let live_jobs = if let Some(session) = state.engine.session() {
         if session.is_authenticated().await {
             session.jobs().await.unwrap_or_else(|_| json!({}))
         } else {
@@ -348,7 +348,7 @@ pub async fn schedule(
 }
 
 async fn dispatch(state: AppState, workspace_id: String, task_id: String) {
-    let Some(session) = state.engine.session.clone() else {
+    let Some(session) = state.engine.session() else {
         return;
     };
     if !session.is_authenticated().await {
@@ -806,7 +806,7 @@ pub async fn action(
             );
         }
         "stop" if status == "running" => {
-            let Some(session) = state.engine.session.as_ref() else {
+            let Some(session) = state.engine.session() else {
                 return StatusCode::UNAUTHORIZED.into_response();
             };
             if let Some(id) = job_id.as_deref() {
@@ -878,7 +878,7 @@ pub async fn action(
         }
     }
 
-    let jobs_l = match state.engine.session.as_ref() {
+    let jobs_l = match state.engine.session() {
         Some(session) => session.jobs().await.unwrap_or_else(|_| json!({})),
         None => json!({}),
     };
@@ -1017,7 +1017,7 @@ pub async fn controls(
         return status.into_response();
     }
     // The synchronous database helper has returned before any RPC await.
-    let jobs_l = if let Some(session) = state.engine.session.clone() {
+    let jobs_l = if let Some(session) = state.engine.session() {
         session.jobs().await.unwrap_or_else(|_| json!({}))
     } else {
         json!({})

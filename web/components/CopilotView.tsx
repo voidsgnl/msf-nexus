@@ -58,15 +58,19 @@ const SLASH_STARTERS = [
   },
   {
     label: 'Suggest Modules',
-    prompt: '/suggest modules — Map open ports and services in this workspace to safe Metasploit scanners.',
+    prompt: '/suggest smb rdp http — Map open services to safe Metasploit scanners and checks.',
   },
   {
-    label: 'Review Active Sessions',
-    prompt: '/triage sessions — Summarize active sessions and suggest read-only post-enumeration checks.',
+    label: 'Triage Sessions & Logs',
+    prompt: '/triage sessions — Summarize active sessions and read-only post-enumeration checks.',
   },
   {
-    label: 'Draft Resource Script',
-    prompt: '/draft rc — Draft a clean msfconsole resource command sequence with Safe Mode checks.',
+    label: 'Pivot Playbook',
+    prompt: '/pivot — Draft autoroute and loopback SOCKS5 proxy commands.',
+  },
+  {
+    label: 'Command Reference',
+    prompt: '/help',
   },
 ];
 
@@ -113,8 +117,9 @@ export function CopilotView() {
   const [consoleDraft, setConsoleDraft] = useState('');
   const [activeDraftModule, setActiveDraftModule] = useState<string | null>(null);
 
-  const [modelConfigured, setModelConfigured] = useState<boolean | null>(null);
-  const [modelName, setModelName] = useState('gemini-4-hydrogen');
+  const [modelConfigured, setModelConfigured] = useState<boolean>(true);
+  const [modelName, setModelName] = useState('Nexus-Rules v1 (Local / Offline)');
+  const [engineSource, setEngineSource] = useState<string>('local-rule-engine');
   const [reasoningDepth, setReasoningDepth] = useState<'low' | 'medium' | 'high'>('medium');
   const [includeInventoryContext, setIncludeInventoryContext] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -130,12 +135,17 @@ export function CopilotView() {
       try {
         const res = await fetch('/api/copilot', { cache: 'no-store' });
         if (!res.ok) return;
-        const payload = (await res.json()) as { configured?: boolean; model?: string };
+        const payload = (await res.json()) as {
+          configured?: boolean;
+          model?: string;
+          source?: string;
+        };
         if (!active) return;
-        setModelConfigured(Boolean(payload.configured));
+        setModelConfigured(payload.configured ?? true);
         if (payload.model) setModelName(payload.model);
+        if (payload.source) setEngineSource(payload.source);
       } catch {
-        if (active) setModelConfigured(null);
+        if (active) setModelConfigured(false);
       }
     };
     void probeCopilotHealth();
@@ -180,6 +190,7 @@ export function CopilotView() {
   const avgLatencyLabel = useMemo(() => {
     if (latencyHistoryMs.length === 0) return null;
     const avg = latencyHistoryMs.reduce((a, b) => a + b, 0) / latencyHistoryMs.length;
+    if (avg < 1000) return `${Math.max(1, Math.round(avg))}ms`;
     return `${(avg / 1000).toFixed(1)}s`;
   }, [latencyHistoryMs]);
 
@@ -263,6 +274,7 @@ export function CopilotView() {
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         model?: string;
+        source?: string;
         latencyMs?: number;
         reply?: string;
         consoleDraft?: string;
@@ -278,11 +290,12 @@ export function CopilotView() {
         setLatencyHistoryMs((prev) => [...prev, payload.latencyMs as number]);
       }
       if (payload.model) setModelName(payload.model);
+      if (payload.source) setEngineSource(payload.source);
       setModelConfigured(true);
 
       const assistantMsg = buildChatMessage(
         'assistant',
-        payload.reply?.trim() || 'No response body returned by the model.',
+        payload.reply?.trim() || 'No response body returned by the rule engine.',
         {
           followUps: Array.isArray(payload.quickFollowUps) ? payload.quickFollowUps : [],
           consoleDraft: payload.consoleDraft?.trim() || '',
@@ -399,7 +412,7 @@ export function CopilotView() {
     <main className="flex-1 px-gutter-lg pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md bg-dark-background min-w-0">
       <PageHeader
         title="AI Copilot"
-        subtitle="Built-in LLM assistance for context-aware module suggestion, log analysis, and safe command drafting"
+        subtitle="Built-in local rule-based assistance for context-aware module suggestion, log analysis, and safe command drafting"
         actions={
           <>
             <ToolButton
@@ -426,7 +439,7 @@ export function CopilotView() {
 
       {settingsOpen && (
         <Panel
-          title="Copilot Model & Context Controls"
+          title="Copilot Rule Engine & Context Controls"
           icon={<SlidersHorizontal className="w-4 h-4 text-dark-primary" aria-hidden="true" />}
           headerRight={
             <button
@@ -441,7 +454,7 @@ export function CopilotView() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md pt-1">
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-dark-on-surface-variant">
-                Reasoning Depth ({modelName})
+                Rule Evaluation Depth ({modelName})
               </span>
               <select
                 value={reasoningDepth}
@@ -450,9 +463,9 @@ export function CopilotView() {
                 }
                 className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface outline-none focus:border-dark-primary"
               >
-                <option value="low">Low Latency (Quick Suggestions)</option>
-                <option value="medium">Balanced Reasoning (Default)</option>
-                <option value="high">Deep Reasoning (Multi-Step Analysis)</option>
+                <option value="low">Strict Check-Only (Top 2 Matches)</option>
+                <option value="medium">Balanced Playbook (Default)</option>
+                <option value="high">Deep Audit (Up to 6 Modules)</option>
               </select>
             </label>
 
@@ -515,22 +528,10 @@ export function CopilotView() {
         <StatCard
           title="Context-Aware Model"
           icon={<Cpu className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />}
-          value={modelName}
+          value={<span className="text-[20px] leading-7 block truncate">Nexus-Rules (Local)</span>}
           badge={
-            <StatusPill
-              tone={
-                modelConfigured === null
-                  ? 'neutral'
-                  : modelConfigured
-                    ? 'success'
-                    : 'warning'
-              }
-            >
-              {modelConfigured === null
-                ? 'Checking'
-                : modelConfigured
-                  ? 'Ready'
-                  : 'Key Missing'}
+            <StatusPill tone={modelConfigured ? 'success' : 'warning'}>
+              {modelConfigured ? 'Ready' : 'Offline'}
             </StatusPill>
           }
           caption={`Context: ${hosts.length} hosts, ${activeSessions.length} sessions`}
@@ -561,7 +562,11 @@ export function CopilotView() {
               aria-hidden="true"
             />
           }
-          value={safeMode ? 'Enforced (Guardrails Active)' : 'Standard Mode'}
+          value={
+            <span className="text-[20px] leading-7 block truncate">
+              {safeMode ? 'Enforced (Guardrails)' : 'Standard Mode'}
+            </span>
+          }
           caption={
             safeMode
               ? 'Blocking unverified destructive commands'
@@ -570,13 +575,13 @@ export function CopilotView() {
         />
 
         <StatCard
-          title="Session Prompt Metrics"
+          title="Rule Engine Metrics"
           icon={<Zap className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />}
-          value={avgLatencyLabel ? `${avgLatencyLabel} Avg Response` : `${userTurnCount} Turns`}
+          value={avgLatencyLabel ? `${avgLatencyLabel} Avg` : `${userTurnCount} Turns`}
           caption={
             avgLatencyLabel
-              ? `${userTurnCount} prompt${userTurnCount === 1 ? '' : 's'} · Server-side Gemini API`
-              : 'No prompts sent in current session yet'
+              ? `${userTurnCount} prompt${userTurnCount === 1 ? '' : 's'} · Zero external calls`
+              : `${engineSource === 'rust-backend' ? 'Rust backend rules' : 'Local backend rules'} · Zero data leakage`
           }
         />
       </section>
@@ -602,7 +607,7 @@ export function CopilotView() {
                 </span>
               </div>
               <StatusPill tone={safeMode ? 'success' : 'warning'}>
-                {safeMode ? 'Safe Guardrails Active' : 'Standard Confirmation'}
+                {safeMode ? 'Local Mode · Safe Guardrails Active' : 'Local Mode · Standard Confirmation'}
               </StatusPill>
             </div>
 
@@ -629,19 +634,13 @@ export function CopilotView() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-headline text-title-sm text-dark-on-surface">
-                        Ready for workspace analysis
+                        Local rule-based Copilot ready
                       </div>
                       <p className="font-body text-body-sm text-dark-on-surface-variant mt-1">
                         {hosts.length > 0
                           ? `Grounded in ${hosts.length} live host(s), ${totalOpenPorts} open port(s), and ${activeSessions.length} active session(s) in ${activeWorkspaceName}.`
-                          : `No live hosts discovered in ${activeWorkspaceName} yet. Ask a question or pick a starter prompt to draft safe Metasploit workflows.`}
+                          : `No live hosts discovered in ${activeWorkspaceName} yet. Run a slash command or ask for a service playbook (e.g. SMB, RDP, SSH, HTTP, Pivot) to stage verified commands locally.`}
                       </p>
-                      {modelConfigured === false && (
-                        <p className="font-body text-body-sm text-warning mt-1.5">
-                          Server API key is not set yet. Configure <span className="font-mono">GEMINI_API_KEY</span> in{' '}
-                          <span className="font-semibold">Settings &gt; Secrets</span> to enable responses.
-                        </p>
-                      )}
                     </div>
                   </div>
 
@@ -759,16 +758,16 @@ export function CopilotView() {
                 className="min-w-0 flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 font-body text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary outline-none disabled:opacity-60"
               />
               <select
-                aria-label="Reasoning depth"
+                aria-label="Rule engine evaluation depth"
                 value={reasoningDepth}
                 onChange={(e) =>
                   setReasoningDepth(e.target.value as 'low' | 'medium' | 'high')
                 }
                 className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-2 font-mono text-mono-sm text-dark-on-surface outline-none focus:border-dark-primary"
               >
-                <option value="low">{modelName} · Fast</option>
-                <option value="medium">{modelName} · Balanced</option>
-                <option value="high">{modelName} · Deep</option>
+                <option value="low">Nexus-Rules · Strict</option>
+                <option value="medium">Nexus-Rules · Balanced</option>
+                <option value="high">Nexus-Rules · Deep</option>
               </select>
               <ToolButton
                 type="submit"

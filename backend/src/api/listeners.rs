@@ -153,7 +153,7 @@ pub async fn start(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    let session = match state.engine.session.as_ref() {
+    let session = match state.engine.session() {
         Some(session) => session,
         None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
@@ -204,7 +204,7 @@ pub async fn stop(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     if let Some(job_id) = record.framework_job_id.as_deref() {
-        let session = match state.engine.session.as_ref() {
+        let session = match state.engine.session() {
             Some(session) => session,
             None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
         };

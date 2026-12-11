@@ -252,7 +252,7 @@ pub async fn dispatch(
             "Safe Mode blocks this operation because it exceeds the 3-thread ceiling.",
         );
     }
-    let session = match state.engine.session.as_ref() {
+    let session = match state.engine.session() {
         Some(session) => session,
         None => {
             return body_error(
@@ -358,7 +358,7 @@ pub async fn reconcile(
         Some(store) => store,
         None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
-    let session = match state.engine.session.as_ref() {
+    let session = match state.engine.session() {
         Some(session) => session,
         None => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
@@ -432,7 +432,7 @@ pub async fn cancel(
                 "The running operation has no Framework job identifier.",
             );
         };
-        let Some(session) = state.engine.session.as_ref() else {
+        let Some(session) = state.engine.session() else {
             return body_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Framework session unavailable.",

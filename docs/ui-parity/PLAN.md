@@ -19,9 +19,9 @@ but use the shell (header / status bar / sidebar) from i1–i9.
 | i3 | Task & Job Manager | `/tasks` | `TaskJobManagerView` |
 | i1 | Notifications & Alerts | `/notifications` | `NotificationsView` |
 | i10 | Listeners & Payloads | `/listeners` | `ListenersView` |
-| i11 | Settings & RPC | — (new) | — |
-| i12 | Pivots & Routing | — (new) | — |
-| i13 | AI Copilot | — (new, needs backend decision) | — |
+| i11 | Settings & RPC | `/settings` | `SettingsRpcView` |
+| i12 | Pivots & Routing | `/pivots` | `PivotsRoutingView` |
+| i13 | AI Copilot (Backend Rule-Based) | `/copilot` | `CopilotView` |
 
 ## Measured reference palette (dark)
 page `#0d141e` · panels/header/sidebar/status bar `#1a2430` · table header row `#263344` · border `#2b3743`
@@ -35,10 +35,10 @@ primary button `#43b6ed` · success `#2eb66e` · warning/orange `#ef8426` · cri
 - [x] **4. Alerts** (i1) · **Credentials/Loot** (i4)
 - [x] **5. Module Browser** (i6) · **Scan & Recon** (i7)
 - [x] **6. Target Map** (i8)
-- [ ] **7. Listeners & Payloads** (i10)
-- [ ] **8. New pages** — Settings & RPC (i11), Pivots & Routing (i12); AI Copilot (i13) only after a backend decision.
+- [x] **7. Listeners & Payloads** (i10)
+- [x] **8. New pages** — Settings & RPC (i11), Pivots & Routing (i12), and local backend rule-based AI Copilot (i13).
 
 ## Per-step checklist
 1. Read the reference image(s) and the component.  2. Change only that component (+ primitives).
-3. `bun run typecheck && bun run lint`.  4. Render at 1344×756 and compare, if a browser is available.
+3. `npm run typecheck && npm run lint`.  4. Render at 1344×756 and compare, if a browser is available.
 5. Commit on `ui-parity/step-N-…`, open a PR, tick the box here.

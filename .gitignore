@@ -9,6 +9,7 @@
 # Next.js and Node.js build artifacts
 web/node_modules/
 web/.next/
+web/.next-dev/
 web/out/
 web/.turbo/
 

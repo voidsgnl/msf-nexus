@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   CheckCircle2,
   Database,
   Eye,
   EyeOff,
   Link2,
+  Plug,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -15,6 +17,7 @@ import {
   Server,
   ShieldCheck,
   SlidersHorizontal,
+  Unplug,
 } from 'lucide-react';
 import { useNexus } from '@/lib/nexus-store';
 import { DEFAULT_TASK_SETTINGS } from '@/lib/nexus-data';
@@ -35,12 +38,40 @@ type EngineStatusKind =
   | 'unsupported_protocol'
   | 'unavailable';
 
+interface RpcConnectionProfile {
+  host: string;
+  port: number;
+  transport: 'https' | 'http';
+  servicePath: string;
+  protocol: string;
+  timeoutMs: number;
+  username: string;
+  connectionMode: 'websocket' | 'polling';
+  autoReconnect: boolean;
+  retryIntervalSec: number;
+  authMode: 'credentials' | 'token' | 'none';
+  source: 'env' | 'runtime' | 'saved';
+  connectedAt: number | null;
+  updatedAt: number;
+}
+
+interface EngineConnectionPayload {
+  service?: string;
+  status?: string;
+  version?: { version?: string; ruby?: string; api?: string } | null;
+  canReconnect?: boolean;
+  profile?: RpcConnectionProfile | null;
+}
+
 interface RpcFormState {
   host: string;
   port: string;
   transport: 'https' | 'http';
+  servicePath: string;
+  timeoutMs: string;
+  authMethod: 'credentials' | 'token';
   rpcUser: string;
-  rpcToken: string;
+  rpcSecret: string;
   connectionMode: 'websocket' | 'polling';
   autoReconnect: boolean;
   retryIntervalSec: string;
@@ -90,8 +121,11 @@ const DEFAULT_RPC_FORM: RpcFormState = {
   host: '',
   port: '55553',
   transport: 'https',
+  servicePath: '/api/',
+  timeoutMs: '15000',
+  authMethod: 'credentials',
   rpcUser: '',
-  rpcToken: '',
+  rpcSecret: '',
   connectionMode: 'websocket',
   autoReconnect: true,
   retryIntervalSec: '5',
@@ -130,6 +164,38 @@ function emitSettingsConsole(line: string) {
   window.dispatchEvent(new CustomEvent('nexus-task-stream', { detail: { line } }));
 }
 
+function notifyRpcConnectionChanged() {
+  window.dispatchEvent(new CustomEvent('nexus-rpc-connection-changed'));
+}
+
+function normalizeEngineStatus(st?: string): EngineStatusKind {
+  return st === 'connected' ||
+    st === 'not_configured' ||
+    st === 'unauthenticated' ||
+    st === 'unsupported_protocol'
+    ? st
+    : 'unavailable';
+}
+
+async function resolveOptionalCsrfHeader(): Promise<Record<string, string>> {
+  let token = window.sessionStorage.getItem('nexus_csrf_token');
+  if (!token) {
+    try {
+      const res = await fetch('/api/auth/session', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as { csrf_token?: string };
+        if (data.csrf_token) {
+          token = data.csrf_token;
+          window.sessionStorage.setItem('nexus_csrf_token', token);
+        }
+      }
+    } catch {
+      // Standalone mode without auth session.
+    }
+  }
+  return token ? { 'X-CSRF-Token': token } : {};
+}
+
 export function SettingsRpcView() {
   const {
     workspace,
@@ -146,11 +212,23 @@ export function SettingsRpcView() {
 
   const [engineStatus, setEngineStatus] = useState<EngineStatusKind>('checking');
   const [engineVersion, setEngineVersion] = useState<string | null>(null);
+  const [canReconnect, setCanReconnect] = useState(false);
+  const [activeProfile, setActiveProfile] = useState<RpcConnectionProfile | null>(null);
   const [dbConnected, setDbConnected] = useState<boolean | null>(null);
   const [dbDriver, setDbDriver] = useState<string | null>(null);
   const [testingConnections, setTestingConnections] = useState(false);
+  const [rpcActionBusy, setRpcActionBusy] = useState<
+    null | 'test' | 'connect' | 'reconnect' | 'disconnect'
+  >(null);
+  const [lastRpcTestSummary, setLastRpcTestSummary] = useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
   const [showRpcSecret, setShowRpcSecret] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
+    null,
+  );
 
   const [rpcForm, setRpcForm] = useState<RpcFormState>(DEFAULT_RPC_FORM);
   const [dbForm, setDbForm] = useState<DbFormState>(DEFAULT_DB_FORM);
@@ -168,39 +246,57 @@ export function SettingsRpcView() {
     defaultWorkspace: workspace,
   });
 
+  const applyConnectionPayload = useCallback(
+    (payload: EngineConnectionPayload, hydrateForm: boolean) => {
+      const resolved = normalizeEngineStatus(payload.status);
+      setEngineStatus(resolved);
+      setEngineVersion(payload.version?.version ?? null);
+      setCanReconnect(Boolean(payload.canReconnect));
+      setActiveProfile(payload.profile ?? null);
+
+      if (hydrateForm && payload.profile) {
+        const p = payload.profile;
+        setRpcForm((prev) => ({
+          ...prev,
+          host: p.host || prev.host,
+          port: p.port ? String(p.port) : prev.port,
+          transport: p.transport === 'http' ? 'http' : 'https',
+          servicePath: p.servicePath || prev.servicePath,
+          timeoutMs: p.timeoutMs ? String(p.timeoutMs) : prev.timeoutMs,
+          authMethod: p.authMode === 'token' ? 'token' : 'credentials',
+          rpcUser: p.username || prev.rpcUser,
+          connectionMode: p.connectionMode === 'polling' ? 'polling' : 'websocket',
+          autoReconnect: p.autoReconnect,
+          retryIntervalSec: p.retryIntervalSec ? String(p.retryIntervalSec) : prev.retryIntervalSec,
+        }));
+      }
+      return resolved;
+    },
+    [],
+  );
+
   const probeLiveStatus = async (emitToConsole = false) => {
     setTestingConnections(true);
     try {
-      const [statusRes, wsRes] = await Promise.all([
-        fetch('/api/engine/status', { cache: 'no-store' }),
+      const [connRes, wsRes] = await Promise.all([
+        fetch('/api/engine/connection', { cache: 'no-store' }),
         fetch('/api/workspaces', { cache: 'no-store' }),
       ]);
 
-      if (statusRes.ok) {
-        const payload = (await statusRes.json()) as {
-          status?: string;
-          version?: { version?: string } | null;
-        };
-        const st = payload.status;
-        const resolved: EngineStatusKind =
-          st === 'connected' ||
-          st === 'not_configured' ||
-          st === 'unauthenticated' ||
-          st === 'unsupported_protocol'
-            ? st
-            : 'unavailable';
-        setEngineStatus(resolved);
-        setEngineVersion(payload.version?.version ?? null);
+      if (connRes.ok) {
+        const payload = (await connRes.json()) as EngineConnectionPayload;
+        const resolved = applyConnectionPayload(payload, false);
         if (emitToConsole) {
           emitSettingsConsole(
             resolved === 'connected'
-              ? `[+] Connected to msfrpcd${payload.version?.version ? ` v${payload.version.version}` : ''}.`
+              ? `[+] Connected to msfrpcd${payload.version?.version ? ` v${payload.version.version}` : ''}${payload.profile ? ` (${payload.profile.transport}://${payload.profile.host}:${payload.profile.port}${payload.profile.servicePath})` : ''}.`
               : `[!] Framework RPC status: ${resolved.replace('_', ' ')}.`,
           );
         }
       } else {
         setEngineStatus('unavailable');
         setEngineVersion(null);
+        setCanReconnect(false);
         if (emitToConsole) {
           emitSettingsConsole('[!] Framework RPC bridge is unavailable.');
         }
@@ -242,30 +338,19 @@ export function SettingsRpcView() {
     let active = true;
     const loadInitialStatus = async () => {
       try {
-        const [statusRes, wsRes] = await Promise.all([
-          fetch('/api/engine/status', { cache: 'no-store' }),
+        const [connRes, wsRes] = await Promise.all([
+          fetch('/api/engine/connection', { cache: 'no-store' }),
           fetch('/api/workspaces', { cache: 'no-store' }),
         ]);
         if (!active) return;
 
-        if (statusRes.ok) {
-          const payload = (await statusRes.json()) as {
-            status?: string;
-            version?: { version?: string } | null;
-          };
-          const st = payload.status;
-          const resolved: EngineStatusKind =
-            st === 'connected' ||
-            st === 'not_configured' ||
-            st === 'unauthenticated' ||
-            st === 'unsupported_protocol'
-              ? st
-              : 'unavailable';
-          setEngineStatus(resolved);
-          setEngineVersion(payload.version?.version ?? null);
+        if (connRes.ok) {
+          const payload = (await connRes.json()) as EngineConnectionPayload;
+          applyConnectionPayload(payload, true);
         } else {
           setEngineStatus('unavailable');
           setEngineVersion(null);
+          setCanReconnect(false);
         }
 
         if (wsRes.ok) {
@@ -290,7 +375,7 @@ export function SettingsRpcView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyConnectionPayload]);
 
   useEffect(() => {
     let active = true;
@@ -306,7 +391,14 @@ export function SettingsRpcView() {
           integrations: Partial<IntegrationsFormState>;
           uiDefaults: Partial<UiDefaultsState>;
         }>;
-        if (parsed.rpcForm) setRpcForm((prev) => ({ ...prev, ...parsed.rpcForm }));
+        if (parsed.rpcForm) {
+          setRpcForm((prev) => ({
+            ...prev,
+            ...parsed.rpcForm,
+            host: prev.host || parsed.rpcForm?.host || '',
+            rpcSecret: '',
+          }));
+        }
         if (parsed.dbForm) setDbForm((prev) => ({ ...prev, ...parsed.dbForm }));
         if (parsed.guardrails) setGuardrails((prev) => ({ ...prev, ...parsed.guardrails }));
         if (parsed.integrations) setIntegrations((prev) => ({ ...prev, ...parsed.integrations }));
@@ -320,6 +412,255 @@ export function SettingsRpcView() {
       window.clearTimeout(timer);
     };
   }, []);
+
+  const buildRpcRequestBody = () => {
+    const portNum = Number(rpcForm.port);
+    const timeoutNum = Number(rpcForm.timeoutMs) || 15_000;
+    const retryNum = Number(rpcForm.retryIntervalSec) || 5;
+    return {
+      host: rpcForm.host.trim(),
+      port: Number.isInteger(portNum) ? portNum : 55553,
+      transport: rpcForm.transport,
+      servicePath: rpcForm.servicePath.trim() || '/api/',
+      protocol: 'msgpack',
+      timeoutMs: timeoutNum,
+      username: rpcForm.authMethod === 'credentials' ? rpcForm.rpcUser.trim() : '',
+      password: rpcForm.authMethod === 'credentials' ? rpcForm.rpcSecret : '',
+      token: rpcForm.authMethod === 'token' ? rpcForm.rpcSecret.trim() : '',
+      connectionMode: rpcForm.connectionMode,
+      autoReconnect: rpcForm.autoReconnect,
+      retryIntervalSec: retryNum,
+    };
+  };
+
+  const handleTestRpc = async () => {
+    const body = buildRpcRequestBody();
+    if (!body.host) {
+      setFeedback({
+        tone: 'error',
+        message: 'Enter an msfrpcd Host / IP before testing the RPC connection.',
+      });
+      emitSettingsConsole('[!] RPC test aborted: Host / IP is required.');
+      return;
+    }
+    if (!body.token && (!body.username || !body.password)) {
+      setFeedback({
+        tone: 'error',
+        message:
+          rpcForm.authMethod === 'token'
+            ? 'Enter an RPC Auth Token to verify the handshake.'
+            : 'Enter both RPC User and RPC Password to verify the handshake.',
+      });
+      emitSettingsConsole('[!] RPC test aborted: credentials or auth token required.');
+      return;
+    }
+
+    setRpcActionBusy('test');
+    setLastRpcTestSummary(null);
+    emitSettingsConsole(
+      `[*] Testing Framework RPC handshake (${body.transport}://${body.host}:${body.port}${body.servicePath})…`,
+    );
+
+    try {
+      const csrfHeaders = await resolveOptionalCsrfHeader();
+      const response = await fetch('/api/engine/test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...csrfHeaders,
+        },
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        status?: string;
+        latencyMs?: number;
+        version?: { version?: string } | null;
+        message?: string;
+        error?: string;
+      };
+      const ok = Boolean(response.ok && payload.ok);
+      const message =
+        payload.message ??
+        payload.error ??
+        (ok ? 'RPC handshake succeeded.' : 'Framework RPC test failed.');
+      setLastRpcTestSummary({ ok, message, latencyMs: payload.latencyMs });
+      setFeedback({
+        tone: ok ? 'success' : 'error',
+        message: ok
+          ? `${message}${payload.version?.version ? ` (msfrpcd v${payload.version.version})` : ''}${typeof payload.latencyMs === 'number' ? ` · ${payload.latencyMs}ms` : ''}`
+          : message,
+      });
+      emitSettingsConsole(
+        ok
+          ? `[+] RPC test verified (${payload.latencyMs ?? 0}ms${payload.version?.version ? `, msfrpcd v${payload.version.version}` : ''}).`
+          : `[!] RPC test failed: ${message}`,
+      );
+    } catch {
+      const msg = 'Could not reach the server-side RPC test endpoint.';
+      setLastRpcTestSummary({ ok: false, message: msg });
+      setFeedback({ tone: 'error', message: msg });
+      emitSettingsConsole(`[!] ${msg}`);
+    } finally {
+      setRpcActionBusy(null);
+    }
+  };
+
+  const handleConnectRpc = async () => {
+    const body = buildRpcRequestBody();
+    if (!body.host) {
+      setFeedback({
+        tone: 'error',
+        message: 'Enter an msfrpcd Host / IP before connecting.',
+      });
+      return;
+    }
+    if (!body.token && (!body.username || !body.password)) {
+      setFeedback({
+        tone: 'error',
+        message:
+          rpcForm.authMethod === 'token'
+            ? 'Enter an RPC Auth Token to establish the connection.'
+            : 'Enter both RPC User and RPC Password to establish the connection.',
+      });
+      return;
+    }
+
+    setRpcActionBusy('connect');
+    emitSettingsConsole(
+      `[*] Connecting server-side RPC client to ${body.transport}://${body.host}:${body.port}${body.servicePath}…`,
+    );
+
+    try {
+      const csrfHeaders = await resolveOptionalCsrfHeader();
+      const response = await fetch('/api/engine/connect', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...csrfHeaders,
+        },
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json()) as EngineConnectionPayload & { error?: string };
+
+      if (!response.ok) {
+        const message = payload.error ?? 'Failed to connect to the Framework RPC endpoint.';
+        setFeedback({ tone: 'error', message });
+        setLastRpcTestSummary({ ok: false, message });
+        emitSettingsConsole(`[!] RPC connect failed: ${message}`);
+        return;
+      }
+
+      applyConnectionPayload(payload, true);
+      // Clear secret from browser state immediately once authenticated on the server.
+      setRpcForm((prev) => ({ ...prev, rpcSecret: '' }));
+      setLastRpcTestSummary({
+        ok: true,
+        message: `Connected to ${body.host}:${body.port}${payload.version?.version ? ` (v${payload.version.version})` : ''}`,
+      });
+      setFeedback({
+        tone: 'success',
+        message: `Runtime RPC connection active at ${body.transport}://${body.host}:${body.port}${body.servicePath}. Credentials are held strictly in server memory.`,
+      });
+      emitSettingsConsole(
+        `[+] Runtime RPC connected to ${body.host}:${body.port}${payload.version?.version ? ` (msfrpcd v${payload.version.version})` : ''}.`,
+      );
+      pushActivity({
+        tag: '[+]',
+        tone: 'success',
+        text: `Connected Framework RPC (${body.host}:${body.port})`,
+      });
+      notifyRpcConnectionChanged();
+    } catch {
+      const message = 'Could not reach the server-side RPC connect endpoint.';
+      setFeedback({ tone: 'error', message });
+      emitSettingsConsole(`[!] ${message}`);
+    } finally {
+      setRpcActionBusy(null);
+    }
+  };
+
+  const handleReconnectRpc = async () => {
+    setRpcActionBusy('reconnect');
+    emitSettingsConsole('[*] Refreshing server-side Framework RPC session token…');
+    try {
+      const csrfHeaders = await resolveOptionalCsrfHeader();
+      const response = await fetch('/api/engine/reconnect', {
+        method: 'POST',
+        headers: csrfHeaders,
+      });
+      const payload = (await response.json()) as {
+        status?: string;
+        version?: { version?: string } | null;
+        error?: string;
+      };
+      if (!response.ok) {
+        const message = payload.error ?? 'RPC reconnect request failed.';
+        setFeedback({ tone: 'error', message });
+        emitSettingsConsole(`[!] ${message}`);
+        return;
+      }
+      const resolved = normalizeEngineStatus(payload.status);
+      setEngineStatus(resolved);
+      setEngineVersion(payload.version?.version ?? null);
+      const ok = resolved === 'connected';
+      setFeedback({
+        tone: ok ? 'success' : 'error',
+        message: ok
+          ? `Re-authenticated Framework RPC${payload.version?.version ? ` (msfrpcd v${payload.version.version})` : ''}.`
+          : `Reconnect finished with status: ${resolved.replace('_', ' ')}.`,
+      });
+      emitSettingsConsole(
+        ok
+          ? `[+] Framework RPC token refreshed${payload.version?.version ? ` (v${payload.version.version})` : ''}.`
+          : `[!] Framework RPC reconnect returned ${resolved}.`,
+      );
+      notifyRpcConnectionChanged();
+    } catch {
+      setFeedback({ tone: 'error', message: 'RPC reconnect request failed.' });
+      emitSettingsConsole('[!] RPC reconnect request failed.');
+    } finally {
+      setRpcActionBusy(null);
+    }
+  };
+
+  const handleDisconnectRpc = async () => {
+    setRpcActionBusy('disconnect');
+    emitSettingsConsole('[*] Disconnecting active Framework RPC session…');
+    try {
+      const csrfHeaders = await resolveOptionalCsrfHeader();
+      const response = await fetch('/api/engine/disconnect', {
+        method: 'POST',
+        headers: csrfHeaders,
+      });
+      const payload = (await response.json()) as EngineConnectionPayload & { error?: string };
+      if (!response.ok) {
+        const message = payload.error ?? 'Failed to disconnect Framework RPC.';
+        setFeedback({ tone: 'error', message });
+        emitSettingsConsole(`[!] ${message}`);
+        return;
+      }
+      applyConnectionPayload(payload, false);
+      setLastRpcTestSummary(null);
+      setFeedback({
+        tone: 'success',
+        message:
+          'Disconnected active Framework RPC session and cleared server-side session credentials.',
+      });
+      emitSettingsConsole('[*] Framework RPC session disconnected and token cleared.');
+      pushActivity({
+        tag: '[*]',
+        tone: 'primary',
+        text: 'Disconnected Framework RPC session',
+      });
+      notifyRpcConnectionChanged();
+    } catch {
+      setFeedback({ tone: 'error', message: 'Could not reach the RPC disconnect endpoint.' });
+      emitSettingsConsole('[!] Could not reach the RPC disconnect endpoint.');
+    } finally {
+      setRpcActionBusy(null);
+    }
+  };
 
   const activeIntegrationsCount = useMemo(() => {
     let count = 0;
@@ -344,7 +685,7 @@ export function SettingsRpcView() {
       window.localStorage.setItem(
         SETTINGS_STORAGE_KEY,
         JSON.stringify({
-          rpcForm: { ...rpcForm, rpcToken: '' },
+          rpcForm: { ...rpcForm, rpcSecret: '' },
           dbForm: { ...dbForm, password: '' },
           guardrails,
           integrations,
@@ -355,9 +696,11 @@ export function SettingsRpcView() {
       // Ignore storage quota errors.
     }
 
-    setFeedback(
-      'Settings saved locally. Server-side RPC and database credentials remain configured via environment variables.',
-    );
+    setFeedback({
+      tone: 'success',
+      message:
+        'Workspace preferences saved locally. Use Connect RPC to activate or switch the live server-side msfrpcd session.',
+    });
     emitSettingsConsole(
       `[+] Updated Nexus configuration (Rate cap: ${parsedRate} pkt/s, Max jobs: ${parsedConcurrency}).`,
     );
@@ -382,35 +725,44 @@ export function SettingsRpcView() {
     });
     setIntegrations(DEFAULT_INTEGRATIONS);
     setUiDefaults({ ...DEFAULT_UI_DEFAULTS, defaultWorkspace: workspace });
+    setLastRpcTestSummary(null);
     try {
       window.localStorage.removeItem(SETTINGS_STORAGE_KEY);
     } catch {
       // Ignore storage errors.
     }
-    setFeedback('Restored local configuration fields to workspace defaults.');
+    setFeedback({
+      tone: 'success',
+      message: 'Restored local configuration fields to workspace defaults.',
+    });
     emitSettingsConsole('[*] Restored Settings & RPC preferences to defaults.');
   };
 
   const handleTestWebhook = () => {
     const url = integrations.slackWebhook.trim();
     if (!url) {
-      setFeedback('Enter a webhook endpoint URL before running a webhook test.');
+      setFeedback({
+        tone: 'error',
+        message: 'Enter a webhook endpoint URL before running a webhook test.',
+      });
       emitSettingsConsole('[!] No Slack webhook URL configured.');
       return;
     }
     try {
       const parsed = new URL(url);
       if (parsed.protocol !== 'https:') {
-        setFeedback('Webhook URLs must use HTTPS.');
+        setFeedback({ tone: 'error', message: 'Webhook URLs must use HTTPS.' });
         emitSettingsConsole('[!] Rejected non-HTTPS webhook endpoint.');
         return;
       }
-      setFeedback(
-        'Webhook endpoint format validated. Outbound webhook delivery requires an active backend relay.',
-      );
+      setFeedback({
+        tone: 'success',
+        message:
+          'Webhook endpoint format validated. Outbound webhook delivery requires an active backend relay.',
+      });
       emitSettingsConsole(`[*] Validated HTTPS webhook target (${parsed.hostname}).`);
     } catch {
-      setFeedback('Enter a valid HTTPS webhook URL.');
+      setFeedback({ tone: 'error', message: 'Enter a valid HTTPS webhook URL.' });
       emitSettingsConsole('[!] Invalid webhook URL syntax.');
     }
   };
@@ -421,18 +773,22 @@ export function SettingsRpcView() {
       : engineStatus === 'checking'
         ? 'Checking…'
         : engineStatus === 'not_configured'
-          ? 'Not Configured'
+          ? 'Not Connected'
           : engineStatus === 'unauthenticated'
             ? 'Auth Required'
             : engineStatus === 'unsupported_protocol'
               ? 'Unsupported Protocol'
               : 'Unavailable';
 
+  const activeEndpointLabel = activeProfile
+    ? `${activeProfile.transport}://${activeProfile.host}:${activeProfile.port}${activeProfile.servicePath}`
+    : null;
+
   return (
     <main className="flex-1 px-gutter-lg pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md bg-dark-background min-w-0">
       <PageHeader
         title="Settings & RPC Configuration"
-        subtitle="Configure RPC connections, database endpoints, Safe Mode constraints, third-party integrations, and system defaults"
+        subtitle="Manage runtime Metasploit RPC connections, database endpoints, Safe Mode constraints, third-party integrations, and system defaults"
         actions={
           <>
             <ToolButton
@@ -467,16 +823,25 @@ export function SettingsRpcView() {
       {feedback && (
         <div
           role="status"
-          className="rounded-md bg-success-container/50 border border-success/40 px-gutter-md py-gutter-xs flex items-center justify-between gap-2 font-body text-body-sm text-on-success-container"
+          className={cx(
+            'rounded-md border px-gutter-md py-gutter-xs flex items-center justify-between gap-2 font-body text-body-sm',
+            feedback.tone === 'success'
+              ? 'bg-success-container/50 border-success/40 text-on-success-container'
+              : 'bg-warning-container/50 border-warning/40 text-on-warning-container',
+          )}
         >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{feedback}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            {feedback.tone === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+            <span className="truncate">{feedback.message}</span>
           </div>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="font-label text-label-sm hover:underline cursor-pointer"
+            className="font-label text-label-sm hover:underline cursor-pointer shrink-0"
           >
             Dismiss
           </button>
@@ -498,9 +863,11 @@ export function SettingsRpcView() {
           }
           value={rpcLabel}
           caption={
-            engineVersion
-              ? `msfrpcd v${engineVersion} · Server-side RPC`
-              : 'Configured via server environment (.env)'
+            engineStatus === 'connected'
+              ? `${engineVersion ? `msfrpcd v${engineVersion}` : 'msfrpcd'}${activeEndpointLabel ? ` · ${activeProfile?.host}:${activeProfile?.port}` : ''}`
+              : activeEndpointLabel
+                ? `Last profile: ${activeProfile?.host}:${activeProfile?.port}`
+                : 'Enter msfrpcd details below to connect at runtime'
           }
         />
         <StatCard
@@ -551,56 +918,103 @@ export function SettingsRpcView() {
         <div className="col-span-12 xl:col-span-8 flex flex-col min-w-0">
           <Panel title="System Configuration Modules" className="flex-1">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg pt-1">
-              {/* Sub-column 1: Metasploit RPC Daemon */}
+              {/* Sub-column 1: Metasploit RPC Daemon (Runtime Management) */}
               <div className="flex flex-col gap-gutter-md">
-                <div className="flex items-center gap-2 font-headline text-title-sm text-dark-on-surface border-b border-dark-outline-variant pb-1.5">
-                  <Server className="w-4 h-4 text-dark-primary" aria-hidden="true" />
-                  <span>Metasploit RPC Daemon (msfrpcd)</span>
+                <div className="flex items-center justify-between gap-2 font-headline text-title-sm text-dark-on-surface border-b border-dark-outline-variant pb-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Server className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />
+                    <span className="truncate">Metasploit RPC Daemon (msfrpcd)</span>
+                  </div>
+                  <span
+                    className={cx(
+                      'font-mono text-[11px] shrink-0',
+                      engineStatus === 'connected' ? 'text-success' : 'text-dark-on-surface-variant',
+                    )}
+                  >
+                    {activeProfile?.source === 'runtime'
+                      ? 'Runtime'
+                      : activeProfile?.source === 'env'
+                        ? 'Env'
+                        : 'Manual'}
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-12 gap-gutter-sm">
-                  <label className="col-span-8 flex flex-col gap-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                  <div className="flex flex-col gap-1 min-w-0">
                     <span className="font-label text-label-sm text-dark-on-surface-variant">
                       Host / IP
                     </span>
-                    <input
-                      type="text"
-                      placeholder="127.0.0.1"
-                      value={rpcForm.host}
-                      onChange={(e) => setRpcForm((p) => ({ ...p, host: e.target.value }))}
-                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary outline-none"
-                    />
-                  </label>
-                  <label className="col-span-4 flex flex-col gap-1">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        aria-label="RPC Host or IP"
+                        placeholder="127.0.0.1"
+                        value={rpcForm.host}
+                        onChange={(e) => setRpcForm((p) => ({ ...p, host: e.target.value }))}
+                        className="min-w-0 flex-1 rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary outline-none"
+                      />
+                      <span className="font-mono text-mono-sm text-dark-on-surface-variant shrink-0">/</span>
+                      <input
+                        type="number"
+                        aria-label="RPC Port"
+                        min={1}
+                        max={65535}
+                        value={rpcForm.port}
+                        onChange={(e) => setRpcForm((p) => ({ ...p, port: e.target.value }))}
+                        className="w-20 shrink-0 rounded bg-dark-surface-container border border-dark-outline-variant px-2 py-1.5 font-mono text-mono-sm text-dark-on-surface tabular-nums focus:border-dark-primary outline-none"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex flex-col gap-1 min-w-0">
                     <span className="font-label text-label-sm text-dark-on-surface-variant">
-                      Port
+                      Transport
                     </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={65535}
-                      value={rpcForm.port}
-                      onChange={(e) => setRpcForm((p) => ({ ...p, port: e.target.value }))}
-                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface tabular-nums focus:border-dark-primary outline-none"
-                    />
+                    <select
+                      value={rpcForm.transport}
+                      onChange={(e) =>
+                        setRpcForm((p) => ({ ...p, transport: e.target.value as 'https' | 'http' }))
+                      }
+                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface focus:border-dark-primary outline-none"
+                    >
+                      <option value="https">HTTPS (Encrypted / TLS)</option>
+                      <option value="http">HTTP (Loopback Only)</option>
+                    </select>
                   </label>
                 </div>
 
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-dark-on-surface-variant">
-                    Transport
-                  </span>
-                  <select
-                    value={rpcForm.transport}
-                    onChange={(e) =>
-                      setRpcForm((p) => ({ ...p, transport: e.target.value as 'https' | 'http' }))
-                    }
-                    className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface focus:border-dark-primary outline-none"
-                  >
-                    <option value="https">HTTPS (Encrypted / TLS)</option>
-                    <option value="http">HTTP (Loopback Only)</option>
-                  </select>
-                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                  <label className="flex flex-col gap-1 min-w-0">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant">
+                      Service Path
+                    </span>
+                    <input
+                      type="text"
+                      placeholder="/api/"
+                      value={rpcForm.servicePath}
+                      onChange={(e) => setRpcForm((p) => ({ ...p, servicePath: e.target.value }))}
+                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 min-w-0">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant">
+                      Auth Method
+                    </span>
+                    <select
+                      value={rpcForm.authMethod}
+                      onChange={(e) =>
+                        setRpcForm((p) => ({
+                          ...p,
+                          authMethod: e.target.value as 'credentials' | 'token',
+                          rpcSecret: '',
+                        }))
+                      }
+                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface focus:border-dark-primary outline-none"
+                    >
+                      <option value="credentials">Username + Password</option>
+                      <option value="token">Pre-Shared RPC Token</option>
+                    </select>
+                  </label>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
                   <label className="flex flex-col gap-1">
@@ -609,28 +1023,36 @@ export function SettingsRpcView() {
                     </span>
                     <input
                       type="text"
-                      placeholder="Configured via MSF_RPC_USERNAME"
+                      placeholder={
+                        rpcForm.authMethod === 'token' ? 'Not required for token auth' : 'msf'
+                      }
+                      disabled={rpcForm.authMethod === 'token'}
                       value={rpcForm.rpcUser}
                       onChange={(e) => setRpcForm((p) => ({ ...p, rpcUser: e.target.value }))}
-                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary outline-none"
+                      className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary outline-none disabled:opacity-50"
                     />
                   </label>
                   <label className="flex flex-col gap-1">
                     <span className="font-label text-label-sm text-dark-on-surface-variant">
-                      Auth Token / Secret
+                      {rpcForm.authMethod === 'token' ? 'RPC Auth Token' : 'RPC Password'}
                     </span>
                     <div className="flex items-center rounded bg-dark-surface-container border border-dark-outline-variant focus-within:border-dark-primary pr-1">
                       <input
                         type={showRpcSecret ? 'text' : 'password'}
-                        placeholder="Server-side MSF_RPC_TOKEN"
-                        value={rpcForm.rpcToken}
-                        onChange={(e) => setRpcForm((p) => ({ ...p, rpcToken: e.target.value }))}
+                        autoComplete="off"
+                        placeholder={
+                          rpcForm.authMethod === 'token'
+                            ? 'Enter temporary/permanent token'
+                            : 'Enter msfrpcd password'
+                        }
+                        value={rpcForm.rpcSecret}
+                        onChange={(e) => setRpcForm((p) => ({ ...p, rpcSecret: e.target.value }))}
                         className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-mono text-mono-sm text-dark-on-surface placeholder:text-dark-on-surface-variant outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowRpcSecret((v) => !v)}
-                        aria-label={showRpcSecret ? 'Hide token' : 'Show token'}
+                        aria-label={showRpcSecret ? 'Hide secret' : 'Show secret'}
                         className="px-1.5 py-0.5 rounded bg-dark-surface-container-high font-label text-[11px] text-dark-on-surface-variant hover:text-dark-on-surface cursor-pointer inline-flex items-center gap-1"
                       >
                         {showRpcSecret ? (
@@ -688,26 +1110,92 @@ export function SettingsRpcView() {
                   </div>
                 </div>
 
+                {/* Live RPC Status & Runtime Control Bar */}
                 <div
                   className={cx(
-                    'mt-auto rounded border px-gutter-sm py-2 flex items-center justify-between gap-2',
+                    'mt-auto rounded border px-gutter-sm py-2.5 flex flex-col gap-2',
                     engineStatus === 'connected'
                       ? 'bg-success-container/35 border-success/40 text-on-success-container'
                       : 'bg-dark-surface-container border-dark-outline-variant text-dark-on-surface-variant',
                   )}
                 >
-                  <span className="font-body text-body-sm">
-                    {engineStatus === 'connected'
-                      ? `Connected successfully${engineVersion ? ` (msfrpcd v${engineVersion})` : ''}`
-                      : `RPC Bridge: ${rpcLabel}`}
-                  </span>
-                  <ToolButton
-                    onClick={() => void probeLiveStatus(true)}
-                    disabled={testingConnections}
-                    className="py-1 px-2.5 text-label-sm"
-                  >
-                    Test RPC
-                  </ToolButton>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-body text-body-sm font-medium truncate">
+                        {engineStatus === 'connected'
+                          ? `Connected${engineVersion ? ` · msfrpcd v${engineVersion}` : ''}`
+                          : `RPC Bridge: ${rpcLabel}`}
+                      </div>
+                      {activeEndpointLabel && engineStatus === 'connected' && (
+                        <div className="font-mono text-[11px] opacity-80 truncate">
+                          {activeEndpointLabel}
+                        </div>
+                      )}
+                      {lastRpcTestSummary && (
+                        <div
+                          className={cx(
+                            'font-mono text-[11px] truncate',
+                            lastRpcTestSummary.ok ? 'text-success' : 'text-warning',
+                          )}
+                        >
+                          {lastRpcTestSummary.message}
+                          {typeof lastRpcTestSummary.latencyMs === 'number'
+                            ? ` (${lastRpcTestSummary.latencyMs}ms)`
+                            : ''}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ToolButton
+                      variant="primary"
+                      icon={<Plug className="w-3.5 h-3.5" aria-hidden="true" />}
+                      onClick={() => void handleConnectRpc()}
+                      disabled={rpcActionBusy !== null}
+                      className="py-1 px-2.5 text-label-sm"
+                    >
+                      {rpcActionBusy === 'connect'
+                        ? 'Connecting…'
+                        : engineStatus === 'connected'
+                          ? 'Switch RPC'
+                          : 'Connect RPC'}
+                    </ToolButton>
+                    <ToolButton
+                      onClick={() => void handleTestRpc()}
+                      disabled={rpcActionBusy !== null}
+                      className="py-1 px-2.5 text-label-sm"
+                    >
+                      {rpcActionBusy === 'test' ? 'Testing…' : 'Test RPC'}
+                    </ToolButton>
+                    {canReconnect && (
+                      <ToolButton
+                        icon={
+                          <RefreshCw
+                            className={cx(
+                              'w-3 h-3',
+                              rpcActionBusy === 'reconnect' && 'animate-spin',
+                            )}
+                            aria-hidden="true"
+                          />
+                        }
+                        onClick={() => void handleReconnectRpc()}
+                        disabled={rpcActionBusy !== null}
+                        className="py-1 px-2.5 text-label-sm"
+                      >
+                        {rpcActionBusy === 'reconnect' ? 'Refreshing…' : 'Reconnect'}
+                      </ToolButton>
+                    )}
+                    {engineStatus === 'connected' && (
+                      <ToolButton
+                        icon={<Unplug className="w-3 h-3" aria-hidden="true" />}
+                        onClick={() => void handleDisconnectRpc()}
+                        disabled={rpcActionBusy !== null}
+                        className="py-1 px-2.5 text-label-sm"
+                      >
+                        {rpcActionBusy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+                      </ToolButton>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -907,37 +1395,44 @@ export function SettingsRpcView() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-gutter-sm pt-0.5">
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-sm text-dark-on-surface-variant">
-                        Session Keepalive (sec)
-                      </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-dark-on-surface-variant">Session Keepalive Interval</span>
+                    <div className="flex items-center gap-1.5">
                       <input
                         type="number"
+                        aria-label="Session Keepalive Interval in seconds"
                         min={5}
                         max={300}
                         value={guardrails.keepaliveSec}
                         onChange={(e) =>
                           setGuardrails((p) => ({ ...p, keepaliveSec: e.target.value }))
                         }
-                        className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1 font-mono text-mono-sm text-dark-on-surface tabular-nums outline-none"
+                        className="w-20 rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1 font-mono text-mono-sm text-dark-on-surface tabular-nums focus:border-dark-primary outline-none"
                       />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-sm text-dark-on-surface-variant">
-                        Max Concurrency Cap
+                      <span className="font-mono text-mono-sm text-dark-on-surface-variant">
+                        seconds
                       </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-dark-on-surface-variant">Max Concurrency Cap</span>
+                    <div className="flex items-center gap-1.5">
                       <input
                         type="number"
+                        aria-label="Max Concurrency Cap"
                         min={1}
                         max={64}
                         value={guardrails.maxConcurrency}
                         onChange={(e) =>
                           setGuardrails((p) => ({ ...p, maxConcurrency: e.target.value }))
                         }
-                        className="rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1 font-mono text-mono-sm text-dark-on-surface tabular-nums outline-none"
+                        className="w-20 rounded bg-dark-surface-container border border-dark-outline-variant px-2.5 py-1 font-mono text-mono-sm text-dark-on-surface tabular-nums focus:border-dark-primary outline-none"
                       />
-                    </label>
+                      <span className="font-mono text-mono-sm text-dark-on-surface-variant">
+                        background jobs
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>

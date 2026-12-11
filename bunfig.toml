@@ -1,0 +1,3 @@
+[install]
+# Cap concurrent registry sockets to prevent TCP/IPv6 stalls during cold container installs
+networkConcurrency = 16

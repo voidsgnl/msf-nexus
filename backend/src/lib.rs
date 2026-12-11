@@ -19,8 +19,8 @@ use secrecy::SecretString;
 
 use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 use crate::state::{
-    AppState, EngineRuntime, ListenerStore, LootStore, OperationStore, SafeModeStore,
-    WorkspaceStore,
+    AppState, EngineConnectionStore, EngineRuntime, ListenerStore, LootStore, OperationStore,
+    RpcConnectionProfile, SafeModeStore, WorkspaceStore,
 };
 
 /// Build the application state from server-side environment configuration.
@@ -28,6 +28,8 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let database_path =
         env::var("NEXUS_DATABASE_PATH").unwrap_or_else(|_| ".nexus/nexus.db".to_owned());
     migrations::apply(std::path::Path::new(&database_path))
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let engine_connections = EngineConnectionStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     let workspaces = WorkspaceStore::open(std::path::Path::new(&database_path))
         .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -51,6 +53,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     if !rpc_url_is_set {
         let operator_auth = auth::OperatorAuth::from_env()?;
         return Ok(AppState::new(EngineRuntime::not_configured())
+            .with_engine_connections(Some(engine_connections))
             .with_operator_auth(operator_auth)
             .with_workspaces(Some(workspaces))
             .with_operations(Some(operations))
@@ -66,6 +69,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     if config.protocol != RpcProtocol::MessagePack {
         let operator_auth = auth::OperatorAuth::from_env()?;
         return Ok(AppState::new(EngineRuntime::unsupported_protocol())
+            .with_engine_connections(Some(engine_connections))
             .with_operator_auth(operator_auth)
             .with_workspaces(Some(workspaces))
             .with_operations(Some(operations))
@@ -76,6 +80,12 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
             .with_preferences(Some(preferences))
             .with_safe_mode(Some(safe_mode)));
     }
+
+    let endpoint_host = config.endpoint.host_str().unwrap_or("127.0.0.1").to_owned();
+    let endpoint_port = config.endpoint.port_or_known_default().unwrap_or(55553);
+    let endpoint_transport = config.endpoint.scheme().to_owned();
+    let endpoint_path = config.endpoint.path().to_owned();
+    let timeout_ms = config.timeout.as_millis() as u64;
 
     let transport = MessagePackTransport::new(config)?;
     let client = Arc::new(RpcClient::new(Arc::new(transport)));
@@ -90,6 +100,19 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     let password = env::var("MSF_RPC_PASSWORD")
         .ok()
         .filter(|value| !value.is_empty());
+
+    let profile_username = username
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_owned();
+    let auth_mode = if username.is_some() && password.is_some() {
+        "credentials"
+    } else if token.is_some() {
+        "token"
+    } else {
+        "none"
+    };
 
     let credentials = match (username, password) {
         (Some(username), Some(password)) => Some((
@@ -111,9 +134,35 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
         }
     };
 
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let env_profile = RpcConnectionProfile {
+        host: endpoint_host,
+        port: endpoint_port,
+        transport: endpoint_transport,
+        service_path: endpoint_path,
+        protocol: "msgpack".to_owned(),
+        timeout_ms,
+        username: profile_username,
+        connection_mode: "websocket".to_owned(),
+        auto_reconnect: true,
+        retry_interval_sec: 5,
+        auth_mode: auth_mode.to_owned(),
+        source: "env".to_owned(),
+        connected_at: None,
+        updated_at: now,
+    };
+
     let operator_auth = auth::OperatorAuth::from_env()?;
 
-    let engine = EngineRuntime::configured_with_credentials(client, token, credentials);
+    let engine = EngineRuntime::configured_with_profile(
+        client,
+        token,
+        credentials,
+        Some(env_profile),
+    );
     if let Err(error) = engine.initialize().await {
         let message = match error {
             RpcError::Authentication => {
@@ -131,6 +180,7 @@ pub async fn state_from_env() -> Result<AppState, Box<dyn std::error::Error + Se
     }
 
     Ok(AppState::new(engine)
+        .with_engine_connections(Some(engine_connections))
         .with_operator_auth(operator_auth)
         .with_workspaces(Some(workspaces))
         .with_operations(Some(operations))

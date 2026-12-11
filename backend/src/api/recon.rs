@@ -457,7 +457,7 @@ pub async fn execute(
             return (StatusCode::FORBIDDEN, Json(json!({"error": error}))).into_response();
         }
     };
-    let Some(session) = state.engine.session.clone() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let Some(workspace_store) = state.workspaces.as_ref() else {
@@ -875,7 +875,7 @@ pub async fn hosts(
     else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let active_workspace = state
@@ -922,7 +922,7 @@ pub async fn match_modules(
     else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let active_workspace = state

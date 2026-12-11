@@ -1,154 +1,115 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ThinkingLevel, Type } from '@google/genai';
-import { COPILOT_MODEL, createGeminiClient, hasGeminiApiKey } from '@/lib/server-gemini';
-import { noStoreHeaders } from '@/lib/server-backend';
+import { backendEndpoint, noStoreHeaders } from '@/lib/server-backend';
+import {
+  evaluateCopilotRules,
+  RULE_ENGINE_MODEL,
+  type CopilotHostContext,
+  type CopilotInventorySummary,
+} from '@/lib/copilot-rules';
 
 export const dynamic = 'force-dynamic';
 
-interface CopilotMessageInput {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-interface CopilotHostContext {
-  ip: string;
-  hostname?: string;
-  os?: string;
-  ports?: string[];
-  services?: string[];
-  status?: string;
-}
-
-interface CopilotSessionContext {
-  id: string;
-  ip: string;
-  hostname?: string;
-  sessionType?: string;
-  user?: string;
-  status?: string;
-}
+const MAX_MESSAGE_LEN = 4_000;
 
 interface CopilotRequestBody {
-  message?: string;
-  history?: CopilotMessageInput[];
-  workspaceName?: string;
-  safeMode?: boolean;
-  reasoningDepth?: 'low' | 'medium' | 'high';
-  activeHost?: CopilotHostContext | null;
-  inventorySummary?: {
-    hostCount?: number;
-    sessionCount?: number;
-    vulnerabilityCount?: number;
-    openPortCount?: number;
-    hosts?: CopilotHostContext[];
-    sessions?: CopilotSessionContext[];
-  };
+  message?: unknown;
+  workspaceName?: unknown;
+  safeMode?: unknown;
+  reasoningDepth?: unknown;
+  activeHost?: unknown;
+  inventorySummary?: unknown;
 }
 
-function resolveThinkingLevel(depth?: string): ThinkingLevel {
-  if (depth === 'low') return ThinkingLevel.LOW;
-  if (depth === 'high') return ThinkingLevel.HIGH;
-  return ThinkingLevel.MEDIUM;
+function toStringList(value: unknown, limit = 64): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim().slice(0, 128))
+    .filter(Boolean)
+    .slice(0, limit);
 }
 
-function sanitizeErrorText(raw: string): string {
-  const redacted = raw.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]');
-  try {
-    const parsed = JSON.parse(redacted) as { error?: { message?: string } };
-    if (parsed?.error?.message) {
-      return parsed.error.message;
-    }
-  } catch {
-    // Keep plain-text error when not JSON.
-  }
-  return redacted;
-}
-
-function classifyGeminiError(error: unknown): { status: number; message: string } {
-  const raw = sanitizeErrorText(
-    error instanceof Error ? error.message : String(error ?? 'Unknown Gemini API error'),
-  );
-  const upper = raw.toUpperCase();
-  const fullRaw = error instanceof Error ? error.message.toUpperCase() : '';
-
-  if (
-    upper.includes('PERMISSION_DENIED') ||
-    upper.includes('API_KEY_INVALID') ||
-    upper.includes('API KEY NOT VALID') ||
-    fullRaw.includes('API_KEY_INVALID') ||
-    fullRaw.includes('PERMISSION_DENIED') ||
-    upper.includes('403')
-  ) {
-    return {
-      status: 403,
-      message: `Gemini API key was rejected or lacks permission. Verify your key in Settings > Secrets. (${raw})`,
-    };
-  }
-  if (upper.includes('RESOURCE_EXHAUSTED') || fullRaw.includes('RESOURCE_EXHAUSTED') || upper.includes('429')) {
-    return {
-      status: 429,
-      message: `Gemini API rate or quota limit reached. Retry shortly or check quota in Settings > Secrets. (${raw})`,
-    };
-  }
-  if (upper.includes('NOT_FOUND') || fullRaw.includes('NOT_FOUND') || upper.includes('404')) {
-    return {
-      status: 404,
-      message: `Requested Gemini model (${COPILOT_MODEL}) was not found or is unavailable. (${raw})`,
-    };
-  }
+function normalizeHostContext(raw: unknown): CopilotHostContext | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.ip !== 'string' || !obj.ip.trim()) return null;
   return {
-    status: 502,
-    message: `Gemini API request failed: ${raw}`,
+    ip: obj.ip.trim().slice(0, 64),
+    hostname: typeof obj.hostname === 'string' ? obj.hostname.trim().slice(0, 128) : undefined,
+    os: typeof obj.os === 'string' ? obj.os.trim().slice(0, 128) : undefined,
+    ports: toStringList(obj.ports, 128),
+    services: toStringList(obj.services, 128),
+    status: typeof obj.status === 'string' ? obj.status.trim().slice(0, 32) : undefined,
   };
 }
 
-async function generateWithRetry<T>(operation: () => Promise<T>): Promise<T> {
-  let attempt = 0;
-  let lastError: unknown;
-  while (attempt < 3) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      const msg = (error instanceof Error ? error.message : String(error)).toUpperCase();
-      const isTransient =
-        msg.includes('503') ||
-        msg.includes('500') ||
-        msg.includes('UNAVAILABLE') ||
-        msg.includes('ETIMEDOUT') ||
-        msg.includes('ECONNRESET');
-      if (!isTransient || attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 400 * Math.pow(2, attempt)));
-      attempt += 1;
-    }
-  }
-  throw lastError;
+function normalizeInventorySummary(raw: unknown): CopilotInventorySummary {
+  if (!raw || typeof raw !== 'object') return {};
+  const obj = raw as Record<string, unknown>;
+  const safeCount = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), 100_000) : 0;
+  const rawSessions = Array.isArray(obj.sessions) ? obj.sessions.slice(0, 64) : [];
+  const sessions = rawSessions
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .filter((s) => typeof s.id === 'string' && typeof s.ip === 'string')
+    .map((s) => ({
+      id: (s.id as string).trim().slice(0, 32),
+      ip: (s.ip as string).trim().slice(0, 64),
+      hostname: typeof s.hostname === 'string' ? s.hostname.trim().slice(0, 128) : undefined,
+      sessionType: typeof s.sessionType === 'string' ? s.sessionType.trim().slice(0, 64) : undefined,
+      user: typeof s.user === 'string' ? s.user.trim().slice(0, 64) : undefined,
+    }));
+
+  return {
+    hostCount: safeCount(obj.hostCount),
+    openPortCount: safeCount(obj.openPortCount),
+    sessionCount: safeCount(obj.sessionCount),
+    vulnerabilityCount: safeCount(obj.vulnerabilityCount),
+    sessions,
+  };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const cookie = request.headers.get('cookie');
+  if (cookie) {
+    try {
+      const upstream = await fetch(backendEndpoint('/api/v1/copilot/status'), {
+        headers: { Cookie: cookie },
+        cache: 'no-store',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(800),
+      });
+      if (upstream.ok) {
+        const payload = await upstream.json();
+        return NextResponse.json(payload, { status: 200, headers: noStoreHeaders() });
+      }
+    } catch {
+      // Fall back cleanly to the embedded Next.js server rule engine.
+    }
+  }
+
   return NextResponse.json(
     {
-      configured: hasGeminiApiKey(),
-      model: COPILOT_MODEL,
+      configured: true,
+      model: RULE_ENGINE_MODEL,
+      engineMode: 'rule-based',
+      source: 'node-rule-engine',
     },
     { status: 200, headers: noStoreHeaders() },
   );
 }
 
 export async function POST(request: NextRequest) {
-  if (!hasGeminiApiKey()) {
-    return NextResponse.json(
-      {
-        error:
-          'GEMINI_API_KEY is not configured in the server environment. Add it in Settings > Secrets to use AI Copilot.',
-      },
-      { status: 503, headers: noStoreHeaders() },
-    );
-  }
-
   let body: CopilotRequestBody;
   try {
-    body = (await request.json()) as CopilotRequestBody;
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return NextResponse.json(
+        { error: 'Request payload must be a JSON object.' },
+        { status: 400, headers: noStoreHeaders() },
+      );
+    }
+    body = parsed as CopilotRequestBody;
   } catch {
     return NextResponse.json(
       { error: 'Invalid JSON request payload.' },
@@ -163,149 +124,50 @@ export async function POST(request: NextRequest) {
       { status: 400, headers: noStoreHeaders() },
     );
   }
-
-  const safeMode = Boolean(body.safeMode);
-  const workspaceName = body.workspaceName?.trim() || 'No active workspace selected';
-  const summary = body.inventorySummary ?? {};
-  const activeHost = body.activeHost ?? null;
-  const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
-
-  const contextLines = [
-    `Workspace: ${workspaceName}`,
-    `Safe Mode: ${safeMode ? 'ENFORCED (only read-only enumeration, scanner, or explicit `check` verification commands; NEVER suggest destructive auto-exploitation or blind `run`/`exploit` on exploit modules)' : 'STANDARD (require explicit operator confirmation before active exploitation)'}`,
-    `Inventory counts: ${summary.hostCount ?? 0} hosts, ${summary.openPortCount ?? 0} open ports, ${summary.sessionCount ?? 0} sessions, ${summary.vulnerabilityCount ?? 0} findings.`,
-    activeHost
-      ? `Selected target host: ${activeHost.ip} (${activeHost.hostname ?? 'unknown'}) · OS: ${activeHost.os ?? 'unknown'} · Ports: ${(activeHost.ports ?? []).join(', ') || 'none reported'} · Services: ${(activeHost.services ?? []).join(', ') || 'none reported'}`
-      : 'Selected target host: None selected.',
-    Array.isArray(summary.hosts) && summary.hosts.length > 0
-      ? `Workspace hosts sample: ${summary.hosts
-          .slice(0, 8)
-          .map((h) => `${h.ip} (${h.os ?? 'unknown'}; ports: ${(h.ports ?? []).join(',') || 'none'})`)
-          .join(' | ')}`
-      : 'Workspace hosts sample: Empty.',
-    Array.isArray(summary.sessions) && summary.sessions.length > 0
-      ? `Active sessions: ${summary.sessions
-          .slice(0, 6)
-          .map((s) => `#${s.id} ${s.ip} (${s.sessionType ?? 'session'} as ${s.user ?? 'unknown'})`)
-          .join(' | ')}`
-      : 'Active sessions: None.',
-  ].join('\n');
-
-  const conversationTranscript =
-    history.length > 0
-      ? history
-          .map((m) => `${m.role === 'user' ? 'Operator' : 'Copilot'}: ${m.content}`)
-          .join('\n\n')
-      : 'No prior messages.';
-
-  const prompt = [
-    '=== WORKSPACE TELEMETRY ===',
-    contextLines,
-    '',
-    '=== RECENT CONVERSATION ===',
-    conversationTranscript,
-    '',
-    '=== OPERATOR REQUEST ===',
-    userMessage,
-  ].join('\n');
-
-  const systemInstruction = [
-    'You are Nexus AI Copilot inside Metasploit Nexus, assisting authorized security operators with context-aware Metasploit module selection, log triage, and safe msfconsole command drafting.',
-    'Rules:',
-    '1. Ground every observation strictly in the WORKSPACE TELEMETRY provided. Never fabricate hosts, ports, CVEs, or session IDs that are not present in telemetry.',
-    '2. If the workspace has zero hosts or no target is selected, explicitly explain that no live host telemetry is present yet and provide clear next steps or operator-parameterized templates (e.g., <TARGET_IP>).',
-    '3. Respect Safe Mode: when Safe Mode is ENFORCED, prioritize non-destructive auxiliary/scanner modules and `check` verification rather than `exploit`/`run` on exploit modules, and label exploit suggestions as CHECK ONLY.',
-    '4. Keep reply concise, structured, and easy for an operator to scan (numbered sections and short bullets, max ~250 words).',
-    '5. Populate suggestedModules (up to 4 relevant Metasploit modules), consoleDraft (clean multi-line msfconsole commands ready to stage), and quickFollowUps (up to 3 short action labels + prompts).',
-  ].join('\n');
-
-  const startedAt = Date.now();
-  try {
-    const ai = createGeminiClient();
-    const response = await generateWithRetry(() =>
-      ai.models.generateContent({
-        model: COPILOT_MODEL,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          thinkingConfig: {
-            thinkingLevel: resolveThinkingLevel(body.reasoningDepth),
-          },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              reply: {
-                type: Type.STRING,
-                description: 'Concise operator response grounded in workspace telemetry.',
-              },
-              consoleDraft: {
-                type: Type.STRING,
-                description: 'Multi-line msfconsole command sequence ready to preview or stage.',
-              },
-              suggestedModules: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    modulePath: { type: Type.STRING },
-                    rank: { type: Type.STRING },
-                    guardrailNote: { type: Type.STRING },
-                    actionLabel: { type: Type.STRING },
-                    commandDraft: { type: Type.STRING },
-                  },
-                  required: ['modulePath', 'rank', 'actionLabel', 'commandDraft'],
-                },
-              },
-              quickFollowUps: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    label: { type: Type.STRING },
-                    prompt: { type: Type.STRING },
-                  },
-                  required: ['label', 'prompt'],
-                },
-              },
-            },
-            required: ['reply', 'consoleDraft', 'suggestedModules', 'quickFollowUps'],
-          },
-        },
-      }),
-    );
-
-    const rawText = (response.text ?? '{}').trim();
-    const parsed = JSON.parse(rawText) as {
-      reply?: string;
-      consoleDraft?: string;
-      suggestedModules?: Array<{
-        modulePath: string;
-        rank: string;
-        guardrailNote?: string;
-        actionLabel: string;
-        commandDraft: string;
-      }>;
-      quickFollowUps?: Array<{ label: string; prompt: string }>;
-    };
-
-    const latencyMs = Date.now() - startedAt;
+  if (userMessage.length > MAX_MESSAGE_LEN) {
     return NextResponse.json(
-      {
-        model: COPILOT_MODEL,
-        latencyMs,
-        reply: parsed.reply ?? '',
-        consoleDraft: parsed.consoleDraft ?? '',
-        suggestedModules: Array.isArray(parsed.suggestedModules) ? parsed.suggestedModules : [],
-        quickFollowUps: Array.isArray(parsed.quickFollowUps) ? parsed.quickFollowUps : [],
-      },
-      { status: 200, headers: noStoreHeaders() },
-    );
-  } catch (error) {
-    const classified = classifyGeminiError(error);
-    return NextResponse.json(
-      { error: classified.message },
-      { status: classified.status, headers: noStoreHeaders() },
+      { error: `Prompt exceeds maximum length of ${MAX_MESSAGE_LEN} characters.` },
+      { status: 400, headers: noStoreHeaders() },
     );
   }
+
+  const normalizedDepth: 'low' | 'medium' | 'high' =
+    body.reasoningDepth === 'low' || body.reasoningDepth === 'high' ? body.reasoningDepth : 'medium';
+
+  const payloadForEngine = {
+    message: userMessage,
+    workspaceName:
+      typeof body.workspaceName === 'string' ? body.workspaceName.trim().slice(0, 128) : undefined,
+    safeMode: Boolean(body.safeMode),
+    reasoningDepth: normalizedDepth,
+    activeHost: normalizeHostContext(body.activeHost),
+    inventorySummary: normalizeInventorySummary(body.inventorySummary),
+  };
+
+  // Prefer the Rust backend rule engine when an authenticated backend is reachable.
+  const cookie = request.headers.get('cookie');
+  if (cookie) {
+    try {
+      const upstream = await fetch(backendEndpoint('/api/v1/copilot/analyze'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookie,
+        },
+        body: JSON.stringify(payloadForEngine),
+        cache: 'no-store',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(1_500),
+      });
+      if (upstream.ok) {
+        const result = await upstream.json();
+        return NextResponse.json(result, { status: 200, headers: noStoreHeaders() });
+      }
+    } catch {
+      // Fall back to the embedded server-side deterministic rule engine.
+    }
+  }
+
+  const result = evaluateCopilotRules(payloadForEngine);
+  return NextResponse.json(result, { status: 200, headers: noStoreHeaders() });
 }

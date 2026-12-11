@@ -93,7 +93,7 @@ pub async fn list(
     let mut database_driver = None;
     let mut database_error = None;
 
-    if let Some(session) = state.engine.session.as_ref() {
+    if let Some(session) = state.engine.session() {
         match session.db_status().await {
             Ok(status)
                 if status
@@ -244,7 +244,7 @@ pub async fn create(
     let Some(store) = state.workspaces.as_ref() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({"error": "Framework RPC is not connected; workspace creation requires a live Framework database."})),
@@ -339,7 +339,7 @@ pub async fn select(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let status = match session.db_status().await {
@@ -421,7 +421,7 @@ pub async fn delete(
         )
             .into_response();
     }
-    let Some(session) = state.engine.session.as_ref() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
 

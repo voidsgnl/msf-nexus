@@ -1201,8 +1201,8 @@ export function ListenersView() {
           >
             <div className="flex flex-col gap-gutter-sm">
               {/* Row 1: Platform / Architecture / Type */}
-              <div className="grid grid-cols-3 gap-gutter-xs">
-                <label className="flex flex-col gap-1 min-w-0">
+              <div className="grid grid-cols-12 gap-gutter-xs">
+                <label className="col-span-4 flex flex-col gap-1 min-w-0">
                   <span className="font-label text-label-sm text-dark-on-surface-variant">
                     Platform
                   </span>
@@ -1224,7 +1224,7 @@ export function ListenersView() {
                   </div>
                 </label>
 
-                <label className="flex flex-col gap-1 min-w-0">
+                <label className="col-span-3 flex flex-col gap-1 min-w-0">
                   <span className="font-label text-label-sm text-dark-on-surface-variant">
                     Architecture
                   </span>
@@ -1240,7 +1240,7 @@ export function ListenersView() {
                   </select>
                 </label>
 
-                <label className="flex flex-col gap-1 min-w-0">
+                <label className="col-span-5 flex flex-col gap-1 min-w-0">
                   <span className="font-label text-label-sm text-dark-on-surface-variant">
                     Type
                   </span>
@@ -1289,8 +1289,8 @@ export function ListenersView() {
               </label>
 
               {/* Row 3: LHOST / LPORT / EXITFUNC */}
-              <div className="grid grid-cols-3 gap-gutter-xs">
-                <label className="flex flex-col gap-1 min-w-0">
+              <div className="grid grid-cols-12 gap-gutter-xs">
+                <label className="col-span-5 flex flex-col gap-1 min-w-0">
                   <span className="font-label text-label-sm text-dark-on-surface-variant">
                     LHOST
                   </span>
@@ -1309,7 +1309,7 @@ export function ListenersView() {
                   </datalist>
                 </label>
 
-                <label className="flex flex-col gap-1 min-w-0">
+                <label className="col-span-3 flex flex-col gap-1 min-w-0">
                   <span className="font-label text-label-sm text-dark-on-surface-variant">
                     LPORT
                   </span>
@@ -1323,7 +1323,7 @@ export function ListenersView() {
                   />
                 </label>
 
-                <label className="flex flex-col gap-1 min-w-0">
+                <label className="col-span-4 flex flex-col gap-1 min-w-0">
                   <span className="font-label text-label-sm text-dark-on-surface-variant">
                     EXITFUNC
                   </span>

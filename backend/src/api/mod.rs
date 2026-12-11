@@ -2,6 +2,7 @@
 
 mod auth;
 mod console;
+mod copilot;
 mod domain;
 mod engine;
 mod health;
@@ -52,6 +53,8 @@ pub fn router(state: AppState) -> Router {
         .route("/ws/console", get(console::socket))
         .route("/ws/tasks/stream", get(tasks::stream))
         .route("/metrics", get(health::metrics))
+        .route("/api/v1/copilot/status", get(copilot::status))
+        .route("/api/v1/copilot/analyze", post(copilot::analyze))
         .route("/api/v1/modules/{module_type}", get(modules::catalog))
         .route("/api/v1/modules/info", post(modules::info))
         .route("/api/v1/modules/options", post(modules::options))
@@ -64,6 +67,10 @@ pub fn router(state: AppState) -> Router {
             post(modules::compatible_payloads),
         )
         .route("/api/v1/engine/status", get(engine::status))
+        .route("/api/v1/engine/connection", get(engine::connection_info))
+        .route("/api/v1/engine/test", post(engine::test_connection))
+        .route("/api/v1/engine/connect", post(engine::connect))
+        .route("/api/v1/engine/disconnect", post(engine::disconnect))
         .route("/api/v1/recon/validate-scope", post(recon::validate))
         .route("/api/v1/recon/preview", post(recon::preview))
         .route("/api/v1/recon/execute", post(recon::execute))

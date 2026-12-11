@@ -77,7 +77,7 @@ pub async fn socket(
     if !authenticated(&state, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let Some(session) = state.engine.session.clone() else {
+    let Some(session) = state.engine.session() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     if !session.is_authenticated().await {

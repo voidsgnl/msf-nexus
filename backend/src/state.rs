@@ -18,6 +18,7 @@ use crate::domain::{FindingStore, NotificationStore, PreferenceStore};
 #[derive(Clone)]
 pub struct AppState {
     pub engine: EngineRuntime,
+    pub engine_connections: Option<EngineConnectionStore>,
     pub operator_auth: Option<OperatorAuth>,
     pub workspaces: Option<WorkspaceStore>,
     pub operations: Option<OperationStore>,
@@ -42,6 +43,7 @@ impl AppState {
         let (recon_events, _) = tokio::sync::broadcast::channel(256);
         Self {
             engine,
+            engine_connections: None,
             operator_auth: None,
             workspaces: None,
             operations: None,
@@ -57,6 +59,14 @@ impl AppState {
             recon_events,
             recon_module_catalog: Arc::new(tokio::sync::RwLock::new(None)),
         }
+    }
+
+    pub fn with_engine_connections(
+        mut self,
+        engine_connections: Option<EngineConnectionStore>,
+    ) -> Self {
+        self.engine_connections = engine_connections;
+        self
     }
 
     pub fn with_safe_mode(mut self, safe_mode: Option<SafeModeStore>) -> Self {
@@ -975,6 +985,148 @@ fn operation_record(row: &rusqlite::Row<'_>, result_json: Option<String>) -> Ope
     }
 }
 
+/// Non-secret metadata describing a Framework RPC connection profile.
+/// Passwords and reusable RPC tokens are never persisted to SQLite or returned
+/// to the browser.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpcConnectionProfile {
+    pub host: String,
+    pub port: u16,
+    pub transport: String,
+    pub service_path: String,
+    pub protocol: String,
+    pub timeout_ms: u64,
+    pub username: String,
+    pub connection_mode: String,
+    pub auto_reconnect: bool,
+    pub retry_interval_sec: u32,
+    pub auth_mode: String,
+    pub source: String,
+    pub connected_at: Option<u64>,
+    pub updated_at: u64,
+}
+
+/// Persistent SQLite store for non-secret RPC endpoint metadata.
+#[derive(Clone)]
+pub struct EngineConnectionStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl EngineConnectionStore {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        }
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS engine_connections (
+                id TEXT PRIMARY KEY CHECK (id = 'active'),
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL,
+                transport TEXT NOT NULL,
+                service_path TEXT NOT NULL,
+                protocol TEXT NOT NULL,
+                timeout_ms INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                connection_mode TEXT NOT NULL,
+                auto_reconnect INTEGER NOT NULL,
+                retry_interval_sec INTEGER NOT NULL,
+                auth_mode TEXT NOT NULL,
+                source TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );",
+        )?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    fn lock(&self) -> rusqlite::Result<std::sync::MutexGuard<'_, Connection>> {
+        self.connection.lock().map_err(|_| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                "engine connection database lock poisoned",
+            )))
+        })
+    }
+
+    pub fn get(&self) -> rusqlite::Result<Option<RpcConnectionProfile>> {
+        let connection = self.lock()?;
+        connection
+            .query_row(
+                "SELECT host, port, transport, service_path, protocol, timeout_ms,
+                        username, connection_mode, auto_reconnect, retry_interval_sec,
+                        auth_mode, source, updated_at
+                 FROM engine_connections
+                 WHERE id = 'active'",
+                [],
+                |row| {
+                    Ok(RpcConnectionProfile {
+                        host: row.get(0)?,
+                        port: row.get::<_, i64>(1)? as u16,
+                        transport: row.get(2)?,
+                        service_path: row.get(3)?,
+                        protocol: row.get(4)?,
+                        timeout_ms: row.get::<_, i64>(5)? as u64,
+                        username: row.get(6)?,
+                        connection_mode: row.get(7)?,
+                        auto_reconnect: row.get::<_, i64>(8)? != 0,
+                        retry_interval_sec: row.get::<_, i64>(9)? as u32,
+                        auth_mode: row.get(10)?,
+                        source: row.get(11)?,
+                        connected_at: None,
+                        updated_at: row.get::<_, i64>(12)? as u64,
+                    })
+                },
+            )
+            .optional()
+    }
+
+    pub fn save(&self, profile: &RpcConnectionProfile) -> rusqlite::Result<()> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO engine_connections
+                (id, host, port, transport, service_path, protocol, timeout_ms,
+                 username, connection_mode, auto_reconnect, retry_interval_sec,
+                 auth_mode, source, updated_at)
+             VALUES ('active', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(id) DO UPDATE SET
+                host = excluded.host,
+                port = excluded.port,
+                transport = excluded.transport,
+                service_path = excluded.service_path,
+                protocol = excluded.protocol,
+                timeout_ms = excluded.timeout_ms,
+                username = excluded.username,
+                connection_mode = excluded.connection_mode,
+                auto_reconnect = excluded.auto_reconnect,
+                retry_interval_sec = excluded.retry_interval_sec,
+                auth_mode = excluded.auth_mode,
+                source = excluded.source,
+                updated_at = excluded.updated_at",
+            params![
+                profile.host,
+                profile.port as i64,
+                profile.transport,
+                profile.service_path,
+                profile.protocol,
+                profile.timeout_ms as i64,
+                profile.username,
+                profile.connection_mode,
+                profile.auto_reconnect as i64,
+                profile.retry_interval_sec as i64,
+                profile.auth_mode,
+                profile.source,
+                profile.updated_at as i64,
+            ],
+        )?;
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineMode {
     NotConfigured,
@@ -988,28 +1140,42 @@ struct FrameworkCredentials {
     password: SecretString,
 }
 
+struct EngineRuntimeInner {
+    mode: EngineMode,
+    session: Option<Arc<FrameworkSession<MessagePackTransport>>>,
+    credentials: Option<FrameworkCredentials>,
+    profile: Option<RpcConnectionProfile>,
+}
+
+/// Thread-safe, hot-swappable Framework RPC runtime handle.
 #[derive(Clone)]
 pub struct EngineRuntime {
-    pub mode: EngineMode,
-    pub session: Option<Arc<FrameworkSession<MessagePackTransport>>>,
-    credentials: Option<FrameworkCredentials>,
+    inner: Arc<std::sync::RwLock<EngineRuntimeInner>>,
 }
 
 impl EngineRuntime {
-    pub fn not_configured() -> Self {
+    fn from_inner(inner: EngineRuntimeInner) -> Self {
         Self {
-            mode: EngineMode::NotConfigured,
-            session: None,
-            credentials: None,
+            inner: Arc::new(std::sync::RwLock::new(inner)),
         }
     }
 
+    pub fn not_configured() -> Self {
+        Self::from_inner(EngineRuntimeInner {
+            mode: EngineMode::NotConfigured,
+            session: None,
+            credentials: None,
+            profile: None,
+        })
+    }
+
     pub fn unsupported_protocol() -> Self {
-        Self {
+        Self::from_inner(EngineRuntimeInner {
             mode: EngineMode::UnsupportedProtocol,
             session: None,
             credentials: None,
-        }
+            profile: None,
+        })
     }
 
     pub fn configured(
@@ -1024,22 +1190,94 @@ impl EngineRuntime {
         token: Option<SecretString>,
         credentials: Option<(String, SecretString)>,
     ) -> Self {
+        Self::configured_with_profile(client, token, credentials, None)
+    }
+
+    pub fn configured_with_profile(
+        client: Arc<RpcClient<MessagePackTransport>>,
+        token: Option<SecretString>,
+        credentials: Option<(String, SecretString)>,
+        profile: Option<RpcConnectionProfile>,
+    ) -> Self {
         let session = Some(Arc::new(match token {
             Some(token) => FrameworkSession::with_existing_token(client, token),
             None => FrameworkSession::new(client),
         }));
         let credentials =
             credentials.map(|(username, password)| FrameworkCredentials { username, password });
-        Self {
+        Self::from_inner(EngineRuntimeInner {
             mode: EngineMode::Configured,
             session,
             credentials,
+            profile,
+        })
+    }
+
+    pub fn mode(&self) -> EngineMode {
+        self.inner
+            .read()
+            .map(|guard| guard.mode)
+            .unwrap_or(EngineMode::NotConfigured)
+    }
+
+    pub fn session(&self) -> Option<Arc<FrameworkSession<MessagePackTransport>>> {
+        self.inner
+            .read()
+            .ok()
+            .and_then(|guard| guard.session.clone())
+    }
+
+    pub fn profile(&self) -> Option<RpcConnectionProfile> {
+        self.inner
+            .read()
+            .ok()
+            .and_then(|guard| guard.profile.clone())
+    }
+
+    pub fn has_credentials(&self) -> bool {
+        self.inner
+            .read()
+            .map(|guard| guard.credentials.is_some())
+            .unwrap_or(false)
+    }
+
+    /// Atomically replace the active Framework session and credentials,
+    /// returning any prior session so the caller can log it out outside the lock.
+    pub fn swap_connection(
+        &self,
+        session: Arc<FrameworkSession<MessagePackTransport>>,
+        credentials: Option<(String, SecretString)>,
+        profile: RpcConnectionProfile,
+    ) -> Option<Arc<FrameworkSession<MessagePackTransport>>> {
+        let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        let previous = guard.session.replace(session);
+        guard.mode = EngineMode::Configured;
+        guard.credentials =
+            credentials.map(|(username, password)| FrameworkCredentials { username, password });
+        guard.profile = Some(profile);
+        previous
+    }
+
+    /// Atomically disconnect the active Framework session and clear in-memory
+    /// credentials while preserving non-secret profile metadata for easy reconnect.
+    pub fn disconnect(&self) -> Option<Arc<FrameworkSession<MessagePackTransport>>> {
+        let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        let previous = guard.session.take();
+        guard.credentials = None;
+        guard.mode = EngineMode::NotConfigured;
+        if let Some(profile) = guard.profile.as_mut() {
+            profile.connected_at = None;
         }
+        previous
     }
 
     pub async fn initialize(&self) -> Result<(), RpcError> {
-        let session = self.session.as_ref().ok_or(RpcError::Authentication)?;
-        if let Some(credentials) = self.credentials.as_ref() {
+        let (session, credentials) = {
+            let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            (guard.session.clone(), guard.credentials.clone())
+        };
+        let session = session.ok_or(RpcError::Authentication)?;
+        if let Some(credentials) = credentials.as_ref() {
             if let Err(error) = session
                 .login(
                     credentials.username.clone(),
@@ -1060,6 +1298,16 @@ impl EngineRuntime {
 
         match session.version().await {
             Ok(_) => {
+                if let Ok(mut guard) = self.inner.write()
+                    && let Some(profile) = guard.profile.as_mut()
+                {
+                    profile.connected_at = Some(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs(),
+                    );
+                }
                 tracing::info!(
                     stage = "core.version",
                     "Framework RPC initialization succeeded"
@@ -1074,14 +1322,29 @@ impl EngineRuntime {
     }
 
     pub async fn reconnect(&self) -> Result<(), RpcError> {
-        let credentials = self.credentials.as_ref().ok_or(RpcError::Authentication)?;
-        let session = self.session.as_ref().ok_or(RpcError::Authentication)?;
+        let (session, credentials) = {
+            let guard = self.inner.read().unwrap_or_else(|e| e.into_inner());
+            (guard.session.clone(), guard.credentials.clone())
+        };
+        let credentials = credentials.ok_or(RpcError::Authentication)?;
+        let session = session.ok_or(RpcError::Authentication)?;
         session
             .login(
                 credentials.username.clone(),
                 credentials.password.expose_secret().to_owned(),
             )
-            .await
+            .await?;
+        if let Ok(mut guard) = self.inner.write()
+            && let Some(profile) = guard.profile.as_mut()
+        {
+            profile.connected_at = Some(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs(),
+            );
+        }
+        Ok(())
     }
 }
 

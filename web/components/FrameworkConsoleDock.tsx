@@ -24,7 +24,7 @@ function getConsoleTitle(pathname: string, taskStreamLabel: string | null): stri
   if (pathname.startsWith('/recon')) return 'msfconsole (Recon & Scan Outputs)';
   if (pathname.startsWith('/tasks')) return 'Live Worker Stream';
   if (pathname.startsWith('/notifications')) return 'msfconsole (Framework Event Log)';
-  if (pathname.startsWith('/listeners')) return 'msfconsole (Handler Output)';
+  if (pathname.startsWith('/listeners')) return 'msfconsole (Listeners & Payloads Event Log)';
   if (pathname.startsWith('/pivots')) return 'msfconsole (Pivots & Routing Log)';
   if (pathname.startsWith('/settings')) return 'msfconsole (System & RPC Connection Log)';
   if (pathname.startsWith('/copilot')) return 'msfconsole (AI Staged Command Output)';

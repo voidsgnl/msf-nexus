@@ -1,11 +1,11 @@
 {
-  "name": "metasploit-nexus",
+  "name": "web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "NODE_OPTIONS='--max-old-space-size=1024' next dev -p 3000 -H 0.0.0.0",
+    "build": "NODE_OPTIONS='--max-old-space-size=1536' next build",
+    "start": "next start -p 3000 -H 0.0.0.0",
     "lint": "eslint .",
     "clean": "next clean",
     "typecheck": "tsc --noEmit"

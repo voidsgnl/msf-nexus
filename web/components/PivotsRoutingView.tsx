@@ -407,12 +407,18 @@ export function PivotsRoutingView() {
                 </div>
 
                 {uniqueHopNodes.length > 0 ? (
-                  uniqueHopNodes.map((hop) => (
+                  uniqueHopNodes.map((hop, idx) => (
                     <React.Fragment key={hop.sessionId}>
-                      <ArrowRight
-                        className="w-4 h-4 text-dark-on-surface-variant shrink-0"
-                        aria-hidden="true"
-                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="h-px w-4 bg-dark-outline-variant" aria-hidden="true" />
+                        <span className="rounded bg-dark-surface-container-high border border-dark-outline-variant px-1.5 py-0.5 font-mono text-[10px] text-dark-on-surface-variant">
+                          {idx === 0 ? 'gateway' : `hop ${idx + 1}`}
+                        </span>
+                        <ArrowRight
+                          className="w-3.5 h-3.5 text-dark-on-surface-variant shrink-0"
+                          aria-hidden="true"
+                        />
+                      </div>
                       <div className="rounded-md bg-dark-surface-container border border-dark-primary/40 px-3 py-2 flex items-center gap-2.5">
                         <Server className="w-4 h-4 text-dark-primary shrink-0" aria-hidden="true" />
                         <div>
@@ -477,7 +483,7 @@ export function PivotsRoutingView() {
                     <th className="py-2.5 px-3">Gateway Session</th>
                     <th className="py-2.5 px-3">Type</th>
                     <th className="py-2.5 px-3">Local Bind</th>
-                    <th className="py-2.5 px-3">Traffic</th>
+                    <th className="py-2.5 px-3">Bytes Tx/Rx</th>
                     <th className="py-2.5 px-3">Status</th>
                     <th className="py-2.5 px-3">Actions</th>
                   </tr>
@@ -731,26 +737,26 @@ export function PivotsRoutingView() {
             </div>
 
             {/* 3 Action Buttons */}
-            <div className="grid grid-cols-3 gap-gutter-xs pt-1">
+            <div className="flex flex-wrap items-center gap-gutter-xs pt-1">
               <ToolButton
                 variant="primary"
                 icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
                 onClick={handleAddAutoroute}
-                className="justify-center px-2 text-label-sm"
+                className="flex-1 justify-center px-2.5 text-label-sm"
               >
                 Add Route
               </ToolButton>
               <ToolButton
                 icon={<Play className="w-3 h-3" aria-hidden="true" />}
                 onClick={handleStartSocks}
-                className="justify-center px-2 text-label-sm"
+                className="flex-1 justify-center px-2.5 text-label-sm"
               >
-                Start SOCKS
+                Start SOCKS Proxy
               </ToolButton>
               <ToolButton
                 icon={<ArrowLeftRight className="w-3 h-3" aria-hidden="true" />}
                 onClick={handleForwardPort}
-                className="justify-center px-2 text-label-sm"
+                className="flex-1 justify-center px-2.5 text-label-sm"
               >
                 Forward Port
               </ToolButton>
