@@ -17,6 +17,8 @@ use crate::{auth::session_cookie, state::AppState};
 const ENGINE_NAME: &str = "Nexus-Rules v1 (Local / Offline)";
 const MAX_MESSAGE_LEN: usize = 4_000;
 
+#[allow(dead_code)]
+#[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotHostContext {
@@ -39,6 +41,7 @@ pub struct CopilotSessionContext {
     pub user: Option<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CopilotInventorySummary {
